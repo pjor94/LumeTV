@@ -78,7 +78,7 @@ plugin://plugin.video.wltvhelper/play/mediaset/$KF
 #EXTINF:-1 tvg-id="dmax" tvg-logo="" tvg-name="Dmax" tvg-chno="52" group-title="Intrattenimento",Dmax
 plugin://plugin.video.wltvhelper/play/discovery/DMAX
 #EXTINF:-1 tvg-id="canaleitalia" tvg-logo="https://canaleitalia.it/wp-content/uploads/2022/06/logo-canale-italia-streaming.png" tvg-name="Canale Italia" tvg-chno="53" group-title="Moda/Shopping",Canale Italia
-https://liveac115b.b-cdn.net/canale1.smil/playlist.m3u8
+https://liveac115.b-cdn.net/canale1.smil/playlist.m3u8
 #EXTINF:-1 tvg-id="raistoria" tvg-logo="" tvg-name="Rai Storia" tvg-chno="54" group-title="Doc/Cultura",Rai Storia
 plugin://plugin.video.wltvhelper/play/rai/Rai Storia
 #EXTINF:-1 tvg-id="mediasetextra" tvg-logo="" tvg-name="Mediaset Extra" tvg-chno="55" group-title="Intrattenimento",Mediaset Extra
@@ -142,7 +142,7 @@ plugin://plugin.video.wltvhelper/play/generics/bike
 #EXTINF:-1 tvg-id="radiozeta" tvg-logo="" tvg-name="Radio Zeta" tvg-chno="266" group-title="Musica",Radio Zeta
 https://dd782ed59e2a4e86aabf6fc508674b59.msvdn.net/live/S9346184/XEx1LqlYbNic/playlist_video.m3u8
 #EXTINF:-1 tvg-id="business24" tvg-logo="https://business24tv.it/wp-content/uploads/2024/01/logo-b24.png" tvg-name="Business24" tvg-chno="410" group-title="Economia/Finanza",Business24
-https://fms.premio.link/business24/tracks-v5a1/mono.m3u8
+https://fms.premio.link/business24/playlist.m3u8
 #EXTINF:-1 tvg-id="italianfishingtv" tvg-logo="https://www.italianfishingtv.it/img/italian-fishing-tv-logo.png" tvg-name="Italian Fishing TV" tvg-chno="454" group-title="Sport",Italian Fishing TV
 https://fms.premio.link/fishingtv/playlist.m3u8
 #EXTINF:-1 tvg-id="arteatelier" tvg-logo="" tvg-name="Arte Atelier" tvg-chno="455" group-title="Moda/Shopping",Arte Atelier
@@ -246,7 +246,7 @@ plugin://plugin.video.wltvhelper/play/mediaset/$BB
 #EXTINF:-1 tvg-id="radionorbatv" tvg-logo="" tvg-name="Radio Norba TV" tvg-chno="927" group-title="Musica",Radio Norba TV
 https://router.xdevel.com/video0s975885-462/stream/playlist_dvr.m3u8
 #EXTINF:-1 tvg-id="radiopiterpantv" tvg-logo="" tvg-name="Radio Piterpan TV" tvg-chno="928" group-title="Musica",Radio Piterpan TV
-https://58d921499d3d3.streamlock.net/RadioPiterpanTV/livestream/chunklist_w1502503537.m3u8
+https://58d921499d3d3.streamlock.net/RadioPiterpanTV/livestream/playlist.m3u8
 #EXTINF:-1 tvg-id="rds" tvg-logo="" tvg-name="RDS" tvg-chno="929" group-title="Musica",RDS
 https://stream.rdstv.radio/index_9.m3u8
 #EXTINF:-1 tvg-id="virgintv" tvg-logo="" tvg-name="Virgin Radio TV" tvg-chno="930" group-title="Musica",Virgin Radio TV
