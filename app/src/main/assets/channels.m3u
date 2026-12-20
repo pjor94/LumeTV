@@ -108,7 +108,7 @@ plugin://plugin.video.wltvhelper/play/mediaset/$EC
 #EXTINF:-1 tvg-id="r101tv" tvg-logo="" tvg-name="R101 TV" tvg-chno="67" group-title="Musica",R101 TV
 plugin://plugin.video.wltvhelper/play/mediaset/$ER
 #EXTINF:-1 tvg-id="bomchannel" tvg-logo="" tvg-name="BOM Channel" tvg-chno="68" group-title="Musica",BOM Channel
-https://5f22d76e220e1.streamlock.net/BOMCHANNEL/BOMCHANNEL/playlist.m3u8
+https://5f22d76e220e1.streamlock.net/canale6/canale6/playlist.m3u8
 #EXTINF:-1 tvg-id="deejaytv" tvg-logo="" tvg-name="Deejay TV" tvg-chno="69" group-title="Musica",Deejay TV
 https://streamcdnb4-4c4b867c89244861ac216426883d1ad0.msvdn.net/live/S85984808/sMO0tz9Sr2Rk/playlist.m3u8
 #EXTINF:-1 tvg-id="radioitaliatv" tvg-logo="" tvg-name="Radio Italia Tv" tvg-chno="70" group-title="Musica",Radio Italia Tv
