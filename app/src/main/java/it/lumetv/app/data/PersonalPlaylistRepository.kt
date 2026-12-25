@@ -102,7 +102,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     val classification:StateFlow<PlaylistClassificationProgress?> = _classification.asStateFlow()
     private val _videoProgress=MutableStateFlow<PlaylistClassificationProgress?>(null)
     val videoProgress=_videoProgress.asStateFlow()
-    private val videoData=VideoLibraryData(store,PersonalPlaybackStore.get(app),app.getSharedPreferences("lume",Context.MODE_PRIVATE)) {name,done,total->_videoProgress.value=PlaylistClassificationProgress(name,done,total)}
+    private val videoData=VideoLibraryData(store,PersonalPlaybackStore.get(app),app.getSharedPreferences("lume",Context.MODE_PRIVATE)) {name,done,total->_videoProgress.value=if(total<0)null else PlaylistClassificationProgress(name,done,total)}
     val videoCatalogVersion=videoData.version
     val videoFavoritesVersion=videoData.favoritesVersion
     fun videoCacheKey(query:VideoQuery):Any=videoData.key(query)
@@ -120,7 +120,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     internal fun validVideoLookup(input:VideoLookup)=videoData.epoch(input.source)==input.epoch && requestContext(input.source)!=null
     internal suspend fun videoLookup(item:VideoItem):VideoLookup? {
         load()
-        return videoData.readSource(item.source){stored,signal->
+        return videoData.readSource(item.source,indexed=false){stored,signal->
             val entry=android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
                 db.rawQuery("SELECT payload FROM records WHERE id=? AND active=1",arrayOf(item.id),signal).use {c->
                     if(c.moveToFirst())store.decodeEntry(JSONObject(c.getString(0)),stored.descriptor) else null
@@ -168,10 +168,17 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     suspend fun library(source:String?,query:String,group:String?,offset:Int=0):PersonalLibraryPage {
         return catalog(PersonalCatalogQuery(source=source,content=PlaylistContentKind.VOD,text=query,group=group,offset=offset,limit=50))
     }
-    suspend fun videos(query:VideoQuery=VideoQuery()):VideoPage {load();return try {videoData.page(query)}finally {_videoProgress.value=null}}
-    suspend fun videoPreview(query:VideoQuery):VideoPage {load();return try {videoData.page(query.copy(offset=0,limit=16),true)}finally {_videoProgress.value=null}}
+    suspend fun videos(query:VideoQuery=VideoQuery()):VideoPage {load();return videoData.page(query)}
+    suspend fun videoPreview(query:VideoQuery):VideoPage {load();return videoData.page(query.copy(offset=0,limit=16),true)}
+    internal val initialVideoVersion=videoData.initialVersion.asStateFlow()
+    internal fun readyVideoSources(query:VideoQuery)=videoData.availableDuringBuild(query)
+    internal fun initialVideos(query:VideoQuery)=videoData.initial(query)
+    suspend fun videoCategories(query:VideoQuery,genres:Boolean=false):List<VideoCategory> {
+        load()
+        return videoData.categories(query,genres)
+    }
     suspend fun videoGroups(query:VideoQuery):List<String> {load();return videoData.groups(query)}
-    suspend fun videoDetails(item:VideoItem):VideoItem? = videos(if(item.isSeries)VideoQuery(source=item.source,series=item.series,limit=1) else VideoQuery(source=item.source,id=item.id,collapseSeries=false,limit=1)).rows.firstOrNull()
+    suspend fun videoDetails(item:VideoItem):VideoItem? = videoData.provisionalDetail(item) ?: videos(if(item.isSeries)VideoQuery(source=item.source,series=item.series,limit=1) else VideoQuery(source=item.source,id=item.id,collapseSeries=false,limit=1)).rows.firstOrNull()
     suspend fun nextEpisode(source:String,id:String):VideoItem? {
         load()
         val next=videoData.readSource(source){stored,signal->store.nextEpisodeId(stored,id,signal)} ?: return null
@@ -179,11 +186,10 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     }
     suspend fun seriesPlaybackTarget(item:VideoItem):VideoItem? {
         require(item.isSeries)
-        videos(VideoQuery(source=item.source,series=item.series,shelf=VideoShelf.CONTINUE,collapseSeries=false,limit=1,details=false)).rows.firstOrNull()?.let {return it}
+        load()
         val history=PersonalPlaybackStore.get(app)
-        val next=videoData.readSource(item.source){stored,signal->store.firstUnwatchedId(stored,item.series,history.database(),signal)}
-        return videos(if(next!=null)VideoQuery(source=item.source,id=next,collapseSeries=false,limit=1,details=false)
-            else VideoQuery(source=item.source,series=item.series,collapseSeries=false,limit=1,details=false)).rows.firstOrNull()
+        val next=videoData.readSource(item.source){stored,signal->store.seriesPlaybackId(stored,item.series,history.database(),signal)} ?: return null
+        return videos(VideoQuery(source=item.source,id=next,collapseSeries=false,limit=1,details=false)).rows.firstOrNull()
     }
     suspend fun setVideoCompleted(item:VideoItem,completed:Boolean)=editVideoHistory(item){duration->
         PersonalPlaybackStore.get(app).complete(item.source,it.lumetv.core.PlaybackTarget(item.id,it.lumetv.core.PlaybackMode.VOD),completed,duration)
@@ -228,14 +234,15 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         }}
     }
     internal suspend fun videoArtwork(item:VideoItem,backdrop:Boolean):PersonalArtwork? {
-        load();return videoData.readSource(item.source){stored,signal->
+        load();return videoData.readSource(item.source,indexed=false){stored,signal->
             val context=requestContext(item.source) ?: return@readSource null
             VideoPerformance.measure("art_lookup") {
                 android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
-                    db.rawQuery("SELECT d.${if(backdrop)"backdrop" else "poster"},r.payload FROM video_metadata d JOIN records r ON r.id=d.id WHERE d.id=? AND r.active=1",arrayOf(item.id),signal).use cursor@ {c->
+                    db.rawQuery("SELECT payload FROM records WHERE id=? AND active=1",arrayOf(item.id),signal).use cursor@ {c->
                         if(!c.moveToFirst())return@cursor null
-                        val url=PersonalLogoPolicy.url(c.getString(0),context.settings.artworkHttp) ?: return@cursor null
-                        val entry=store.decodeEntry(JSONObject(c.getString(1)),stored.descriptor)
+                        val entry=store.decodeEntry(JSONObject(c.getString(0)),stored.descriptor)
+                        val art=it.lumetv.core.VodMetadata.from(entry)
+                        val url=PersonalLogoPolicy.url(if(backdrop)art.backdrop else art.poster,context.settings.artworkHttp) ?: return@cursor null
                         val headers=it.lumetv.core.PlaylistHeaders.merge(entry.headers.filterKeys {it.equals("User-Agent",true)},context.settings.rule(PlaylistResource.LOGO).headers)
                         val identity=item.source+"|"+context.root+"|"+context.allowHttp+"|"+context.settings.json().toString()+"|"+url+"|"+JSONObject(headers).toString()
                         val key=java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString(""){"%02x".format(it)}
@@ -514,33 +521,77 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                 else "Inserisci un indirizzo HTTP o HTTPS valido, senza credenziali prima del nome del server.")
     }
 
+    /** Prepare a replacement on a private draft. Keep reads and playback on the published
+     * source until all derived tables are valid. Recheck the revision before switching. */
+    private suspend fun prepareSnapshot(draft:PlaylistDraft,old:PlaylistStored?,next:PlaylistStored):Boolean {
+        val operation=kotlin.coroutines.coroutineContext
+        val id=next.source.id
+        val previous=old?.let {store.file(id)}
+        fun prepare():Boolean {
+            operation.ensureActive()
+            val compatible=old!=null && old.descriptor.documents==next.descriptor.documents &&
+                old.descriptor.bases==next.descriptor.bases &&
+                old.importVersion==next.importVersion && old.classificationVersion==next.classificationVersion
+            if(compatible && old.source.count==next.source.count && old.settings.reading==next.settings.reading &&
+                old.settings.contentOverride==next.settings.contentOverride && store.sameRecords(draft.file,previous!!)) {
+                operation.ensureActive()
+                VideoPerformance.count("unchanged_snapshot")
+                return false
+            }
+            store.prepareCommit(draft.file,next,previous,now(),old?.source?.checked ?: 0L)
+            if(old!=null && next.source.enabled && next.source.count>=2048 && store.videoContent(draft.file,next)) {
+                VideoPerformance.measure("replacement_index") {
+                    VideoCatalogIndex.build(store,next,draft.file,{operation.ensureActive()},{_,_,_->},
+                        previous=previous.takeIf {compatible})
+                }
+            }
+            operation.ensureActive()
+            return true
+        }
+        return if(old==null)prepare() else videoData.withPrevious(id){prepare()}
+    }
+
     suspend fun save(name:String,draft:PlaylistDraft,replacing:String?=null,progress:(PlaylistSavePhase)->Unit={}):String {
         load()
-        return withContext(Dispatchers.IO) { mutex.withLock {
-            writable();val title=title(name,replacing)
-            val old=replacing?.let { sources[it] ?: throw IOException("La lista non è più disponibile.") }
-            if(old==null && registered.size>=MAX_SOURCES) throw IOException("Puoi aggiungere fino a 10 liste personali.")
-            total(draft.report.count,replacing)
-            if(!draft.file.isFile || draft.file.parentFile!=directory) throw IOException("La verifica della lista non è più disponibile. Ripetila prima di importare.")
+        return withContext(Dispatchers.IO) {
             val id=replacing ?: "user_"+UUID.randomUUID().toString().replace("-","")
-            val source=PersonalPlaylistSource(id,title,draft.location,old?.source?.enabled ?: true,draft.report.count,now(),now(),
-                (old?.source?.revision ?: 0)+1,draft.defaultKind,allowHttp=draft.allowHttp)
-            val stored=PlaylistStored(source,draft.address,draft.etag,draft.modified,settings=draft.settings,descriptor=draft.descriptor,report=draft.report,
-                classificationConflicts=draft.report.diagnosticCounts[PlaylistDiagnosticCode.CONTENT_CONFLICT] ?: 0)
-            videoData.write(id) {
+            fun validate():String {
+                writable()
+                if(replacing==null && registered.size>=MAX_SOURCES)throw IOException("Puoi aggiungere fino a 10 liste personali.")
+                total(draft.report.count,replacing)
+                if(!draft.file.isFile || draft.file.parentFile!=directory) throw IOException("La verifica della lista non è più disponibile. Ripetila prima di importare.")
+                return title(name,replacing)
+            }
+            val (old,stored)=mutex.withLock {
+                val title=validate()
+                val old=replacing?.let {sources[it] ?: throw IOException("La lista non è più disponibile.")}
+                val source=PersonalPlaylistSource(id,title,draft.location,old?.source?.enabled ?: true,draft.report.count,now(),now(),
+                    (old?.source?.revision ?: 0)+1,draft.defaultKind,allowHttp=draft.allowHttp)
+                old to PlaylistStored(source,draft.address,draft.etag,draft.modified,settings=draft.settings,descriptor=draft.descriptor,report=draft.report,
+                    classificationConflicts=draft.report.diagnosticCounts[PlaylistDiagnosticCode.CONTENT_CONFLICT] ?: 0)
+            }
             progress(PlaylistSavePhase.PREPARING)
-            store.prepareCommit(draft.file,stored,old?.let { store.file(id) },now())
-            progress(PlaylistSavePhase.SAVING)
-            store.commit(draft.file,id)
-            if(old==null) {
-                try { writeIndex(registered+id) } catch(error:Exception) { store.delete(id);throw error }
-                registered+=id
+            val replace=prepareSnapshot(draft,old,stored)
+            val operation=kotlin.coroutines.coroutineContext
+            mutex.withLock {
+                validate()
+                if(sources[id]!=old)throw IOException("La lista è cambiata. Ripeti il salvataggio.")
+                val next=if(replace)stored else stored.copy(source=stored.source.copy(updated=old!!.source.updated))
+                videoData.write(id,interrupt=replace) {
+                    progress(PlaylistSavePhase.SAVING)
+                    operation.ensureActive()
+                    if(replace)store.commit(draft.file,id) else store.change(next)
+                    if(old==null) {
+                        try {writeIndex(registered+id)}catch(error:Exception){store.delete(id);throw error}
+                        registered+=id
+                    }
+                    sources[id]=next
+                    draft.context?.let {prepared->contexts[id]?.let {it.invalidate();clearArtworkFiles(id)};contexts=contexts+(id to prepared);draft.context=null}
+                    publish(if(replace)setOf(id) else emptySet())
+                    id
+                }
             }
-            sources[id]=stored
-            draft.context?.let { prepared -> contexts[id]?.let {it.invalidate();clearArtworkFiles(id)};contexts=contexts+(id to prepared);draft.context=null }
-            publish(setOf(id));id
-            }
-        } }
+        }
     }
     suspend fun rename(id:String,name:String)=change(id) { old -> old.copy(source=old.source.copy(name=title(name,id),revision=old.source.revision+1)) }
     suspend fun setEnabled(id:String,enabled:Boolean)=change(id) { old -> old.copy(source=old.source.copy(enabled=enabled,revision=old.source.revision+1)) }
@@ -559,7 +610,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             val reclassify=prepared.settings.reading.vodDetection!=old.settings.reading.vodDetection || prepared.settings.reading.groupContent!=old.settings.reading.groupContent ||
                 prepared.settings!=old.settings && old.classificationVersion<PlaylistContentClassifier.VERSION
             val operation=kotlin.coroutines.coroutineContext
-            videoData.write(id) {
+            videoData.write(id, interrupt=reclassify || old.settings!=prepared.settings || old.source.enabled!=prepared.source.enabled || old.source.allowHttp!=prepared.source.allowHttp) {
             val next=try {store.change(prepared,reclassify,{operation.ensureActive()},::classificationProgress)} finally {_classification.value=null}
             sources[id]=next
             publish(if(reclassify || next.source.enabled!=old.source.enabled || next.settings.contentOverride!=old.settings.contentOverride) setOf(id) else emptySet())
@@ -600,7 +651,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             writable();val old=sources[id] ?: throw IOException("La lista non è più disponibile.")
             if(id in busy || old.source.location!=PlaylistLocation.URL || old.retryAt>now() && old.retryAt-now()<=86_400_000 ||
                 recent(old.attempted,30_000) || !force && !refreshDue(old)) return@withLock null
-            val next=old.copy(attempted=now());videoData.write(id) {store.change(next);sources[id]=next;busy+=id;publish(emptySet(),false)};next
+            val next=old.copy(attempted=now());videoData.write(id,interrupt=false) {store.change(next);sources[id]=next;busy+=id;publish(emptySet(),false)};next
         } } ?: return false
         var draft:PlaylistDraft?=null
         var etag:String?=null;var modified:String?=null
@@ -619,12 +670,14 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                 if(downloaded.unchanged) downloaded.close()
                 else draft=stage(downloaded,PlaylistLocation.URL,previous.address,previous.source.defaultKind,previous.source.allowHttp,{},previous.settings,context)
             }
-            return withContext(Dispatchers.IO) { mutex.withLock {
-                val current=sources[id]
-                if(current==null || current.source.revision!=previous.source.revision) return@withLock false
+            return withContext(Dispatchers.IO) {
+                val current=mutex.withLock {
+                    sources[id]?.takeIf {it.source.revision==previous.source.revision}
+                } ?: return@withContext false
                 if(draft?.report?.requiresReview(current.source.count)==true)
                     throw it.lumetv.core.PlaylistFormatException("La nuova copia contiene voci incomplete o meno canali dopo il recupero. La lista salvata è stata conservata. Verifica una sostituzione dalla pagina Sorgente per controllare l’anteprima.")
-                val count=draft?.report?.count ?: current.source.count;total(count,id)
+                val count=draft?.report?.count ?: current.source.count
+                mutex.withLock {total(count,id)}
                 val next=current.copy(source=current.source.copy(count=count,checked=now(),updated=if(draft!=null)now() else current.source.updated,error="",metadataComplete=if(draft!=null)true else current.source.metadataComplete),
                     etag=etag ?: current.etag,modified=modified ?: current.modified,retryAt=0,failures=0,serverRetryAt=0,
                     descriptor=draft?.descriptor ?: current.descriptor,report=draft?.report ?: current.report,
@@ -632,13 +685,21 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                     classificationVersion=if(draft!=null)PlaylistContentClassifier.VERSION else current.classificationVersion,
                     classificationNeedsRefresh=if(draft!=null)false else current.classificationNeedsRefresh,
                     classificationConflicts=draft?.report?.diagnosticCounts?.get(PlaylistDiagnosticCode.CONTENT_CONFLICT) ?: if(draft!=null)0 else current.classificationConflicts)
-                videoData.write(id) {
-                if(draft==null) store.change(next) else {
-                    store.prepareCommit(draft.file,next,store.file(id),now());store.commit(draft.file,id)
+                val replace=draft!=null && prepareSnapshot(draft,current,next)
+                val updated=if(replace)next else next.copy(source=next.source.copy(updated=current.source.updated))
+                val operation=kotlin.coroutines.coroutineContext
+                mutex.withLock {
+                    if(sources[id]!=current)return@withLock false
+                    total(count,id)
+                    videoData.write(id,interrupt=replace) {
+                        operation.ensureActive()
+                        if(replace)store.commit(requireNotNull(draft).file,id) else store.change(updated)
+                        sources[id]=updated
+                        publish(if(replace)setOf(id) else emptySet())
+                        true
+                    }
                 }
-                sources[id]=next;publish(if(draft==null)emptySet() else setOf(id));true
-                }
-            } }
+            }
         } catch(c:CancellationException) { throw c }
         catch(error:Exception) {
             withContext(Dispatchers.IO) { mutex.withLock { sources[id]?.takeIf { it.source.revision==previous.source.revision }?.let { current ->
@@ -649,7 +710,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                 val retry=if(server>now())server else now()+delay
                 val serverPause=if(server>now() || (error as? PlaylistFetchException)?.status==429)retry else 0
                 val next=current.copy(source=current.source.copy(error=message),failures=(current.failures+1).coerceAtMost(10),retryAt=retry,serverRetryAt=serverPause)
-                videoData.write(id) {store.change(next);sources[id]=next;publish(emptySet(),false)}
+                videoData.write(id,interrupt=false) {store.change(next);sources[id]=next;publish(emptySet(),false)}
             } } }
             throw error
         } finally {

@@ -406,7 +406,7 @@ object PlaylistIdentity {
     }
 }
 
-private fun ByteArray.hex(): String {
+internal fun ByteArray.hex(): String {
     val alphabet = "0123456789abcdef"
     return buildString(size * 2) { for (byte in this@hex) { val n = byte.toInt() and 255; append(alphabet[n ushr 4]); append(alphabet[n and 15]) } }
 }

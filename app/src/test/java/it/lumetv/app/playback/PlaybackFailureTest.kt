@@ -8,6 +8,14 @@ import java.io.IOException
 import javax.net.ssl.SSLHandshakeException
 
 class PlaybackFailureTest {
+    @Test fun `generic video errors offer a retry without referring to a live channel`() {
+        val error=PlaybackException("failure",null,PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+        assertEquals("Impossibile avviare il video.",PlaybackFailure.fromPlayer(error,onDemand=true).message)
+        assertTrue(PlaybackFailure.fromPlayer(error).message.contains("diretta"))
+        assertTrue(PlaybackFailure.fromSource(IOException(),onDemand=true).message.startsWith("Impossibile avviare il video"))
+        assertEquals("Lista disattivata",PlaybackFailure.fromSource(SourceException("Lista disattivata"),onDemand=true).message)
+    }
+
     @Test fun `network failures and temporary server responses can retry`() {
         assertTrue(PlaybackFailure.fromSource(IOException("offline")).recoverable)
         for (status in listOf(408, 500, 502, 503, 504)) {

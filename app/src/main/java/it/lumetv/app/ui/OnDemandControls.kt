@@ -49,6 +49,8 @@ class OnDemandControls(context:Context,private val television:Boolean=true):Line
     val isScrubbing get()=seekState.pending!=null
     val holdingControls get()=isScrubbing || menuOpen
     val controlsVisible get()=visibility==VISIBLE && playerVisible
+    private val controlsAvailable get()=state.channel!=null && state.mode!=PlaybackMode.LIVE && state.error==null &&
+        !(state.buffering && state.message.isNotBlank())
     internal val subtitleBoundary:View get()=if(previewBox.visibility==VISIBLE)previewBox else label
     private val label=TvStyle.text(context,"",if(television)24f else 20f,TvStyle.white,true).apply {maxLines=1;ellipsize=TextUtils.TruncateAt.END}
     private val position=TvStyle.text(context,"",if(television)16f else 14f,TvStyle.white).apply {fontFeatureSettings="tnum"}
@@ -120,7 +122,7 @@ class OnDemandControls(context:Context,private val television:Boolean=true):Line
         if(!value){cancelSeek();hideControls()}else if(state.channel!=null && state.mode!=PlaybackMode.LIVE)showControls()
     }
     fun showControls(focus:Boolean=false) {
-        if(!playerVisible || state.channel==null || state.mode==PlaybackMode.LIVE)return
+        if(!playerVisible || !controlsAvailable)return
         if(visibility!=VISIBLE){visibility=VISIBLE;onVisibilityChanged(true)}
         interact();if(focus)play.requestFocus()
     }
@@ -133,11 +135,10 @@ class OnDemandControls(context:Context,private val television:Boolean=true):Line
         if(television && controlsVisible){hideControls();return true}
         return false
     }
-    fun movePreview(direction:Int,repeats:Int=0){if(state.seekable && state.duration>0){showControls();timeline.requestFocus();timeline.onMove(direction,repeats)}}
+    fun movePreview(direction:Int,repeats:Int=0){if(controlsAvailable && state.seekable && state.duration>0){showControls();timeline.requestFocus();timeline.onMove(direction,repeats)}}
     fun render(value:PlaybackSnapshot) {
         val old=state;state=value
-        val active=value.channel!=null && value.mode!=PlaybackMode.LIVE
-        if(!active){identity="";cancelSeek();hideControls();return}
+        if(!controlsAvailable){identity="";cancelSeek();hideControls();return}
         val key=value.channel!!.sourceId+":"+value.channel.id+":"+value.playbackRevision
         val changed=key!=identity
         if(changed){identity=key;cancelSeek()}

@@ -30,7 +30,7 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
     private var pendingVideo:android.os.Bundle?=null
     private var lastVideo:android.os.Bundle?=null
     fun library(repository:PersonalPlaylistRepository,logos:it.lumetv.app.data.ChannelLogoRepository,
-        favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel)->Unit) {
+        favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel,Boolean)->Unit) {
         if(repository.videoSources.value.isEmpty())return
         val target=embedded ?: host
         if(video!=null && target.parked){target.resume();video?.refresh();return}
@@ -65,7 +65,7 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
         if(saved.getBoolean("video_open") || saved.getBoolean("video_parked"))pendingVideo=android.os.Bundle(state).apply {putBoolean("video_parked",saved.getBoolean("video_parked"))}
     }
     fun restorePending(repository:PersonalPlaylistRepository,logos:it.lumetv.app.data.ChannelLogoRepository,
-        favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel)->Unit) {
+        favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel,Boolean)->Unit) {
         if(pendingVideo!=null && repository.videoSources.value.isNotEmpty())library(repository,logos,favorite,toggleFavorite,choose)
     }
     fun group(repository:PersonalPlaylistRepository,query:it.lumetv.app.data.PersonalCatalogQuery,choose:(String)->Unit) {

@@ -192,6 +192,8 @@ class PlaybackService : MediaSessionService() {
                     }
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         if (!switching && !playWhenReady && selected != null) {
+                            // Pauses originating in the player bypass pausePlayback().
+                            if(desiredPlaying && !ended)capturePosition()
                             desiredPlaying = false
                             recovery.stop()
                         }
@@ -218,7 +220,8 @@ class PlaybackService : MediaSessionService() {
                         val status = generateSequence<Throwable>(exception) { it.cause }
                             .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
                         requestPersonalRefresh(status)
-                        val failure = PlaybackFailure.fromPlayer(exception)
+                        val vodEntry=if(target.mode==PlaybackMode.VOD)player.currentMediaItem?.localConfiguration?.uri else null
+                        val failure = PlaybackFailure.fromPlayer(exception, onDemand=target.mode!=PlaybackMode.LIVE, vodEntry=vodEntry)
                         if (desiredPlaying) recovery.onFailure(failure) else fail(failure.message)
                     }
                     override fun onMetadata(metadata: Metadata) {
@@ -295,7 +298,8 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             var ticks=0
             while(true){delay(1000);if(target.mode!=PlaybackMode.LIVE && selected!=null){
-                if(++ticks%5==0)capturePosition()
+                // Pause, end, seek and exit already persist the final position.
+                if(++ticks%5==0 && player.isPlaying)capturePosition()
                 val buffered=player.contentBufferedPosition
                 if(buffered>lastBufferProgress && player.playbackState==Player.STATE_BUFFERING)recovery.onBufferProgress(target.mode!=PlaybackMode.LIVE)
                 lastBufferProgress=buffered
@@ -337,8 +341,9 @@ class PlaybackService : MediaSessionService() {
     }
     private fun selectTarget(channel:Channel,mobile:Boolean,audio:Boolean,play:Boolean,nextTarget:PlaybackTarget,useSaved:Boolean=false,initialPosition:Long?=null) {
         if (channel.isPersonal && !repository.personal.available(channel.sourceId)) return
+        // A restart that is still preparing has not established a new resume point.
         val samePosition=position().takeIf {loaded && !ended && selected?.sourceId==channel.sourceId && nextTarget==target &&
-            (!useSaved || historySession?.let(history::isCurrent)==true)}
+            (!useSaved || historyActive && historySession?.let(history::isCurrent)==true)}
         capturePosition()
         history.release(historySession)
         historySession=if(channel.isPersonal && nextTarget.mode!=PlaybackMode.LIVE)history.session(channel.sourceId,nextTarget) else null
@@ -417,7 +422,7 @@ class PlaybackService : MediaSessionService() {
                 if (request == generation) {
                     debug("source_error type=${exception.javaClass.simpleName} at=${exception.stackTrace.firstOrNull {it.className.startsWith("it.lumetv.")}?.let {it.fileName+":"+it.lineNumber}}")
                     requestPersonalRefresh((exception as? it.lumetv.app.data.PlaylistFetchException)?.status)
-                    val failure = PlaybackFailure.fromSource(exception)
+                    val failure = PlaybackFailure.fromSource(exception, onDemand=target.mode!=PlaybackMode.LIVE)
                     if (desiredPlaying) recovery.onFailure(failure) else fail(failure.message)
                 }
             }
@@ -447,9 +452,11 @@ class PlaybackService : MediaSessionService() {
             }
         }.build()
         val context=if(stream.personal)repository.personal.requestContext(channel.sourceId) else null
+        val errors=if(target.mode==PlaybackMode.VOD)VodLoadErrorPolicy(android.net.Uri.parse(stream.url)) else null
         fun create(mediaItem:MediaItem,wrap:(androidx.media3.datasource.DataSource.Factory)->androidx.media3.datasource.DataSource.Factory):androidx.media3.exoplayer.source.MediaSource =
-            if(stream.personal)PersonalMediaSources.create(this,stream,mediaItem,streamHttp,http.client,context,wrap){repository.personal.allowsHttp(channel.sourceId)}
+            if(stream.personal)PersonalMediaSources.create(this,stream,mediaItem,streamHttp,http.client,context,wrap,errors){repository.personal.allowsHttp(channel.sourceId)}
             else DefaultMediaSourceFactory(wrap(DefaultDataSource.Factory(this,PersonalMediaSources.http(streamHttp,stream.headers))))
+                .apply {if(errors!=null)setLoadErrorHandlingPolicy(errors)}
                 .setDrmSessionManagerProvider(drm).createMediaSource(mediaItem)
         val result=create(item){upstream->
             if(target.mode!=PlaybackMode.VOD)upstream else {

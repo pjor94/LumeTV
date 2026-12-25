@@ -1362,9 +1362,13 @@ class TvActivity : ComponentActivity() {
         val fromOptions=showingOptions;dismissOptions();launchMessage=null
         if(fromOptions){updateCatalog(restoreFocus=false);tabs.findViewWithTag<View>("Video")?.requestFocus()}
         initialPlaybackCancelled=true;launchGeneration++;launchQueue.consume(true)
-        catalogPanels.library(repository.personal,logos,repository::isFavorite,::toggleVideoFavorite,::selectChannel)
+        catalogPanels.library(repository.personal,logos,repository::isFavorite,::toggleVideoFavorite,::selectVideo)
     }
-    private fun restoreVideoPanel(){catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleVideoFavorite,::selectChannel)}
+    private fun restoreVideoPanel(){catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleVideoFavorite,::selectVideo)}
+    private fun selectVideo(channel:Channel,restart:Boolean) {
+        launchGeneration++
+        selectTarget(channel,null,initialPosition=if(restart)0L else null)
+    }
 
     private fun chooseCatalogGroup() {
         if(catalogSource!="builtin") {
@@ -1497,14 +1501,14 @@ class TvActivity : ComponentActivity() {
             audioView.bind(state, repository.isFavorite(channel))
             if (banner.isActive) dismissBanner()
             loading.visibility = View.GONE; errorBox.visibility = View.GONE
-        } else if (state.error != null) showError(state.error)
+        } else if (state.error != null) showError(state.error,state.mode==it.lumetv.core.PlaybackMode.VOD)
         else {
             errorBox.visibility = View.GONE
             loading.visibility = if (state.buffering) View.VISIBLE else View.GONE
             loadingTitle.text = state.message.ifBlank {if(state.mode==it.lumetv.core.PlaybackMode.LIVE)"Carico la diretta…" else "Carico il video…"}
         }
         val endKey=state.nextEpisode?.let {state.channel.id+":"+it.id}
-        if(state.ended && endKey!=null && endKey!=episodeEndFocus && !playbackOptions.isShowing && !channelManagement.isShowing && !backup.isShowing && !playlists.isShowing && !catalogPanels.isShowing) {
+        if(state.error==null && state.ended && endKey!=null && endKey!=episodeEndFocus && !playbackOptions.isShowing && !channelManagement.isShowing && !backup.isShowing && !playlists.isShowing && !catalogPanels.isShowing) {
             episodeEndFocus=endKey
             demandControls.doOnLayout {if(!showingCatalog && tvPlayer.snapshot.ended && tvPlayer.snapshot.nextEpisode?.id==state.nextEpisode.id)demandControls.focusNextEpisode()}
         }
@@ -1580,16 +1584,25 @@ class TvActivity : ComponentActivity() {
         root.post { updates.maybePrompt() }
     }
 
-    private fun showError(message: String) {
+    private fun showError(message: String,videoError:Boolean) {
         failed = true; loading.visibility = View.GONE
         if (banner.isActive) dismissBanner()
+        val key=Triple(current?.id,videoError,message)
+        // A later playback update must not pull focus away from the back action.
+        if(errorBox.visibility==View.VISIBLE && errorBox.tag==key)return
+        errorBox.tag=key
         errorBox.removeAllViews()
-        errorBox.addView(TvStyle.text(this, current?.name.orEmpty(), 26f, bold = true))
+        errorBox.addView(TvStyle.text(this, current?.name.orEmpty(), 26f, bold = true).apply {
+            maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.CENTER
+        })
         errorBox.addView(TvStyle.text(this, message, 17f, TvStyle.muted).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(22) })
         val buttons = LinearLayout(this)
         val retry = TvStyle.button(this, "Riprova") {if(tvPlayer.snapshot.channel!=null)tvPlayer.resumePlayback() else current?.let(::selectChannel)}
         buttons.addView(retry, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
-        buttons.addView(TvStyle.button(this, "Scegli un canale") { showCatalog() })
+        buttons.addView(TvStyle.button(this, if(videoError)"Torna alla raccolta" else "Scegli un canale") {
+            showCatalog()
+            if(videoError && !catalogPanels.resume())openVideoLibrary()
+        })
         errorBox.addView(buttons)
         errorBox.visibility = View.VISIBLE
         if (!liveChannels.isOpen) retry.requestFocus()
@@ -1910,7 +1923,7 @@ class TvActivity : ComponentActivity() {
             if (discoveryView.isEditing) return false
         }
         if (event.action != KeyEvent.ACTION_DOWN) return false
-        if(!showingCatalog && tvPlayer.snapshot.mode!=it.lumetv.core.PlaybackMode.LIVE) {
+        if(!showingCatalog && tvPlayer.snapshot.mode!=it.lumetv.core.PlaybackMode.LIVE && tvPlayer.snapshot.error==null) {
             if(demandControls.hasFocus() && event.keyCode in setOf(KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT,
                     KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER))return false
             when(event.keyCode) {

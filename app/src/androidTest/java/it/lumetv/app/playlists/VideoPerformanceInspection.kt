@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Native queries and the actual unchanged Video screens. Synthetic, unreachable streams are never opened. */
 object VideoPerformanceInspection {
     fun run(runner:Instrumentation,args:Bundle):JSONObject {
-        val context=runner.targetContext;val count=args.getString("entries","10000").toInt();require(count in listOf(10000,50000,100000,500000))
+        val context=runner.targetContext;val count=args.getString("entries","10000").toInt();require(count in listOf(10000,50000,100000,200000,500000))
         val mobile=args.getString("mode")=="phone";val repo=PersonalPlaylistRepository.get(context);val reuse=args.getString("reuse")=="true"
         val report=JSONObject().put("entries",count).put("mode",if(mobile)"phone" else "tv").put("setup_reused",reuse)
         fun progress(stage:String){File(context.cacheDir,"video-performance-progress.json").writeText(JSONObject(report.toString()).put("stage",stage).toString())}
@@ -44,17 +44,20 @@ object VideoPerformanceInspection {
         fun <T> timed(name:String,block:()->T):T {progress(name);val start=System.nanoTime();return block().also {report.put(name+"_ms",(System.nanoTime()-start)/1_000_000.0)}}
         fun delta(before:Map<String,Long>)=JSONObject(VideoPerformance.snapshot().mapValues {(key,value)->value-(before[key] ?: 0L)})
         io {repo.local();if(!reuse)repo.state.value.toList().forEach {repo.delete(it.id)}}
-        val source=if(reuse)repo.state.value.single {it.name=="Catalogo $count" && it.count==count}.id else {
+        val replace=args.getString("replace")=="true"
+        require(!replace || (reuse && count==200000))
+        val source=if(reuse && !replace)repo.state.value.single {it.name=="Catalogo $count" && it.count==count}.id else {
         val input=File(context.cacheDir,"video-performance.m3u")
         input.bufferedWriter().use {out->out.appendLine("#EXTM3U");repeat(count){i->
-            val episode=i%5>=3;val group="Categoria ${(i%20).toString().padStart(2,'0')}"
-            val title=if(episode)"Orbita ${(i/20).toString().padStart(6,'0')} S01E${(i%20+1).toString().padStart(2,'0')}" else "Orizzonte ${i.toString().padStart(6,'0')}"
+            val episode=i%5>=3;val group=if(count==200000)"Categoria ${(i%1000).toString().padStart(3,'0')}" else "Categoria ${(i%20).toString().padStart(2,'0')}"
+            val title=if(replace && i==0)"Titolo aggiornato" else if(episode)"Orbita ${(i/20).toString().padStart(6,'0')} S01E${(i%20+1).toString().padStart(2,'0')}" else "Orizzonte ${i.toString().padStart(6,'0')}"
             out.appendLine("#EXTINF:-1 type=\"${if(episode)"series" else "movie"}\" group-title=\"$group\" year=\"2023\" genre=\"Avventura\" plot=\"Trama sintetica per la misura delle prestazioni del catalogo.\",$title")
             out.appendLine("https://invalid.example.org/video/$i.mp4")
         }}
-        try {timed("import") {io {repo.prepareFile(input).use {repo.save("Catalogo $count",it)}}}}finally {input.delete()}
+        try {timed("import") {io {repo.prepareFile(input).use {repo.save("Catalogo $count",it,if(replace)repo.state.value.single {it.name=="Catalogo $count"}.id else null)}}}}finally {input.delete()}
         }
         context.getSharedPreferences("lume",0).edit().putString("catalog_source",source).remove("last_channel").remove("favorites").remove("video_saved_series").commit()
+        if(count==200000)return opening(runner,repo,source,mobile,report,::progress)
         val present=SQLiteDatabase.openDatabase(File(context.filesDir,"personal-playlists/$source.sqlite").path,null,SQLiteDatabase.OPEN_READONLY).use {db->db.rawQuery("SELECT value FROM metadata WHERE key='video-index'",null).use {it.moveToFirst() && it.getString(0)==VideoCatalogIndex.VERSION}}
         report.put("index_present_before",present)
         val beforeIndex=VideoPerformance.snapshot()
@@ -86,7 +89,7 @@ object VideoPerformanceInspection {
         fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {views(v.getChildAt(it))} else emptyList()
         fun visible()=views(content).filter {it.isShown}
         fun await(label:String,condition:()->Boolean){val until=System.nanoTime()+45_000_000_000;while(System.nanoTime()<until){if(condition())return;Thread.sleep(8)};error("Timed out: $label")}
-        fun click(label:String){await(label){main {visible().filterIsInstance<TextView>().lastOrNull {it.text.toString()==label && it.isClickable && it.isEnabled}?.let {if(!mobile)it.requestFocus();it.performClick()}==true}}}
+        fun click(label:String){await(label){main {(if(label=="Video")content.findViewWithTag<ViewGroup>(if(mobile)"mobile_navigation" else "tv_navigation")?.findViewWithTag<View>(label) else visible().filterIsInstance<TextView>().lastOrNull {it.text.toString()==label && it.isClickable && it.isEnabled})?.let {if(!mobile)it.requestFocus();it.performClick()}==true}}}
         fun homeReady()=main {content.findViewWithTag<RecyclerView>("video_home")?.let {(it.adapter as? VideoShelfAdapter)?.rows?.any {row->row.key=="movies" && row.page.rows.isNotEmpty()}}==true}
         fun grid()=main {visible().filterIsInstance<RecyclerView>().firstOrNull {it.tag=="video_grid_results"}}
         fun gridReady()=grid()?.let {list->main {val p=(list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition();p>=0 && (list.adapter as VideoPosterAdapter).catalog?.peek(p)!=null && list.findViewHolderForAdapterPosition(p)!=null}}==true
@@ -136,6 +139,104 @@ object VideoPerformanceInspection {
         val player=main {activity.javaClass.getDeclaredField(if(mobile)"player" else "tvPlayer").apply {isAccessible=true}.get(activity) as it.lumetv.app.playback.TvPlayer}
         check(main {player.snapshot.channel==null}){"Browsing unexpectedly selected a stream"}
         report.put("passed",true).put("playback_started",false);progress("complete");main {activity.finish()};return report
+    }
+
+    /** The 200k case measures a real visible, enabled poster before any indexed query.
+     * Other cases keep the original steady-state query/layout benchmarks. */
+    private fun opening(runner:Instrumentation,repo:PersonalPlaylistRepository,source:String,mobile:Boolean,
+                        report:JSONObject,progress:(String)->Unit):JSONObject {
+        val context=runner.targetContext
+        fun <T> main(block:()->T):T {
+            val value=AtomicReference<Result<T>>()
+            runner.runOnMainSync {value.set(runCatching(block))}
+            return value.get().getOrThrow()
+        }
+        fun await(label:String,test:()->Boolean) {
+            val until=System.nanoTime()+180_000_000_000
+            while(System.nanoTime()<until){if(test())return;Thread.sleep(8)}
+            error("Timed out: $label")
+        }
+        fun elapsed(start:Long)=(System.nanoTime()-start)/1e6
+        progress("avvio_app")
+        val activity=runner.startActivitySync(Intent(context,if(mobile)MobileActivity::class.java else TvActivity::class.java)
+            .setAction(Intent.ACTION_VIEW).setData(Uri.parse("lumetv://catalog")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
+        val content=main {activity.findViewById<View>(android.R.id.content)}
+        fun tab()=content.findViewWithTag<ViewGroup>(if(mobile)"mobile_navigation" else "tv_navigation")?.findViewWithTag<View>("Video")
+        fun poster(select:Boolean=false):VideoItem?=main {
+            val home=content.findViewWithTag<RecyclerView>("video_home") ?: return@main null
+            val adapter=home.adapter as? VideoShelfAdapter ?: return@main null
+            val position=adapter.positionOfShelf("movies")
+            if(position<0)return@main null
+            val row=home.findViewHolderForAdapterPosition(position) as? VideoShelfAdapter.Holder ?: return@main null
+            val card=row.list.findViewHolderForAdapterPosition(0)?.itemView ?: return@main null
+            if(!card.isEnabled || !card.isClickable || !card.isShown || !card.getGlobalVisibleRect(android.graphics.Rect()) || card.contentDescription.isNullOrEmpty())return@main null
+            val item=adapter.rows.first {it.key=="movies"}.page.rows.first()
+            if(select)check(card.performClick())
+            item
+        }
+        fun open():Double {
+            await("Video tab"){main {tab()?.let {it.isShown && it.isEnabled}==true}}
+            runner.waitForIdleSync()
+            val start=System.nanoTime()
+            main {checkNotNull(tab()).apply {if(!mobile)requestFocus();performClick()}}
+            await("first selectable movie"){poster()!=null}
+            return elapsed(start)
+        }
+        try {
+            progress("apertura_video")
+            report.put("first_selectable_ms",open())
+            val first=checkNotNull(poster())
+            report.put("processed_at_first_card",repo.videoProgress.value?.processed ?: -1)
+            progress("prima_scheda")
+            runner.uiAutomation.takeScreenshot()?.let {bitmap->
+                File(context.cacheDir,"video-performance-home.png").outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+                bitmap.recycle()
+            }
+            val start=System.nanoTime()
+            runBlocking(Dispatchers.IO) {
+                check(repo.videoDetails(first)?.id==first.id)
+                check(repo.channel(first.id,source)?.id==first.id)
+            }
+            report.put("detail_and_channel_ms",elapsed(start))
+            val selectedAt=System.nanoTime()
+            check(poster(select=true)?.id==first.id)
+            await("play action for the selected movie") {main {
+                content.findViewWithTag<View>("video_detail")?.findViewWithTag<View>("video_play")?.let {
+                    it.isShown && it.isEnabled && it.contentDescription?.toString()?.contains(first.title)==true
+                }==true
+            }}
+            report.put("detail_ui_ms",elapsed(selectedAt))
+            main {activity.onBackPressedDispatcher.onBackPressed()}
+            await("back to the same movie") {poster()?.id==first.id}
+            val times=JSONArray()
+            repeat(4){
+                main {activity.onBackPressedDispatcher.onBackPressed()}
+                await("back to channels"){poster()==null}
+                Thread.sleep(200)
+                times.put(open())
+                check(poster()?.id==first.id)
+            }
+            report.put("warm_reopen_ms",times)
+            progress("attesa_indice")
+            runBlocking(Dispatchers.IO) {
+                val query=VideoQuery(source=source,kind=VodKind.MOVIE,details=false)
+                val page=repo.videoPreview(query)
+                check(page.rows.size==16 && page.rows.first().id==first.id)
+                report.put("first_title",page.rows.first().title)
+                val t=System.nanoTime()
+                val categories=repo.videoCategories(query)
+                report.put("categories_ms",elapsed(t))
+                check(categories.sumOf {it.count}==120000)
+                val search=System.nanoTime()
+                check(repo.videos(query.copy(text="Orizzonte 00000")).rows.isNotEmpty())
+                report.put("search_ms",elapsed(search))
+            }
+            report.put("phases",JSONObject(VideoPerformance.snapshot()))
+            report.put("database_bytes",File(context.filesDir,"personal-playlists/$source.sqlite").length())
+            report.put("passed",true).put("playback_started",false)
+            progress("complete")
+            return report
+        }finally {main {activity.finish()}}
     }
 
     private fun plans(directory:File,source:String):JSONObject = SQLiteDatabase.openDatabase(File(directory,"personal-playlists/$source.sqlite").path,null,SQLiteDatabase.OPEN_READONLY).use {db->

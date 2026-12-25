@@ -18,6 +18,7 @@ data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String=
         private val episodeTypes=setOf("series","episode","episodes","tvshow")
         private val seriesGroups=setOf("serie","series","tvshow")
         private val tokens=Regex("[^\\p{L}\\p{N}]+")
+        private val markup=Regex("<[^>]{0,200}>")
         private val whitespace=Regex("\\s+")
         fun from(entry:PlaylistEntry):VodMetadata {
             val values=entry.metadata.defaults+entry.metadata.attributes
@@ -47,8 +48,8 @@ data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String=
             val year=number("year","release-year")?.takeIf {it in 1888..2100} ?: releaseYear.find(entry.name)?.groupValues?.get(1)?.toIntOrNull()
             val key=if(series.isBlank() || kind!=VodKind.EPISODE)"" else MessageDigest.getInstance("SHA-256")
                 .digest(value("series-id","show-id").takeIf(String::isNotBlank)?.let {"id:$it"}.orEmpty().ifBlank {"name:"+series.lowercase(Locale.ROOT).replace(whitespace," ")+"|"+value("series-year")}.toByteArray())
-                .joinToString(""){"%02x".format(it)}
-            val description=value("plot","description","tvg-description").replace(Regex("<[^>]{0,200}>"),"").take(4000)
+                .hex()
+            val description=value("plot","description","tvg-description").replace(markup,"").take(4000)
             val genres=value("genre","genres").split(';',',').map(String::trim).filter(String::isNotBlank).distinct().take(20)
             val duration=entry.metadata.duration?.takeIf {it.isFinite() && it>0}?.times(1000)?.toLong() ?: 0
             return VodMetadata(entry.name,kind,series,key,season,episode,year,duration,description,genres,

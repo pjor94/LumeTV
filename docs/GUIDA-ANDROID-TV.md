@@ -4,7 +4,7 @@ La TV, fatta semplice. Lume TV porta le dirette italiane su Android TV e Google 
 
 Questa guida descrive l’interfaccia per telecomando. Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
 
-Questa guida descrive **Lume TV 0.12.1**, con liste personali, canali nella Home dei launcher, radio, anteprima durante la navigazione e pagina Opzioni con menu superiore. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV e non hanno la scelta dell’interfaccia.
+Questa guida descrive **Lume TV 0.13.0**, con liste personali, libreria Video, canali nella Home dei launcher, radio, anteprima durante la navigazione e pagina Opzioni con menu superiore. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV e non hanno la scelta dell’interfaccia.
 
 [Download e installazione](../README.md#distribuzione-e-installazione) · [Tutte le guide](GUIDA-UTENTE.md) · [Torna al progetto](../README.md) · [Novità](../CHANGELOG.md)
 
@@ -72,7 +72,7 @@ Nel catalogo, **Lista** seleziona la sorgente e **Tutti i gruppi** restringe l�
 
 Limiti: **10 liste, 500.000 voci lette per sorgente, un milione di voci importate complessive e 256 MiB per documento**. Il catalogo scorre in continuo; ricerca e gruppi considerano l’intera lista. Sono disponibili M3U semplice o estesa, UTF-8/Windows-1252/Latin-1, liste incluse e le forme di header, KODIPROP e ClearKey DASH/CENC documentate. HTTP invia senza cifratura indirizzi e dati di accesso; i consensi di lista, loghi e guida restano separati.
 
-**Guida e archivio** configura gli indirizzi XMLTV, gli orari, le associazioni dei canali e l’archivio. Se mancano indirizzi XMLTV della lista, Lume usa la propria guida per i canali riconosciuti, cercando nell’intera sorgente EPG anche oltre il catalogo integrato. I loghi mancanti vengono completati dai dati Lume; guida e loghi forniti dalla lista mantengono la precedenza. Le esclusioni manuali e la guida disattivata restano rispettate. EPGShare IT1 completa i canali ancora senza palinsesto Lume e i loghi ancora mancanti; i programmi supplementari indicano la fonte nei dettagli. La guida personale supporta XML/gzip/xz, ricerca e storico fino a sette giorni. La voce **Video** nella barra principale compare solo con VOD in almeno una lista abilitata e apre la biblioteca con copertine, Film, Serie, ricerca e scorrimento continuo; il player conserva la posizione. Dalla guida puoi scegliere **Rivedi dall’archivio** o **Guarda dall’inizio**, quando il servizio li supporta; **Torna alla diretta** lascia il replay. Questa funzione non registra i programmi sul dispositivo.
+**Guida e archivio** configura gli indirizzi XMLTV, gli orari, le associazioni dei canali e l’archivio. Se mancano indirizzi XMLTV della lista, Lume usa la propria guida per i canali riconosciuti, cercando nell’intera sorgente EPG anche oltre il catalogo integrato. I loghi mancanti vengono completati dai dati Lume; guida e loghi forniti dalla lista mantengono la precedenza. Le esclusioni manuali e la guida disattivata restano rispettate. EPGShare IT1 completa i canali ancora senza palinsesto Lume e i loghi ancora mancanti; i programmi supplementari indicano la fonte nei dettagli. La guida personale supporta XML/gzip/xz, ricerca e storico fino a sette giorni. Dalla guida puoi scegliere **Rivedi dall’archivio** o **Guarda dall’inizio**, quando il servizio li supporta; **Torna alla diretta** lascia il replay. Questa funzione non registra i programmi sul dispositivo.
 
 Gli archivi della 0.8.0 vengono migrati conservando ID, preferiti e impostazioni. Liste, guida personale e avanzamenti restano locali ed esclusi da AURA e dalla Home dei launcher. [Formati, limiti e funzionamento](personal-playlists.md).
 
@@ -80,23 +80,35 @@ Se la TV non offre un selettore documenti, la pagina indica di usare un URL. L�
 
 ## Video on demand
 
-Durante il film i controlli scompaiono dopo circa cinque secondi senza comandi. **OK** li mostra nuovamente. La barra distingue la posizione raggiunta, la parte già caricata e quella ancora da caricare.
+**Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
 
-I comandi usano icone: play/pausa, salto indietro di 10 secondi, avanti di 30 secondi, prossimo episodio, ingranaggio per audio e opzioni e tre puntini per **Altro**. Il nome del comando selezionato compare sopra le icone. L’indice dei capitoli è disponibile quando fornito dalla lista.
+### Trovare un titolo
 
-Seleziona la barra e usa **sinistra/destra** per cercare una scena: il cursore mostra il tempo e, quando disponibile, una miniatura. Tenere premuta la freccia accelera la ricerca. **OK** conferma il salto; **Indietro** annulla. Fuori dalla ricerca, il primo **Indietro** chiude i controlli e il successivo torna al catalogo. In pausa i controlli restano disponibili. **Altro → Dall’inizio** riparte da zero; **Audio e opzioni** apre tracce, sottotitoli, qualità e timer.
+Usa le frecce per scorrere le raccolte. L’anteprima segue la copertina selezionata. **Dettagli** apre la scheda del titolo. **Mostra tutto** apre la raccolta completa.
 
-Il VOD carica il video in anticipo e usa una cache locale temporanea. I dati video vengono eliminati al cambio di contenuto, alla fine o interruzione definitiva del video e alla chiusura dell’app. Pausa, ricerca delle scene e riconnessione dello stesso contenuto mantengono la cache; il ritorno al catalogo con riproduzione ancora attiva mantiene la sessione. Dopo una chiusura forzata, eventuali residui vengono rimossi al successivo avvio. La riserva dipende da sorgente, qualità, memoria e spazio disponibili; non è un download offline garantito. **Capitoli** compare quando la lista fornisce un indice. Anteprime e capitoli non vengono ricavati dalle copertine dei film.
+- Apri **Cerca** nella raccolta per limitare la ricerca ai suoi titoli. Premi il tasto di ricerca della tastiera o **↓** dal campo per passare al primo risultato.
+- In **Tutte le categorie** puoi cercare un gruppo e vedere quanti titoli contiene. Con i tre puntini puoi scegliere **Fissa in alto** o aprire il gruppo di una singola lista. Le categorie fissate e quelle usate di recente compaiono per prime.
+- In **Filtri** scegli lista, genere e ordinamento. Usa la **×** accanto a un filtro per rimuoverlo. **Nuovi arrivi** compare se la lista offre questa raccolta. Con **Indietro** torni alla ricerca precedente.
+- Puoi omettere gli accenti, invertire le parole o aggiungere l’anno al titolo. Per la seconda stagione, primo episodio di *Orbita*, cerca `Orbita 2x1` o `Orbita S2E1`. **Guarda S2 E1** avvia quella puntata. **Vai alla serie** apre la scheda della serie.
+- Se non trovi il titolo, scegli **Modifica ricerca**. Quando hai limitato la ricerca, **Cerca in tutti i video** mantiene il testo e rimuove i filtri.
 
-**Dalla versione 0.11.0:** le schede di film ed episodi offrono **Segna come visto / Segna come non visto**. Non visto azzera la ripresa; un titolo visto propone **Riguarda**. **Rimuovi da Continua a guardare** conserva il punto raggiunto, e **Mostra in Continua a guardare** permette di ripristinarlo. La mia lista rimane indipendente. Una nuova riproduzione effettivamente avviata riprende il normale aggiornamento degli avanzamenti; un errore di apertura conserva lo stato precedente.
+### Riprendere un video
 
-Nel player trovi **Episodio successivo**. A fine episodio il focus passa a **Guarda il prossimo episodio**: premi **OK** per avviarlo oppure **Indietro** per tornare alla libreria. Il passaggio non è automatico e mantiene il conto del timer. Stagione e numero determinano l’ordine nella stessa serie e lista; senza numeri si segue l’ordine della lista. La scheda della serie riprende l’episodio in corso o propone il primo non visto. Disponibili dalla versione 0.11.0.
+In **Continua a guardare** premi **OK** sulla copertina per riprendere subito dal punto salvato. Nelle altre raccolte **OK** apre la scheda. Puoi avviare il video, aggiungerlo a **La mia lista** o aprire **Altre opzioni** con i tre puntini. Qui trovi **Dall’inizio** e, quando disponibile, **Trama completa**. Per le serie scegli stagione ed episodio direttamente nella scheda.
 
-Se almeno una lista abilitata contiene video, nella barra principale compare **Video**, tra **Canali** e **Radio**. In home, l’anteprima segue il titolo selezionato nelle raccolte. **Dettagli** apre la sua scheda. **Mostra tutto** apre la raccolta completa. Puoi usare **Cerca** e **Filtri** per restringere i risultati per titolo, lista, categoria e ordine.
+**Segna come visto** cambia il comando in **Riguarda**. **Segna come non visto** azzera la posizione. **Rimuovi da Continua a guardare** nasconde il titolo e conserva il punto raggiunto. Puoi ripristinarlo con **Mostra in Continua a guardare**. Queste scelte sono indipendenti da **La mia lista**. Se il video non si avvia, Lume conserva il punto salvato anche dopo un tentativo di ripartire dall’inizio.
 
-Nella raccolta **Continua a guardare**, premi **OK** per riprendere il video dalla posizione salvata. Nelle altre raccolte, **OK** apre la scheda del titolo. Da lì puoi avviare la visione o aggiungere il titolo alla tua lista. I tre puntini aprono **Altre opzioni**, con i comandi disponibili per il titolo, tra cui **Dall’inizio** e **Segna come visto**. La scheda di una serie contiene il selettore delle stagioni e l’elenco degli episodi. Copertine e informazioni dipendono dai dati presenti nella lista.
+La scheda della serie propone l’episodio in corso o il primo non visto. Nel player trovi **Episodio successivo**. A fine puntata scegli **Guarda il prossimo episodio** per avviarlo. Il passaggio è manuale e il timer di arresto continua a scorrere.
 
-Il menu superiore resta disponibile. Usa le frecce del telecomando per scorrere copertine e raccolte; **Indietro** torna al livello precedente e conserva il focus.
+### Comandi durante la visione
+
+Premi **OK** per mostrare i comandi. Durante la riproduzione scompaiono dopo circa cinque secondi di inattività. In pausa restano disponibili. Il nome del comando selezionato compare sopra le icone.
+
+Usa **−10 s** o **+30 s** per un salto rapido. Per cercare una scena, seleziona la barra e usa **← / →**. Tieni premuta la freccia per accelerare. Il cursore mostra il tempo e, se disponibile, una miniatura. **OK** conferma il salto e **Indietro** annulla.
+
+La barra distingue il punto raggiunto, la parte già caricata e quella ancora da caricare. Quando non stai cercando una scena, il primo **Indietro** chiude i comandi e il successivo torna al catalogo. L’ingranaggio apre **Audio e opzioni** per tracce, sottotitoli, qualità e timer. **Altro → Dall’inizio** riparte da zero. **Capitoli** compare quando la lista fornisce un indice.
+
+Il VOD carica il video in anticipo e usa una cache locale temporanea. I dati video vengono eliminati al cambio di contenuto, alla fine o interruzione definitiva del video e alla chiusura dell’app. Pausa, ricerca delle scene e riconnessione dello stesso contenuto mantengono la cache. Il ritorno al catalogo con riproduzione ancora attiva mantiene la sessione. Dopo una chiusura forzata, eventuali residui vengono rimossi al successivo avvio. La riserva dipende da sorgente, qualità, memoria e spazio disponibili. Non è un download offline garantito. Anteprime e capitoli non vengono ricavati dalle copertine dei film.
 
 ## Backup e ripristino
 
@@ -119,7 +131,7 @@ Serve un gestore documenti che supporti apertura e creazione dei file. Alcune TV
 
 Serve una TV o un dispositivo con **Android TV o Google TV, Android 6.0 o successivo**, collegato a Internet.
 
-1. Scarica [LumeTV-0.12.1.apk](https://github.com/pjor94/LumeTV/releases/download/v0.12.1/LumeTV-0.12.1.apk), oppure ottienila seguendo [Compilazione](../README.md#compilazione).
+1. Scarica [LumeTV-0.13.0.apk](https://github.com/pjor94/LumeTV/releases/download/v0.13.0/LumeTV-0.13.0.apk), oppure ottienila seguendo [Compilazione](../README.md#compilazione).
 2. Trasferiscilo sulla TV e aprilo con un gestore file. Se Android lo richiede, autorizza quel gestore a installare applicazioni.
 3. Conferma l’installazione e apri **Lume TV** dal launcher della TV.
 4. Scegli un canale con le frecce e premi **OK**.

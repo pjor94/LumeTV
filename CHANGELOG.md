@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.13.0 · Video, ricerca e categorie — 2026-12-25
+
+### Video si apre mentre la lista è ancora in preparazione
+
+- Su **Android TV e smartphone** puoi scegliere tra i primi titoli anche mentre Lume organizza il resto di una lista grande. Il contatore indica la sorgente e la fase in corso. La ricerca completa e le categorie della nuova lista diventano disponibili a preparazione conclusa.
+- Lume salva i progressi ogni 2.048 voci. Rinominare una lista o verificarne l’aggiornamento conserva il lavoro già fatto. Durante la sostituzione di una lista grande puoi continuare a consultare il catalogo precedente.
+- Con una lista sintetica di **200.000 voci** già importata, dal comando **Video** al primo film selezionabile siamo passati da circa 40 secondi a 134 ms sull’emulatore TV e 174 ms sull’emulatore smartphone. L’indice ha richiesto circa 34 secondi in background. Le misure escludono il download delle locandine e l’avvio dello streaming. I tempi sui dispositivi reali possono variare.
+
+### Ricerca e categorie
+
+- Cerca anche senza accenti, con apostrofi diversi o con le parole in un altro ordine. I risultati sono ordinati per pertinenza. Puoi aggiungere l’anno al titolo o digitare `2x1` e `S02E01` per aprire direttamente la puntata desiderata.
+- La ricerca mantiene la categoria scelta anche da **Mostra tutto**. Con **Cerca in tutti i video** puoi estenderla senza riscrivere il testo. I filtri attivi si possono rimuovere singolarmente.
+- Le categorie mostrano i conteggi e le liste di origine. Puoi fissare quelle che usi spesso, ritrovare le recenti e filtrare separatamente per genere.
+
+### Serie e riproduzione
+
+- La scheda della serie propone l’ultima puntata in corso e apre la stagione corrispondente. Gli episodi numerati precedono gli extra. Da una puntata puoi tornare alla serie.
+- Se **Dall’inizio** fallisce, conservi il punto di ripresa. Quando il file iniziale del video risulta assente o rimosso, puoi riprovare subito senza attendere altri tentativi automatici.
+- Sulla TV il telecomando mantiene la selezione tornando dalla scheda e permette di agire sull’avviso di errore. Sul telefono **Guarda** e **Riprendi** sono sopra la trama espandibile.
+
+Il catalogo integrato include gli ultimi aggiornamenti WLTV. Per aggiornare dall’app apri **Opzioni → Aggiornamenti → Controlla ora**.
+
 ## 0.12.1 · Cambio canale con le frecce — 2026-11-24
 
 - Durante una diretta TV a schermo intero, **↑** passa al canale successivo e **↓** al precedente. La scorciatoia funziona anche mentre compare il banner del canale e segue la scelta **Tutti i canali** o **Solo preferiti**.

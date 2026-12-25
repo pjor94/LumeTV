@@ -24,6 +24,26 @@ class OnDemandControlsTest {
         val activity=Robolectric.buildActivity(Activity::class.java).setup().get()
         return OnDemandControls(activity).also {activity.setContentView(it);it.render(snapshot())}
     }
+    @Test fun `an error owns navigation and prevents a preview until retry`() {
+        val view=controls()
+        view.movePreview(1);assertTrue(view.isScrubbing)
+        view.render(snapshot().copy(playing=false,error="Impossibile avviare il video."))
+        view.setPlayerVisible(false);view.setPlayerVisible(true)
+        view.showControls(true);view.movePreview(1)
+        assertFalse(view.isScrubbing);assertEquals(View.GONE,view.visibility)
+        assertFalse(view.handleBack())
+        view.render(snapshot().copy(playbackRevision=2))
+        assertEquals(View.VISIBLE,view.visibility)
+    }
+    @Test fun `opening and reconnecting hide the controls but ordinary buffering keeps them`() {
+        val view=controls()
+        val buffering=snapshot().copy(playing=false,ready=false,buffering=true)
+        view.render(buffering.copy(message="Riconnetto…"))
+        view.showControls(true);view.movePreview(1)
+        assertEquals(View.GONE,view.visibility);assertFalse(view.isScrubbing)
+        view.render(buffering)
+        assertEquals(View.VISIBLE,view.visibility)
+    }
     @Test fun `ordinary progress updates cannot keep the panel visible or reopen it`() {
         val view=controls();val state=snapshot()
         repeat(65){shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));view.render(state.copy(position=20_000+it*100L))}

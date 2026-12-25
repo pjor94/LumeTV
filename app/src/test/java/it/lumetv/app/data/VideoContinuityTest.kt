@@ -132,6 +132,46 @@ class VideoContinuityTest {
         repo.setVideoCompleted(episodes[1],true);assertEquals(episodes[0].id,repo.seriesPlaybackTarget(series)?.id)
         assertTrue(repo.seriesPlaybackTarget(series)!!.completed)
     }
+    @Test fun `series resume matches the latest visible episode in Continue and respects an explicit choice`()=runTest {
+        val repo=repo();val source=repo.save("Serie",repo.prepareFile(list("Orbita S01E01","Orbita S01E10","Orbita S02E01")))
+        val series=repo.videos().rows.single();val episodes=rows(repo,source)
+        history.write(source,target(episodes[0]),12_000,180_000)
+        history.write(source,target(episodes[1]),42_000,180_000)
+        // Make ordering deterministic even when both inserts land in one clock tick.
+        SQLiteDatabase.openDatabase(history.database().path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
+            db.execSQL("UPDATE watch SET updated=1 WHERE channel=?",arrayOf(episodes[0].id))
+        }
+        val recent=repo.videos(VideoQuery(shelf=VideoShelf.CONTINUE)).rows.first()
+        assertEquals(episodes[1].id,recent.id)
+        assertEquals(recent.id,repo.seriesPlaybackTarget(series)?.id)
+        assertEquals(episodes[2].id,repo.videoDetails(episodes[2])?.id)
+        repo.setContinueHidden(recent,true)
+        assertEquals(episodes[0].id,repo.seriesPlaybackTarget(series)?.id)
+    }
+    @Test fun `numbered episodes precede extras in the series and next button without wrapping`()=runTest {
+        val repo=repo()
+        val source=repo.save("Serie",repo.prepareFile("""
+            #EXTM3U
+            #EXTINF:-1 type="episode" series-name="Orbita",Extra uno
+            https://example.org/1.mp4
+            #EXTINF:-1 type="episode",Orbita S02E01
+            https://example.org/2.mp4
+            #EXTINF:-1 type="episode",Orbita S01E01
+            https://example.org/3.mp4
+            #EXTINF:-1 type="episode" series-name="Orbita",Extra due
+            https://example.org/4.mp4
+        """.trimIndent().toByteArray()))
+        val series=repo.videos().rows.single()
+        val items=rows(repo,source).associateBy {it.title}
+        val order=listOf("Orbita S01E01","Orbita S02E01","Extra uno","Extra due")
+        for((index,title) in order.withIndex()) {
+            val episode=items.getValue(title)
+            assertEquals(episode.id,repo.seriesPlaybackTarget(series)?.id)
+            assertEquals(order.getOrNull(index+1),repo.nextEpisode(source,episode.id)?.title)
+            repo.setVideoCompleted(episode,true)
+        }
+        assertEquals(order.first(),repo.seriesPlaybackTarget(series)?.title)
+    }
     @Test fun `neighbor lookup reaches beyond display windows without loading a full series`()=runTest {
         val repo=repo();val source=repo.save("Serie grande",repo.prepareFile(buildString {
             appendLine("#EXTM3U");for(i in 450 downTo 1){appendLine("#EXTINF:-1 type=\"episode\",Orbita S01E${i.toString().padStart(3,'0')}");appendLine("https://example.org/episode/$i.mp4")}

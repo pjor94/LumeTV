@@ -48,7 +48,8 @@ object VideoContinuityInspection {
             listOf("Film di prova","Orbita S02E01","Orbita S01E10","Orbita S01E02","Orbita S01E01","Altra S01E01").forEachIndexed {i,title->
                 appendLine("#EXTINF:-1 type=\"${if(i==0)"movie" else "episode"}\" tvg-id=\"continuity$i\",$title");appendLine("$fixture/video.mp4?item=$i")
             }
-            appendLine("#EXTINF:-1 type=\"movie\",Film non disponibile");appendLine("$fixture/unavailable.mp4")
+            val plot="Una trama abbastanza lunga da richiedere più di tre righe sul telefono. ".repeat(9)
+            appendLine("#EXTINF:-1 type=\"movie\" plot=\"$plot\",Film non disponibile");appendLine("$fixture/unavailable.mp4")
         }.toByteArray()
         val source=io {repo.prepareFile(input,allowHttp=true).use {repo.save("Cinema di prova",it)}}
         io {repo.prepareFile("#EXTM3U\n#EXTINF:-1 type=\"episode\",Orbita S01E03\n$fixture/video.mp4?copy=1\n".toByteArray(),allowHttp=true).use {repo.save("Altra lista",it)}}
@@ -57,7 +58,10 @@ object VideoContinuityInspection {
         val tenth=items.getValue("Orbita S01E10");val last=items.getValue("Orbita S02E01")
         val unavailable=items.getValue("Film non disponibile")
         fun target(item:VideoItem)=PlaybackTarget(item.id,PlaybackMode.VOD)
-        io {history.write(source,target(movie),42_000,180_000);history.write(source,target(first),12_000,180_000)}
+        io {
+            history.write(source,target(movie),42_000,180_000)
+            history.write(source,target(unavailable),42_000,180_000)
+        }
         main {context.getSharedPreferences("lume",0).edit().putStringSet("favorites",setOf(movie.id)).putString("catalog_source","builtin").remove("last_channel").commit()}
         val activity=runner.startActivitySync(Intent(context,if(mobile)MobileActivity::class.java else TvActivity::class.java)
             .setAction(Intent.ACTION_VIEW).setData(Uri.parse("lumetv://catalog")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
@@ -85,6 +89,53 @@ object VideoContinuityInspection {
         await("Video is available"){content.findViewWithTag<View>("Video")?.isShown==true}
         main {content.findViewWithTag<View>("Video")!!.performClick()}
         await("video library opens inside the app shell"){content.findViewWithTag<View>(VideoCatalogPanel.TAG)?.isShown==true}
+        if(!mobile)await("unavailable title in Continue receives focus"){
+            visible().firstOrNull {it.isClickable && it.contentDescription?.toString()?.startsWith("Film non disponibile,")==true}
+                ?.requestFocus()==true
+        }
+        await("the failed-start fixture opens its details"){visible().lastOrNull {
+            val name=it.contentDescription?.toString().orEmpty()
+            it.isClickable && if(mobile)name.startsWith("Film non disponibile,") else name=="Dettagli di Film non disponibile"
+        }?.let {if(!mobile)it.requestFocus();it.performClick()}==true}
+        if(mobile){
+            await("the play button is visible above a collapsed long plot"){
+                val play=content.findViewWithTag<View>("video_play")
+                val plot=content.findViewWithTag<TextView>("video_plot")
+                val playPoint=IntArray(2);val plotPoint=IntArray(2)
+                play?.getLocationOnScreen(playPoint);plot?.getLocationOnScreen(plotPoint)
+                play?.getGlobalVisibleRect(android.graphics.Rect())==true && plot?.maxLines==3 &&
+                    playPoint[1]<plotPoint[1] && content.findViewWithTag<View>("video_plot_toggle")?.isShown==true
+            }
+            clickTag("video_plot_toggle")
+            await("the plot can be expanded"){content.findViewWithTag<TextView>("video_plot")?.lineCount?.let {it>3}==true}
+            clickTag("video_plot_toggle")
+            await("the plot can be collapsed"){content.findViewWithTag<TextView>("video_plot")?.maxLines==3}
+        }
+        clickTag("video_restart")
+        await("restart tries zero without erasing the saved point"){
+            player.snapshot.let {it.channel?.id==unavailable.id && it.error!=null && it.position==0L} &&
+                watch(unavailable).resume==42_000L
+        }
+        await("the error owns focus instead of the transport"){
+            player.snapshot.error?.startsWith("Impossibile avviare il video")==true &&
+                (mobile || (activity.currentFocus as? TextView)?.text?.toString()=="Riprova") &&
+                visible().none {it.tag=="vod_controls"} &&
+                visible().any {it is TextView && it.text.toString()=="Torna alla raccolta"}
+        }
+        if(mobile)click("Torna alla raccolta") else {
+            val revision=main {player.snapshot.playbackRevision}
+            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            await("one OK retries without resetting the saved position"){
+                player.snapshot.playbackRevision>revision && watch(unavailable).resume==42_000L
+            }
+            back()
+        }
+        await("the failed restart returns to the resumable title"){content.findViewWithTag<View>("video_play")?.isShown==true}
+        main {player.stop()}
+        if(!mobile && main {content.findViewWithTag<View>("video_restart")?.isShown==true})back()
+        back()
+        await("the library reappears after the failed restart"){content.findViewWithTag<View>("video_home")?.isShown==true}
+        verify("leaving the failed video preserves the saved point"){watch(unavailable).resume==42_000L}
         if(!mobile)await("the movie in Continue receives focus"){
             visible().firstOrNull {it.isClickable && it.contentDescription?.toString()?.startsWith("Film di prova,")==true}
                 ?.requestFocus()==true
@@ -118,7 +169,13 @@ object VideoContinuityInspection {
                 androidx.core.view.ViewCompat.getRootWindowInsets(content)?.isVisible(androidx.core.view.WindowInsetsCompat.Type.systemBars())==false
         }
         await("deliberate playback restores Continue visibility"){!watch(movie).hidden}
-        main {player.togglePause()};back()
+        val beforePause=history.version.value
+        main {player.togglePause()}
+        await("pausing stores the current position"){!player.snapshot.playing && history.version.value>beforePause && watch(movie).resume>=42_000L}
+        val pausedVersion=history.version.value
+        Thread.sleep(5_500)
+        verify("a paused movie does not invalidate the catalog on the next timer tick"){history.version.value==pausedVersion}
+        back()
         await("returning from the player restores movie details"){content.findViewWithTag<View>("video_watched")?.isShown==true}
         clickTag("video_watched")
         await("mark watched is applied while the old player remains open"){watch(movie).completed}
@@ -142,10 +199,11 @@ object VideoContinuityInspection {
 
         io {history.write(source,target(unavailable),90_000,180_000,true)}
         launch(unavailable)
-        await("unavailable video reaches a recoverable error"){player.snapshot.channel?.id==unavailable.id && player.snapshot.message.startsWith("Riconnetto")}
+        await("unavailable video offers a manual retry"){player.snapshot.channel?.id==unavailable.id && player.snapshot.error!=null}
         verify("a failed playback does not erase manual watched state"){watch(unavailable).completed}
         main {player.stop()}
 
+        io {history.write(source,target(first),12_000,180_000)}
         launch(first)
         await("an episode resumes and discovers the next episode in the same source"){player.snapshot.channel?.id==first.id && player.snapshot.playing && player.snapshot.position>=12_000 && player.snapshot.nextEpisode?.id==second.id}
         main {player.setSleepTimer(15)}

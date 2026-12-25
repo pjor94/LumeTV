@@ -97,13 +97,30 @@ internal class PersonalPlaylistStore(val directory: File) {
         finally {deleteWork(target)}
     }
 
-    fun prepareCommit(draft: File, stored: PlaylistStored, previous: File?, now: Long) {
+    /** Compare the persisted, parsed records, including order and effective classification.
+     * Raw downloads can contain nested documents, so URL or file length alone is insufficient. */
+    fun sameRecords(draft:File,previous:File):Boolean=readDb(draft).use {db->
+        db.execSQL("ATTACH DATABASE ? AS prior",arrayOf(previous.path))
+        db.rawQuery("""SELECT 1 FROM records n LEFT JOIN prior.records p
+            ON p.active=1 AND p.position=n.position
+            WHERE n.active=1 AND (p.id IS NULL OR p.payload<>n.payload OR p.content<>n.content
+              OR p.groups_json<>n.groups_json) LIMIT 1""",null).use {!it.moveToFirst()}
+    }
+
+    fun videoContent(draft:File,stored:PlaylistStored):Boolean {
+        stored.settings.contentOverride?.let {return it==PlaylistContentKind.VOD}
+        return readDb(draft).use {db->
+            db.rawQuery("SELECT 1 FROM records WHERE active=1 AND content='VOD' LIMIT 1",null).use {it.moveToFirst()}
+        }
+    }
+
+    fun prepareCommit(draft: File, stored: PlaylistStored, previous: File?, now: Long, lastConfirmed: Long = 0L) {
         checkSpace(8L * 1024 * 1024)
         try {writeDb(draft).use { db ->
             if (previous != null) db.execSQL("ATTACH DATABASE ? AS prior", arrayOf(previous.absolutePath))
             attachWork(db,draft)
             try {
-                db.beginTransaction()
+                db.beginTransactionNonExclusive()
                 try {
                     if (previous != null) {
                         db.execSQL("CREATE TABLE work.matches(row_id INTEGER PRIMARY KEY,id TEXT NOT NULL UNIQUE)")
@@ -130,13 +147,17 @@ internal class PersonalPlaylistStore(val directory: File) {
                     }
                     db.execSQL("UPDATE records SET seen=?", arrayOf(now))
                     if (previous != null) {
-                        db.execSQL("CREATE TABLE work.archived_ids(id TEXT PRIMARY KEY)")
-                        db.execSQL("""INSERT INTO work.archived_ids SELECT id FROM prior.records
-                            WHERE id NOT IN (SELECT id FROM records) AND seen>=?
-                            ORDER BY seen DESC,rowid DESC LIMIT $MAX_ARCHIVED""",arrayOf(now-30L*86_400_000))
+                        // Identical refreshes update only the source's check time. Count that
+                        // confirmation for active entries, never extend an existing archive.
+                        db.execSQL("CREATE TABLE work.archived_ids(id TEXT PRIMARY KEY,last_seen INTEGER NOT NULL)")
+                        db.execSQL("""INSERT INTO work.archived_ids SELECT id,last_seen FROM (
+                            SELECT id,rowid AS sequence,CASE WHEN active=1 THEN MAX(seen,?) ELSE seen END AS last_seen
+                            FROM prior.records WHERE id NOT IN (SELECT id FROM records))
+                            WHERE last_seen>=? ORDER BY last_seen DESC,sequence DESC LIMIT $MAX_ARCHIVED""",
+                            arrayOf(lastConfirmed,now-30L*86_400_000))
                         db.execSQL("""INSERT OR IGNORE INTO records
-                            SELECT id,payload,name,number,logo,kind,groups_json,position,0,seen,identity1,identity2,identity3,content
-                            FROM prior.records WHERE id IN (SELECT id FROM work.archived_ids)""")
+                            SELECT id,payload,name,number,logo,kind,groups_json,position,0,last_seen,identity1,identity2,identity3,content
+                            FROM work.archived_ids CROSS JOIN prior.records USING(id)""")
                     }
                     VideoCatalogIndex.recordAdded(db,previous!=null,now)
                     writeMetadata(db, stored)
@@ -199,7 +220,7 @@ internal class PersonalPlaylistStore(val directory: File) {
             val next=if(reclassify)classify(db,stored,checkActive,progress) else stored
             checkActive();writeMetadata(db,next)
             if(reclassify) {
-                db.execSQL("DELETE FROM metadata WHERE key='video-index'")
+                db.execSQL("DELETE FROM metadata WHERE key IN ('video-index','video-progress')")
                 val bytes=db.rawQuery("PRAGMA page_count",null).use {it.moveToFirst();it.getLong(0)}*db.pageSize
                 val others=directory.listFiles().orEmpty().filter {it.name.endsWith(".sqlite") && !it.name.startsWith(".") && it!=file(stored.source.id)}.sumOf(File::length)
                 if(bytes>MAX_DATABASE || bytes+others>MAX_DISK)throw IOException("La classificazione supera il limite di spazio delle liste (1 GiB per lista, 2 GiB complessivi). La copia precedente è stata conservata.")

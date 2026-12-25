@@ -49,7 +49,10 @@ internal class VideoSeasonSelector(context:Context,private val mobile:Boolean,
     }
     companion object {
         fun label(season:Int?)=when(season){null->"Tutte le stagioni";0->"Altri episodi";else->"Stagione $season"}
-        fun initialSeason(seasons:List<Int>,target:VideoItem):Int? =
-            if(target.resume>0)target.season ?: 0 else seasons.firstOrNull {it>0} ?: seasons.firstOrNull()
+        fun initialSeason(seasons:List<Int>,target:VideoItem,totalSeasons:Int=seasons.size):Int? {
+            val selected=target.season ?: 0
+            if(!target.isSeries && (selected in seasons || totalSeasons>seasons.size))return selected
+            return seasons.firstOrNull {it>0} ?: seasons.firstOrNull()
+        }
     }
 }

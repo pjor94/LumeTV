@@ -146,7 +146,7 @@ class MobileActivity : ComponentActivity() {
         browse = MobileBrowseView(this, logos, repository::isFavorite, ::chooseItem, ::toggleFavorite,
             { refreshCatalog(true); refreshGuide(true) }, ::showOptions, { updates.show() })
         browse.restoreState(savedInstanceState)
-        playback = MobilePlaybackView(this, logos, { showCatalog() }, ::togglePause, { zap(-1) }, { zap(1) },
+        playback = MobilePlaybackView(this, logos, ::returnFromPlayback, ::togglePause, { zap(-1) }, { zap(1) },
             ::showChannels, ::toggleFullscreen, { current?.let(::toggleFavorite) }, ::showCurrentProgramme,
             {if(player.snapshot.channel!=null)player.resumePlayback() else current?.let { selectChannel(it) } }, ::toggleAudioOnly, ::enterPip, ::stopPlayback).apply { visibility = View.GONE }
         miniPlayer = MobileMiniPlayer(this, ::openPlayback, ::togglePause, ::stopPlayback)
@@ -232,7 +232,7 @@ class MobileActivity : ComponentActivity() {
         lifecycleScope.launch {repository.personal.classification.collect {state->browse.setCatalogLoadingMessage(state?.let {"Classifico ${it.name}… ${it.processed} / ${it.total} voci"})}}
         lifecycleScope.launch {repository.personal.videoSources.collect {sources->
             browse.setVideoAvailable(sources.isNotEmpty())
-            if(catalogLoaded)catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectChannel)
+            if(catalogLoaded)catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectVideo)
         }}
         updates = UpdateController(this, savedInstanceState, {
             catalogLoaded && showingCatalog && !showingOptions && !companion.isShowing && programmeDialog?.isShowing != true &&
@@ -269,7 +269,7 @@ class MobileActivity : ComponentActivity() {
                     playlists.handleBack() -> Unit
                     showingOptions -> closeOptions()
                     !showingCatalog && playback.handleBack() -> Unit
-                    !showingCatalog -> {showCatalog();catalogPanels.resume()}
+                    !showingCatalog -> returnFromPlayback()
                     browse.closeSearch() -> Unit
                     browse.section != MobileSection.CHANNELS -> browse.navigate(MobileSection.CHANNELS)
                     else -> { launchQueue.consume(true); finish() }
@@ -287,7 +287,7 @@ class MobileActivity : ComponentActivity() {
             programmes = guide.local()
             if (isFinishing || isDestroyed) return@launch
             catalogLoaded = true
-            catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectChannel)
+            catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectVideo)
             val previous = savedInstanceState?.getString("mobile_channel") ?: repository.lastChannelId
             current = player.snapshot.channel ?: repository.find(previous)
             renderData()
@@ -438,19 +438,22 @@ class MobileActivity : ComponentActivity() {
         }))
     }
 
-    private fun selectChannel(channel: Channel, restorePause: Boolean = false,archiveEvent:String?=null) {
+    private fun selectVideo(channel:Channel,restart:Boolean)=selectTarget(channel,false,null,restart)
+    private fun selectChannel(channel: Channel, restorePause: Boolean = false,archiveEvent:String?=null)=selectTarget(channel,restorePause,archiveEvent,false)
+    private fun selectTarget(channel:Channel,restorePause:Boolean,archiveEvent:String?,restart:Boolean) {
         launchGeneration++
         dismissOptions()
         programmeDialog?.dismiss(); channelsDialog?.dismiss()
         browse.hideKeyboard()
-        val same = archiveEvent==null && player.snapshot.mode!=it.lumetv.core.PlaybackMode.ARCHIVE && player.snapshot.channel?.id == channel.id && player.snapshot.error == null
+        val same = !restart && archiveEvent==null && player.snapshot.mode!=it.lumetv.core.PlaybackMode.ARCHIVE && player.snapshot.channel?.id == channel.id && player.snapshot.error == null
         if (!restorePause && !channel.isRadio) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         current = channel; showingCatalog = false; failed = false
         playback.restoreVideo()
         browse.visibility = View.GONE; playback.visibility = View.VISIBLE
         if (!same) {
             playback.showLoading("Apro ${channel.name}…")
-            if(archiveEvent!=null)player.selectArchive(channel,archiveEvent,true)
+            if(restart)player.selectAt(channel,true,0L)
+            else if(archiveEvent!=null)player.selectArchive(channel,archiveEvent,true)
             else player.select(channel, mobile = true, play = !restorePause || !userPaused)
         } else {
             if(!restorePause && channel.isVod)player.reopenVideo()
@@ -506,6 +509,11 @@ class MobileActivity : ComponentActivity() {
         if (player.snapshot.channel == null) return
         if (player.snapshot.error != null) player.resumePlayback()
         else player.togglePause()
+    }
+
+    private fun returnFromPlayback() {
+        showCatalog()
+        if(!catalogPanels.resume() && player.snapshot.mode==it.lumetv.core.PlaybackMode.VOD && player.snapshot.error!=null)openVideoLibrary()
     }
 
     private fun showCatalog(section: MobileSection? = null) {
@@ -748,7 +756,7 @@ class MobileActivity : ComponentActivity() {
         if(playing==null)list.scrollToPosition(rows.items.indexOfFirst { it.channel.id == current?.id }.coerceAtLeast(0))
     }
 
-    private fun openVideoLibrary(){launchGeneration++;launchQueue.consume(true);catalogPanels.library(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectChannel)}
+    private fun openVideoLibrary(){launchGeneration++;launchQueue.consume(true);catalogPanels.library(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectVideo)}
 
     private fun showCurrentProgramme() {
         current?.let { channel ->

@@ -44,6 +44,7 @@ internal class TvVideoEpisodes(
     private var seasonPage: Pair<List<Int>, Int>? = null
     private var choice: Int? = saved?.getInt("season")?.takeIf { saved.containsKey("season") }
     private var initialized = saved != null
+    private var explicitSeason = saved?.getBoolean("explicit_season") == true
     private var focusedKey = saved?.getString("focus_key")
     private var startPosition = saved?.getInt("position", 0) ?: 0
     private var startTop = saved?.getInt("top", 0) ?: 0
@@ -56,7 +57,7 @@ internal class TvVideoEpisodes(
     private var watchJob: Job? = null
     private val catalog = ContinuousCatalog<VideoItem>(scope, blockSize = 50, initialDelay = 0, changed = ::onChange)
     private val posters = VideoPosterAdapter(activity, false, artwork, 102, fixedWidth = false, wide = true,
-        choose = { focusedKey = it.key; openEpisode(it) },
+        choose = { explicitSeason = true; focusedKey = it.key; openEpisode(it) },
         focus = { focusedKey = it.key; focusFirst = false; restoreFocused = false },
         episodeRows = true).apply { catalog = this@TvVideoEpisodes.catalog }
 
@@ -80,8 +81,10 @@ internal class TvVideoEpisodes(
         series = item
         if (seasons == null) return
         val previous = choice
-        if (!initialized || choice != null && seasons.second <= seasons.first.size && choice !in seasons.first) {
-            choice = VideoSeasonSelector.initialSeason(seasons.first, target)
+        if (!initialized || !explicitSeason || choice != null && seasons.second <= seasons.first.size && choice !in seasons.first) {
+            explicitSeason = false
+            choice = VideoSeasonSelector.initialSeason(seasons.first, target, seasons.second)
+            if (initialized && previous != choice) resetSeasonPosition()
             initialized = true
         }
         if (seasons != seasonPage || previous != choice) {
@@ -92,18 +95,25 @@ internal class TvVideoEpisodes(
     }
 
     private fun selectSeason(season: Int?) {
-        if (choice == season || closed) return
+        if (closed) return
+        explicitSeason = true
+        if (choice == season) return
         choice = season
+        resetSeasonPosition()
+        // The list receives focus after the first page has attached.
+        focusFirst = true
+        seasonPage?.let { selector.submit(it, choice) }
+        bindCatalog(decoration?.second ?: 0)
+    }
+
+    private fun resetSeasonPosition() {
         startPosition = 0
         startTop = 0
         focusedKey = null
-        focusFirst = true
+        focusFirst = false
         restoreFocused = false
         posters.restoreFocusKey = null
         catalogKey = null
-        // The list receives focus after the first page has attached.
-        seasonPage?.let { selector.submit(it, choice) }
-        bindCatalog(decoration?.second ?: 0)
     }
 
     private fun bindCatalog(historyVersion: Long) {
@@ -189,6 +199,7 @@ internal class TvVideoEpisodes(
 
     fun save(): Bundle? = if (!initialized) null else Bundle().apply {
         choice?.let { putInt("season", it) }
+        putBoolean("explicit_season", explicitSeason)
         putString("focus_key", focusedKey)
         putBoolean("list_focus", list.hasFocus() || focusedKey != null && !view.isShown)
         val position = manager.findFirstVisibleItemPosition().takeIf { it >= 0 } ?: startPosition

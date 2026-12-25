@@ -36,6 +36,7 @@ internal object PersonalMediaSources {
     fun create(context:Context,stream:ResolvedStream,item:MediaItem,mediaClient:OkHttpClient,licenseClient:OkHttpClient,
                requestsContext:PersonalRequestContext?=null,
                mediaWrapper:(DataSource.Factory)->DataSource.Factory={it},
+               errors:androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy?=null,
                httpAllowed:()->Boolean):MediaSource {
         if(stream.drm?.scheme==DrmScheme.CLEARKEY && stream.mimeType!="application/dash+xml")
             throw SourceException("ClearKey personale richiede uno stream DASH con cifratura CENC.")
@@ -70,13 +71,14 @@ internal object PersonalMediaSources {
                     .setMultiSession(config.multiSession).build(PersonalLicenseCallback(config,client))
                 DrmSessionManagerProvider {manager}
         } else DefaultDrmSessionManagerProvider()
-        return when(stream.mimeType) {
+        val factory:MediaSource.Factory=when(stream.mimeType) {
             "application/x-mpegURL", "application/vnd.apple.mpegurl" -> HlsMediaSource.Factory(HlsDataSourceFactory { type ->
                 (when(type) {C.DATA_TYPE_MANIFEST -> manifest;C.DATA_TYPE_DRM -> keys;else -> segments}).createDataSource()
-            }).setDrmSessionManagerProvider(drm).createMediaSource(item)
+            })
             "application/dash+xml" -> DashMediaSource.Factory(DefaultDashChunkSource.Factory(segments),manifest)
-                .setDrmSessionManagerProvider(drm).createMediaSource(item)
-            else -> ProgressiveMediaSource.Factory(segments).setDrmSessionManagerProvider(drm).createMediaSource(item)
+            else -> ProgressiveMediaSource.Factory(segments)
         }
+        if(errors!=null)factory.setLoadErrorHandlingPolicy(errors)
+        return factory.setDrmSessionManagerProvider(drm).createMediaSource(item)
     }
 }

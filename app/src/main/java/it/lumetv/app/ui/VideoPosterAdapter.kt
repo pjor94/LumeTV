@@ -19,7 +19,8 @@ import kotlinx.coroutines.Job
 internal class VideoPosterAdapter(private val context:Context,private val mobile:Boolean,
     private val artwork:VideoArtworkRepository,var width:Int,private val fixedWidth:Boolean=true,
     var wide:Boolean=false,private val mayRestore:(String)->Boolean={true},private val choose:(VideoItem)->Unit,
-    private val focus:(VideoItem)->Unit={},private val episodeRows:Boolean=false) : RecyclerView.Adapter<VideoPosterAdapter.Holder>() {
+    private val focus:(VideoItem)->Unit={},private val episodeRows:Boolean=false,
+    private val directResume:Boolean=false) : RecyclerView.Adapter<VideoPosterAdapter.Holder>() {
     var items:List<VideoItem> = emptyList()
     var loadingCount=0
     var catalog:ContinuousCatalog<VideoItem>?=null
@@ -152,11 +153,15 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
             holder.detail.text=when {
                 episodeRows->value.description.ifBlank {episode}
                 value.isSeries->"${value.episodes} ${if(value.episodes==1)"episodio" else "episodi"}"
+                episode.isNotBlank()->when {
+                    value.completed->"$episode · Visto"
+                    value.resume>0->"Riprendi · $episode"
+                    else->episode
+                }
                 value.completed->"Visto"
                 value.resume>0 && !mobile && wide->"Riprendi · "+episode.ifBlank {remaining ?: videoTime(value.resume)}
                 value.resume>0->"Riprendi · ${videoTime(value.resume)}"
                 value.year!=null->value.year.toString()
-                episode.isNotBlank()->episode
                 else->""
             }
             holder.episodeState?.text=when {
@@ -169,7 +174,7 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
             holder.progress.progress=if(value.completed)1000 else if(duration>0)(value.position.toDouble()/duration*1000).toInt().coerceIn(0,1000) else 0
             holder.card.contentDescription=listOf(value.displayTitle,holder.detail.text.toString(),holder.episodeState?.text?.toString().orEmpty(),"Nella mia lista".takeIf {value.saved}.orEmpty()).filter(String::isNotBlank).joinToString(", ")
             holder.card.isClickable=true;holder.card.setOnClickListener {choose(value)}
-            val resumeCard=!episodeRows && wide && value.resume>0
+            val resumeCard=!episodeRows && (wide || directResume) && value.resume>0
             fun playIcon(focused:Boolean){holder.playIcon?.visibility=if(focused && resumeCard)View.VISIBLE else View.GONE}
             playIcon(holder.card.isFocused)
             holder.card.setOnFocusChangeListener {view,focused->

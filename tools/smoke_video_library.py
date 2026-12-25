@@ -61,7 +61,10 @@ def main():
             '-e','mode',mode,'-e','separateTrailerAudio',str(audio is not None).lower(),'-e','realTrailer',str(args.live_trailer).lower(),PACKAGE+'.test/it.lumetv.app.home.HomeInspection'],capture_output=True,text=True,timeout=600)
         (d.output/'instrumentation.log').write_text(run.stdout+run.stderr)
         logs=d.run('logcat','-d').decode(errors='replace');(d.output/'logcat.txt').write_text(logs)
-        for name in ['00-home','01-films','02-details','03-landscape','04-series','05-seasons','05-unseasoned','05-all-episodes','05-episodes','05-season-landscape','06-no-cover','00-no-video','01-video-tab','02-video-active','03-video-hidden','04-landscape-navigation','05-final-navigation','01-watched','02-hidden','03-next-episode','04-resumed','05-landscape','tmdb-01-details','tmdb-01-landscape','tmdb-02-match','tmdb-03-corrected','tmdb-03-excluded','tmdb-04-settings','tmdb-05-disabled','trailer-01-details','trailer-02-playing','trailer-02-landscape','trailer-03-english','trailer-04-unavailable','trailer-05-series','trailer-06-real','failure']:
+        for name in ['00-home','01-films','02-details','03-landscape','04-series','05-seasons','05-unseasoned','05-all-episodes','05-episodes','05-season-landscape','06-no-cover',
+                     '07-category-search','08-categories','09-empty-search','10-explicit-episode',
+                     '00-no-video','01-video-tab','02-video-active','03-video-hidden','04-landscape-navigation','05-final-navigation','06-arrivals-visible',
+                     '01-watched','02-hidden','03-next-episode','04-resumed','05-landscape','tmdb-01-details','tmdb-01-landscape','tmdb-02-match','tmdb-03-corrected','tmdb-03-excluded','tmdb-04-settings','tmdb-05-disabled','trailer-01-details','trailer-02-playing','trailer-02-landscape','trailer-03-english','trailer-04-unavailable','trailer-05-series','trailer-06-real','failure']:
             data=d.read(f'cache/video-library/{name}.png')
             if data:(d.output/f'{name}.png').write_bytes(data)
         match=re.search(r'^INSTRUMENTATION_RESULT: snapshot=(.+)$',run.stdout,re.M)

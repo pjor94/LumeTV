@@ -14,17 +14,19 @@ import org.robolectric.annotation.Config
 @Config(sdk=[35])
 class VideoSeasonSelectorTest {
     private val episode=VideoItem("episode","source","Serie S02E01",VodKind.EPISODE,season=2,episode=1)
-    @Test fun `opening a series starts at its first numbered season rather than its representative or extras`() {
-        assertEquals(1,VideoSeasonSelector.initialSeason(listOf(0,1,2),episode))
+    @Test fun `opening a series follows its next episode even before playback starts`() {
+        assertEquals(2,VideoSeasonSelector.initialSeason(listOf(0,1,2),episode))
+        assertEquals(1,VideoSeasonSelector.initialSeason(listOf(0,1,2),episode.copy(series="aggregate")))
+        assertEquals(99,VideoSeasonSelector.initialSeason((1..50).toList(),episode.copy(season=99),99))
         assertEquals(3,VideoSeasonSelector.initialSeason(listOf(3,7),episode))
         assertEquals(0,VideoSeasonSelector.initialSeason(listOf(0),episode))
         assertNull(VideoSeasonSelector.initialSeason(emptyList(),episode))
     }
     @Test fun `an episode in progress selects its season including unknown numbers and later pages`() {
         assertEquals(2,VideoSeasonSelector.initialSeason(listOf(0,1,2),episode.copy(position=21_000)))
-        assertEquals(99,VideoSeasonSelector.initialSeason((1..50).toList(),episode.copy(season=99,position=21_000)))
+        assertEquals(99,VideoSeasonSelector.initialSeason((1..50).toList(),episode.copy(season=99,position=21_000),99))
         assertEquals(0,VideoSeasonSelector.initialSeason(listOf(0,1,2),episode.copy(season=null,position=21_000)))
-        assertEquals(1,VideoSeasonSelector.initialSeason(listOf(1,2),episode.copy(position=180_000,completed=true)))
+        assertEquals(2,VideoSeasonSelector.initialSeason(listOf(1,2),episode.copy(position=180_000,completed=true)))
     }
     @Test fun `unknown episodes and all seasons have distinct accessible choices on phone and TV`() {
         for(mobile in listOf(false,true)) {

@@ -24,6 +24,8 @@ object VodTitleMatcher {
     private val technical=Regex("(?i)[(\\[]\\s*(?:4k|uhd|fhd|hd|sd|720p|1080p|2160p|hdr|hdr10|dv|h[. ]?26[45]|x26[45]|hevc|ita|it|multi|dual)(?:[ ,+/_-]+(?:4k|uhd|fhd|hd|sd|720p|1080p|2160p|hdr|hdr10|dv|h[. ]?26[45]|x26[45]|hevc|ita|it|multi|dual))*\\s*[)\\]]")
     private val prefix=Regex("(?i)^(?:(?:it|ita|italian|multi|4k|uhd|fhd|hd|sd)\\s*\\|\\s*)+")
     private val spaces=Regex("\\s+")
+    private val combiningMarks=Regex("\\p{M}+")
+    private val nonWords=Regex("[^\\p{L}\\p{N}]+")
 
     fun from(entry:PlaylistEntry):VodLookupQuery? {
         val metadata=VodMetadata.from(entry)
@@ -49,8 +51,8 @@ object VodTitleMatcher {
         .replace(yearInBrackets," ").replace(spaces," ").trim(' ','.','_','-','|')
 
     fun fold(value:String):String=Normalizer.normalize(value,Normalizer.Form.NFKD)
-        .replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}]+")," ").trim().replace(spaces," ")
+        .replace(combiningMarks,"").lowercase(Locale.ROOT)
+        .replace(nonWords," ").trim().replace(spaces," ")
 
     fun ranked(query:VodLookupQuery,candidates:List<VodTitleCandidate>):List<VodTitleCandidate> = candidates
         .filter {it.id>0 && it.type==query.type}.distinctBy {it.id}
