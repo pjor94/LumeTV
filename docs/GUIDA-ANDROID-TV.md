@@ -4,7 +4,7 @@ La TV, fatta semplice. Lume TV porta le dirette italiane su Android TV e Google 
 
 Questa guida descrive l’interfaccia per telecomando. Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
 
-Questa guida descrive **Lume TV 0.14.0**, con liste personali, libreria Video, canali nella Home dei launcher, radio, anteprima durante la navigazione e pagina Opzioni con menu superiore. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV e non hanno la scelta dell’interfaccia.
+Questa guida descrive **Lume TV 0.14.1**, con liste personali, libreria Video, canali nella Home dei launcher, radio, anteprima durante la navigazione e pagina Opzioni con menu superiore. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV e non hanno la scelta dell’interfaccia.
 
 [Download e installazione](../README.md#distribuzione-e-installazione) · [Tutte le guide](GUIDA-UTENTE.md) · [Torna al progetto](../README.md) · [Novità](../CHANGELOG.md)
 
@@ -133,7 +133,7 @@ Serve un gestore documenti che supporti apertura e creazione dei file. Alcune TV
 
 Serve una TV o un dispositivo con **Android TV o Google TV, Android 6.0 o successivo**, collegato a Internet.
 
-1. Scarica [LumeTV-0.14.0.apk](https://github.com/pjor94/LumeTV/releases/download/v0.14.0/LumeTV-0.14.0.apk), oppure ottienila seguendo [Compilazione](../README.md#compilazione).
+1. Scarica [LumeTV-0.14.1.apk](https://github.com/pjor94/LumeTV/releases/download/v0.14.1/LumeTV-0.14.1.apk), oppure ottienila seguendo [Compilazione](../README.md#compilazione).
 2. Trasferiscilo sulla TV e aprilo con un gestore file. Se Android lo richiede, autorizza quel gestore a installare applicazioni.
 3. Conferma l’installazione e apri **Lume TV** dal launcher della TV.
 4. Scegli un canale con le frecce e premi **OK**.
@@ -267,6 +267,10 @@ La scelta resta salvata sulla TV. I numeri e il catalogo continuano ad accedere 
 Gli aggiornamenti ufficiali conservano preferiti e impostazioni. Puoi annullare il download o rinviare l’installazione.
 
 Il controllo automatico avviene all’avvio, se sono trascorsi almeno 30 minuti dall’ultimo controllo riuscito, e ogni 30 minuti mentre usi l’app. Se trova una nuova versione compatibile, mostra un popup nel catalogo: **Aggiorna** apre la schermata Aggiornamenti; **Più tardi** o Indietro rinviano l’avviso al prossimo avvio. Il focus iniziale è su **Più tardi**. Durante una diretta il popup attende il ritorno al catalogo. Il pulsante di aggiornamento nel catalogo resta disponibile anche dopo il rinvio.
+
+Per provare le novità in anteprima, apri **Opzioni → Aggiornamenti** e attiva **Partecipa al programma beta**. La scelta vale sul dispositivo ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**. Lume segnala le versioni di prova prima del download.
+
+Per uscire, deseleziona la stessa voce. L’app conserva la versione installata e proporrà la prossima stabile con un codice di versione superiore.
 
 Puoi disattivare i controlli automatici nella schermata Aggiornamenti. In caso di errore l’app attende un’ora, o più a lungo se GitHub richiede una pausa. Se manca l’aggiornatore in una vecchia versione, installa manualmente l’APK dell’ultima release.
 

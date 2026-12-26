@@ -52,6 +52,10 @@
     <string name="tv_channel_catalog">Canali</string>
     <string name="tv_channel_next">A seguire</string>
     <string name="update_auto_check">Controlla automaticamente gli aggiornamenti</string>
+    <string name="update_beta_check">Partecipa al programma beta</string>
+    <string name="update_beta_help">Le beta includono novità in anteprima e possono avere problemi. Se esci, riceverai solo versioni stabili successive a quella installata.</string>
+    <string name="update_beta_title">Nuova versione beta disponibile</string>
+    <string name="update_beta_message">Lume TV %1$s è una versione di prova e potrebbe essere instabile.\nVersione installata: %2$s.\n\nPuoi uscire dal programma in Opzioni → Aggiornamenti.</string>
     <string name="update_available_title">Nuova versione disponibile</string>
     <string name="update_available_message">È disponibile Lume TV %1$s.\nVersione installata: %2$s.\n\nL’aggiornamento conserva preferiti e impostazioni.</string>
     <string name="update_open">Aggiorna</string>

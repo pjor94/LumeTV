@@ -19,6 +19,9 @@ internal object UpdatePolicy {
     private val version = Regex("(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?")
 
     fun validVersion(name: String) = name.length <= 100 && version.matches(name)
+    // A preview accidentally published as a stable release must never be offered.
+    fun accepts(name: String, prerelease: Boolean, includePrereleases: Boolean) =
+        if (prerelease) includePrereleases else '-' !in name
     fun assetUrl(version: String, name: String): String {
         if (!validVersion(version) || name !in setOf("update.json", "LumeTV-$version.apk")) invalid()
         return "https://github.com/$REPOSITORY/releases/download/v$version/$name"
@@ -47,10 +50,10 @@ internal data class UpdateRelease(val version: String, val prerelease: Boolean, 
                 val release = array.getJSONObject(index)
                 if (release.optBoolean("draft", true)) return@mapNotNull null
                 val prerelease = release.getBoolean("prerelease")
-                if (prerelease && !includePrereleases) return@mapNotNull null
                 val tag = release.getString("tag_name")
                 val version = tag.removePrefix("v")
                 if (tag != "v$version" || !UpdatePolicy.validVersion(version)) return@mapNotNull null
+                if (!UpdatePolicy.accepts(version, prerelease, includePrereleases)) return@mapNotNull null
                 val assets = release.getJSONArray("assets")
                 fun asset(name: String): JSONObject? = (0 until assets.length()).map { assets.getJSONObject(it) }
                     .singleOrNull { it.optString("name") == name && it.optString("state") == "uploaded" }
@@ -73,7 +76,7 @@ internal data class UpdateInfo(
     val apkName get() = "LumeTV-$versionName.apk"
     val apkUrl get() = UpdatePolicy.assetUrl(versionName, apkName)
     fun eligible(installedCode: Int, sdk: Int, includePrereleases: Boolean) =
-        versionCode > installedCode && minSdk <= sdk && (includePrereleases || !prerelease)
+        versionCode > installedCode && minSdk <= sdk && UpdatePolicy.accepts(versionName, prerelease, includePrereleases)
 
     fun json(): String = JSONObject().put("schema", 1).put("applicationId", "it.lumetv.app")
         .put("versionName", versionName).put("versionCode", versionCode).put("minSdk", minSdk)

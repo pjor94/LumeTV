@@ -19,6 +19,8 @@ class UpdateTest {
     private val bytes = "APK fixture".toByteArray()
     private val update = UpdateInfo("0.4.0-dev", 6, 23, true, bytes.size.toLong(),
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) })
+    private val stable = update.copy(versionName = "0.14.1", versionCode = 30, prerelease = false)
+    private val beta = update.copy(versionName = "0.15.0-beta.1", versionCode = stable.versionCode + 1)
 
     private fun release(info: UpdateInfo = update, manifest: Boolean = true): JSONObject {
         fun asset(name: String, size: Long) = JSONObject().put("name", name).put("state", "uploaded")
@@ -230,6 +232,80 @@ class UpdateTest {
         assertNull(repository.refresh(false))
         assertEquals(3, feed.requests.size)
         assertNull(store.cached)
+    }
+
+    @Test fun `only opted in clients request the beta manifest and offer a beta after restart`() = runTest {
+        val feed = Feed(listOf(beta, stable))
+        val store = Store()
+        val repository = UpdateRepository(feed, store, stable.versionCode, 35) { 100_000L }
+        val manifest = UpdatePolicy.assetUrl(beta.versionName, "update.json")
+        assertNull(repository.refresh(includePrereleases = false))
+        assertFalse(manifest in feed.requests)
+        assertEquals(beta, repository.refresh(includePrereleases = true, force = true))
+        assertTrue(manifest in feed.requests)
+        val restarted = UpdateRepository(feed, store, stable.versionCode, 35) { 100_000L }
+        assertEquals(beta, restarted.available(includePrereleases = true))
+        assertNull(restarted.available(includePrereleases = false))
+        feed.requests.clear()
+        assertNull(restarted.refresh(includePrereleases = false, force = true))
+        assertFalse(manifest in feed.requests)
+        assertNull(store.cached)
+    }
+
+    @Test fun `a beta mislabeled as stable is excluded from feed and cache even after opt in`() = runTest {
+        val mislabeled = beta.copy(prerelease = false)
+        val manifest = UpdatePolicy.assetUrl(mislabeled.versionName, "update.json")
+        for (optedIn in listOf(false, true)) {
+            val feed = Feed(listOf(mislabeled, stable))
+            val store = Store().apply { cached = mislabeled.json() }
+            val repository = UpdateRepository(feed, store, stable.versionCode - 1, 35) { 100_000L }
+            assertNull(repository.available(includePrereleases = optedIn))
+            assertEquals(stable, repository.refresh(includePrereleases = optedIn, force = true))
+            assertFalse(manifest in feed.requests)
+        }
+    }
+
+    @Test fun `leaving beta never downgrades and the newer stable reaches both channels`() = runTest {
+        val finalRelease = stable.copy(versionName = "0.15.0", versionCode = beta.versionCode + 1)
+        val feed = Feed(listOf(beta, stable))
+        val installed = UpdateRepository(feed, Store(), beta.versionCode, 35) { 100_000L }
+        assertNull(installed.refresh(includePrereleases = false))
+        feed.releases = listOf(beta, stable, finalRelease)
+        for (optedIn in listOf(false, true)) {
+            assertEquals(finalRelease, installed.refresh(includePrereleases = optedIn, force = true))
+            assertEquals(finalRelease, installed.available(includePrereleases = optedIn))
+        }
+    }
+
+    @Test fun `opting out during an offline retry hides beta and a forced check recovers stable`() = runTest {
+        val store = Store().apply { cached = beta.json() }
+        val feed = Feed(listOf(beta, stable)).apply { fail = true }
+        val repository = UpdateRepository(feed, store, stable.versionCode - 1, 35) { 100_000L }
+        try { repository.refresh(includePrereleases = false, force = true); fail() } catch (_: IOException) { }
+        assertNull(repository.available(includePrereleases = false))
+        assertEquals(UpdatePolicy.RETRY_INTERVAL, repository.nextCheckDelay())
+        feed.fail = false
+        assertNull(repository.refresh(includePrereleases = false))
+        assertEquals(1, feed.requests.size)
+        assertEquals(stable, repository.refresh(includePrereleases = false, force = true))
+        assertEquals(0L, store.retryAfter)
+    }
+
+    @Test fun `changing beta preference cannot bypass the GitHub rate limit`() = runTest {
+        var time = 100_000L
+        val retryAt = time + UpdatePolicy.RETRY_INTERVAL
+        val store = Store().apply { lastAttempt = time; rateLimitUntil = retryAt; cached = beta.json() }
+        val feed = Feed(listOf(beta, stable))
+        val repository = UpdateRepository(feed, store, stable.versionCode, 35) { time }
+        repository.invalidate()
+        for (optedIn in listOf(false, true)) {
+            assertNull(repository.refresh(includePrereleases = optedIn))
+            try { repository.refresh(includePrereleases = optedIn, force = true); fail() }
+            catch (limited: UpdateRateLimitException) { assertEquals(retryAt, limited.retryAt) }
+        }
+        assertTrue(feed.requests.isEmpty())
+        time = retryAt
+        assertEquals(beta, repository.refresh(includePrereleases = true))
     }
 
     @Test fun `clock corrections do not freeze checks and installed versions invalidate old cache`() = runTest {

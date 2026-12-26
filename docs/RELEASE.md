@@ -42,18 +42,18 @@ Per abilitare il collegamento con AURA nelle release, imposta anche la variabile
 Per includere le informazioni online VOD, configura anche il repository secret **`TMDB_READ_ACCESS_TOKEN`**, con l’API Read Access Token del progetto TMDB. Il workflow lo passa alla build dell’APK; il valore resta escluso dai sorgenti distribuiti. Le build senza token usano i metadati delle playlist. Vedi [l’integrazione TMDB](tmdb.md).
 
 1. Imposta `versionName` in `app/build.gradle.kts` e incrementa `versionCode` per ogni nuova versione da installare come aggiornamento.
-2. Aggiungi in `CHANGELOG.md` una sezione `## <versionName>` con le novità da includere nella release. Per la versione attuale, la sezione `0.14.0` è già presente.
+2. Aggiungi in `CHANGELOG.md` una sezione `## <versionName>` con le novità da includere nella release. Per la versione attuale, la sezione `0.14.1` è già presente.
 3. Esegui le verifiche indicate in [CONTRIBUTING.md](../CONTRIBUTING.md). Aggiungi a Git tutti i nuovi sorgenti e documenti, poi committa e pubblica le modifiche.
 4. Crea e pubblica un tag esattamente uguale a `v<versionName>`. Con la versione attuale:
 
 ```sh
-git tag -a v0.14.0 -m 'Lume TV 0.14.0'
-git push origin v0.14.0
+git tag -a v0.14.1 -m 'Lume TV 0.14.1'
+git push origin v0.14.1
 ```
 
 Il push avvia la pipeline. In alternativa, dopo che il workflow è presente sul ramo predefinito, apri **Actions → Release → Run workflow** e inserisci il nome di un tag esistente. Il checkout usa quel tag; non viene pubblicato lo stato corrente di un altro ramo. Per pubblicare le modifiche nuove, il tag deve includerle.
 
-Tag, `versionName`, commit e changelog devono corrispondere. Usa versioni numeriche come `0.3.1`: vengono pubblicate come normali release GitHub e indicate come Latest, anche nella serie `0.x`. Un eventuale suffisso esplicito, come `-beta.1`, resta riservato a prove tecniche escluse dall’aggiornatore dell’app.
+Tag, `versionName`, commit e changelog devono corrispondere. Usa versioni numeriche come `0.3.1`: vengono pubblicate come normali release GitHub e indicate come Latest, anche nella serie `0.x`. Un suffisso come `-beta.1` indica una prerelease. Il workflow la pubblica con `prerelease=true` e `--latest=false`. Assegna un nuovo `versionCode` a ogni beta e un codice ancora più alto alla stabile successiva, così anche chi ha provato la beta potrà aggiornarsi.
 
 ## Verifiche e allegati
 
@@ -78,7 +78,7 @@ Le note provengono dalla sezione della versione in `CHANGELOG.md` e mantengono i
 
 Prima di distribuire il pacchetto, controlla anche i file nuovi inclusi nella preparazione locale e i contenuti dell'APK, dell'archivio sorgenti e delle note. Liste personali, relativi URL, token, chiavi reali, snapshot privati, log del telefono e allegati delle segnalazioni restano fuori dai file pubblicabili. `analysis/`, `.signing/`, gli output di compilazione e i database locali sono esclusi dal pacchetto; il generatore rifiuta analisi e keystore aggiunti per errore ai file tracciati. Gli esempi di compatibilità devono usare domini e credenziali sintetici. I sorgenti upstream allegati vengono verificati mediante i checksum del lock.
 
-L’app interroga l’elenco delle release pubblicate, esclude bozze e versioni contrassegnate come pre-release e legge `update.json` dagli allegati. La pubblicazione controlla che i metadati coincidano con la configurazione Android e con l’APK preparata. Il confronto sul dispositivo usa `versionCode`: incrementalo sempre, anche rispetto a una build installata localmente per i test. I metadati non sono una fonte di fiducia per la firma: l’app confronta il certificato dell’APK con quello già installato e Android verifica la firma durante l’installazione. Le build con firma differente vengono rifiutate.
+L’app interroga l’elenco delle release pubblicate, esclude le bozze e legge `update.json` dagli allegati. Dalla 0.14.1 include le prerelease solo per chi ha attivato **Partecipa al programma beta**. Un tag con suffisso pubblicato erroneamente come stabile viene ignorato. Le prerelease restano scaricabili manualmente su GitHub. La pubblicazione controlla che i metadati coincidano con la configurazione Android e con l’APK preparata. Il confronto sul dispositivo usa `versionCode`: incrementalo sempre, anche rispetto a una build installata localmente per i test. I metadati non sono una fonte di fiducia per la firma: l’app confronta il certificato dell’APK con quello già installato e Android verifica la firma durante l’installazione. Le build con firma differente vengono rifiutate.
 
 Su Android 9 e 10, le versioni fino alla 0.6.0 possono mostrare un falso errore di firma perché non richiedono tutti i flag necessari per leggere i certificati dell’APK. Per questi dispositivi, la prima release contenente la correzione va installata manualmente sopra quella esistente, usando l’APK ufficiale firmata con la stessa chiave. Non occorre disinstallare l’app; preferiti e impostazioni vengono conservati. Dopo questo passaggio gli aggiornamenti dall’app possono usare il controllo corretto.
 
@@ -111,8 +111,8 @@ Puoi preparare anche gli allegati completi senza modificare l’indice Git, crea
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:writeReleaseDependencies --no-daemon
 python3 tools/dependency_sources.py fetch --report app/build/reports/release-dependencies.json
-python3 tools/release.py sign --sdk "$ANDROID_HOME" --output-dir dist/v0.14.0
-python3 tools/release.py prepare --include-untracked --output-dir dist/v0.14.0
+python3 tools/release.py sign --sdk "$ANDROID_HOME" --output-dir dist/v0.14.1
+python3 tools/release.py prepare --include-untracked --output-dir dist/v0.14.1
 ```
 
 La cartella contiene APK firmata, sorgenti corrispondenti, certificato pubblico, `update.json`, checksum e note estratte dal changelog. `--include-untracked` è ammesso solo per `prepare`: include esplicitamente i nuovi sorgenti e documenti, lasciando esclusi file ignorati, chiavi, build e appunti locali.

@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -79,6 +80,7 @@ internal class UpdateController(
     private var automatic: Boolean
         get() = prefs.getBoolean("automatic", true)
         set(value) { prefs.edit { putBoolean("automatic", value) } }
+    private val includePrereleases get() = prefs.getBoolean("include_prereleases", false)
     private var job: Job? = null
     private var automaticJob: Job? = null
     private var started = false
@@ -98,11 +100,31 @@ internal class UpdateController(
     private var summary: TextView? = null
     private var progress: ProgressBar? = null
     private var autoToggle: CheckBox? = null
-    val available get() = repository.available(includePrereleases = false)
+    private var betaToggle: CheckBox? = null
+    val available get() = repository.available(includePrereleases)
+
+    private fun setBetaParticipation(enabled: Boolean) {
+        if (enabled == includePrereleases) return
+        val discardCandidate = !enabled && repository.available(includePrereleases = true)?.prerelease == true
+        // A successful check only describes the previous selection. Preserve retry deadlines
+        // and any compatible stable APK, including when the device is offline.
+        prefs.edit {
+            putBoolean("include_prereleases", enabled)
+            remove("last_success")
+            if (discardCandidate) remove("candidate")
+        }
+        if (!enabled && ready?.prerelease == true) {
+            ready = null
+            apk.delete()
+        }
+        message = null
+        render()
+        checkAutomatically()
+    }
 
     private val permission = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (canInstall()) installReady()
-        else { message = "Installazione non autorizzata. Consenti a Lume TV di installare app nelle impostazioni della TV."; show() }
+        else { message = "Installazione non autorizzata. Consenti a Lume TV di installare app nelle impostazioni del dispositivo."; show() }
     }
     private val installer = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         message = "Installazione chiusa. Se l’aggiornamento non è stato completato, puoi riprovare."
@@ -156,8 +178,10 @@ internal class UpdateController(
         val info = available ?: return
         if (!promptSession.shouldOffer(info.versionCode)) return
         val previousFocus = activity.currentFocus
-        val window = AlertDialog.Builder(activity).setTitle(R.string.update_available_title)
-            .setMessage(activity.getString(R.string.update_available_message, info.versionName, BuildConfig.VERSION_NAME))
+        val title = if (info.prerelease) R.string.update_beta_title else R.string.update_available_title
+        val description = if (info.prerelease) R.string.update_beta_message else R.string.update_available_message
+        val window = AlertDialog.Builder(activity).setTitle(title)
+            .setMessage(activity.getString(description, info.versionName, BuildConfig.VERSION_NAME))
             .setPositiveButton(R.string.update_open) { _, _ -> show() }
             .setNegativeButton(R.string.update_later, null).create()
         promptDialog = window
@@ -193,16 +217,27 @@ internal class UpdateController(
             setOnCheckedChangeListener { _, checked ->
                 automatic = checked
                 if (checked) checkAutomatically() else automaticJob?.cancel()
+                render()
             }
         }
         content.addView(autoToggle)
-        val window = AlertDialog.Builder(activity).setTitle("Aggiornamenti").setView(content)
+        betaToggle = CheckBox(activity).apply {
+            setText(R.string.update_beta_check)
+            isChecked = includePrereleases
+            minHeight = activity.dp(48)
+            setOnCheckedChangeListener { _, checked -> setBetaParticipation(checked) }
+        }
+        content.addView(betaToggle)
+        content.addView(TvStyle.text(activity, activity.getString(R.string.update_beta_help), 14f, TvStyle.muted)
+            .apply { setPadding(0, 0, 0, activity.dp(8)) })
+        val scroll = ScrollView(activity).apply { addView(content) }
+        val window = AlertDialog.Builder(activity).setTitle("Aggiornamenti").setView(scroll)
             .setPositiveButton("Controlla ora", null).setNeutralButton("Controlla ora", null)
             .setNegativeButton("Chiudi") { _, _ -> cancel() }.create()
         dialog = window
         window.setOnCancelListener { cancel() }
         window.setOnDismissListener {
-            if (dialog === window) { dialog = null; summary = null; progress = null; autoToggle = null }
+            if (dialog === window) { dialog = null; summary = null; progress = null; autoToggle = null; betaToggle = null }
         }
         window.show()
         window.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -228,7 +263,7 @@ internal class UpdateController(
         render()
         job = activity.lifecycleScope.launch {
             try {
-                repository.refresh(includePrereleases = false, force = force)
+                repository.refresh(includePrereleases, force = force)
                 ensureActive()
                 if (token == generation) {
                     if (ready != null && ready != available) { ready = null; apk.delete() }
@@ -251,6 +286,7 @@ internal class UpdateController(
                 }
                 UpdateInstaller.verify(activity, file, info)
                 ensureActive()
+                if (token != generation || info != available) return@launch
                 ready = info; busy = false; percent = null
                 message = "Aggiornamento verificato e pronto da installare."
                 requestInstall()
@@ -266,8 +302,8 @@ internal class UpdateController(
         if (canInstall()) {
             dialog?.dismiss()
             try { installer.launch(UpdateInstaller.intent(activity, apk)) }
-            catch (_: ActivityNotFoundException) { message = "Questa TV non dispone di un programma per installare le APK."; show() }
-            catch (_: SecurityException) { message = "L’installazione è bloccata dalle impostazioni della TV."; show() }
+            catch (_: ActivityNotFoundException) { message = "Il dispositivo non dispone di un programma per installare le APK."; show() }
+            catch (_: SecurityException) { message = "L’installazione è bloccata dalle impostazioni del dispositivo."; show() }
         } else {
             permissionDialog = AlertDialog.Builder(activity).setTitle("Consenti l’aggiornamento di Lume TV")
                 .setMessage("Nella schermata successiva consenti a Lume TV di installare app, poi torna qui per completare l’aggiornamento.")
@@ -276,10 +312,10 @@ internal class UpdateController(
                     try { permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${activity.packageName}".toUri())) }
                     catch (_: ActivityNotFoundException) {
                         try { permission.launch(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                        catch (_: ActivityNotFoundException) { message = "Apri le impostazioni della TV e consenti a Lume TV di installare app."; show() }
-                        catch (_: SecurityException) { message = "Le impostazioni di installazione sono bloccate su questa TV."; show() }
+                        catch (_: ActivityNotFoundException) { message = "Apri le impostazioni del dispositivo e consenti a Lume TV di installare app."; show() }
+                        catch (_: SecurityException) { message = "Le impostazioni di installazione sono bloccate sul dispositivo."; show() }
                     }
-                    catch (_: SecurityException) { message = "Le impostazioni di installazione sono bloccate su questa TV."; show() }
+                    catch (_: SecurityException) { message = "Le impostazioni di installazione sono bloccate sul dispositivo."; show() }
                 }.setNegativeButton("Più tardi", null).show()
         }
     }
@@ -289,7 +325,13 @@ internal class UpdateController(
         val token = ++generation
         busy = true; message = "Verifico l’aggiornamento…"; render()
         job = activity.lifecycleScope.launch {
-            try { UpdateInstaller.verify(activity, apk, info); ensureActive(); busy = false; requestInstall() }
+            try {
+                UpdateInstaller.verify(activity, apk, info)
+                ensureActive()
+                if (token != generation || info != available) return@launch
+                busy = false
+                requestInstall()
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { apk.delete(); ready = null; message = errorMessage(error); show() }
             finally { if (token == generation) { busy = false; render(); scheduleAutomaticCheck() } }
@@ -301,14 +343,19 @@ internal class UpdateController(
         if (dialog?.isShowing == true) info?.let { promptSession.acknowledge(it.versionCode) }
         notice(info?.versionName)
         val checked = if (store.lastSuccess > 0) "Ultimo controllo: " + SimpleDateFormat("d MMM, HH:mm", Locale.ITALY).format(Date(store.lastSuccess))
-            else "Controllo all’avvio e ogni 30 minuti mentre usi Lume TV."
+            else if (automatic) "Controllo all’avvio e ogni 30 minuti mentre usi Lume TV."
+            else "Controlli automatici disattivati."
         summary?.text = message ?: if (info != null) {
-            "Disponibile Lume TV ${info.versionName}.\n" +
-                "L’aggiornamento conserva preferiti e impostazioni.\n$checked"
-        } else if (store.lastSuccess > 0) "Nessun aggiornamento disponibile per questa TV.\n$checked"
+            val detail = if (info.prerelease) "Versione beta. Potrebbe essere instabile."
+                else "L’aggiornamento conserva preferiti e impostazioni."
+            "Disponibile Lume TV ${info.versionName}.\n$detail\n$checked"
+        } else if (store.lastSuccess > 0) "Nessun aggiornamento disponibile per questo dispositivo.\n$checked"
+        else if (!automatic) "Seleziona Controlla ora per cercare aggiornamenti."
+        else if (!busy && repository.nextCheckDelay() > 0L) "Il controllo riprenderà al termine dell’attesa."
         else "Controlla le nuove versioni su GitHub.\n$checked"
         progress?.apply { visibility = if (busy) View.VISIBLE else View.GONE; isIndeterminate = percent == null; progress = percent ?: 0 }
         autoToggle?.isEnabled = !busy
+        betaToggle?.isEnabled = !busy
         dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
             text = when { busy -> if (percent != null) "Download ${percent}%" else "Controllo…"
                 info != null && ready == info && apk.isFile -> "Installa aggiornamento"

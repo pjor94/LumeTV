@@ -19,6 +19,9 @@ import xml.etree.ElementTree as ET
 PACKAGE = "it.lumetv.app"
 ROOT = Path(__file__).resolve().parents[1]
 TITLE = "Nuova versione disponibile"
+BETA_TITLE = "Nuova versione beta disponibile"
+BETA_TOGGLE = "Partecipa al programma beta"
+AUTO_TOGGLE = "Controlla automaticamente gli aggiornamenti"
 
 
 def main():
@@ -28,6 +31,7 @@ def main():
     parser.add_argument("--mode", choices=["tv", "phone"], required=True)
     parser.add_argument("--video", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--beta-only", action="store_true", help="Only check beta consent using synthetic cached updates")
     args = parser.parse_args()
     if not args.serial.startswith("emulator-"):
         parser.error("Use a disposable emulator, never a physical device.")
@@ -83,8 +87,8 @@ def main():
         checks.append(label)
         print("PASS " + label, flush=True)
 
-    def click(label):
-        item = next(node for node in nodes() if node.get("text", "").casefold() == label.casefold() or node.get("content-desc") == label)
+    def click(label, items=None):
+        item = next(node for node in (items or nodes()) if node.get("text", "").casefold() == label.casefold() or node.get("content-desc") == label)
         left, top, right, bottom = map(int, re.findall(r"\d+", item.get("bounds", "")))
         adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
@@ -99,9 +103,14 @@ def main():
             adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d",
                 "lumetv://" + destination, "-n", PACKAGE + "/.MainActivity")
 
-    def update_prefs(candidate, automatic=True):
+    def update_prefs(candidate, automatic=True, beta=None):
         prefs = ET.Element("map")
         ET.SubElement(prefs, "boolean", name="automatic", value=str(automatic).lower())
+        if beta is not None:
+            ET.SubElement(prefs, "boolean", name="include_prereleases", value=str(beta).lower())
+        if args.beta_only:
+            # Changing channels may invalidate freshness. Never contact GitHub during this check.
+            ET.SubElement(prefs, "long", name="rate_limit_until", value=str(now + 3_600_000))
         for name in ["last_success", "last_attempt"]:
             ET.SubElement(prefs, "long", name=name, value=str(int(adb("shell", "date", "+%s")) * 1000))
         if candidate is not None:
@@ -129,14 +138,93 @@ def main():
                  "minSdk": 23, "prerelease": False, "apk": {"name": "LumeTV-99.0.0.apk", "size": 1, "sha256": "0" * 64}}
     first_id = hashlib.sha256(b"update1|Canale test 1|Update test").hexdigest()[:24]
 
-    def seed(info=candidate, automatic=True):
+    def seed(info=candidate, automatic=True, beta=None):
         stop()
-        write("shared_prefs/app_updates.xml", update_prefs(info, automatic))
+        write("shared_prefs/app_updates.xml", update_prefs(info, automatic, beta))
         write("shared_prefs/lume.xml", f'<map><long name="catalog_updated" value="{now}"/></map>'.encode())
         write("shared_prefs/interface.xml", ('<map><string name="mode">' +
               ("TV" if args.mode == "tv" else "SMARTPHONE") + '</string></map>').encode())
         if b'"versionCode"' not in (read("shared_prefs/app_updates.xml") or b'') and info is not None:
             raise AssertionError("Update fixture was not written")
+
+    def report(scope):
+        (args.output / "report.json").write_text(json.dumps({"device": args.serial, "mode": args.mode,
+            "checks": checks, "passed": len(checks), "scope": scope}, ensure_ascii=False, indent=2) + "\n")
+
+    def beta_checks():
+        beta_version = "99.1.0-beta.1"
+        beta = dict(candidate, versionName=beta_version, versionCode=installed_code + 2, prerelease=True,
+                    apk=dict(candidate["apk"], name=f"LumeTV-{beta_version}.apk"))
+
+        def open_updates(title):
+            launch()
+            items = wait_for(title, lambda xs: title in texts(xs))
+            if title == BETA_TITLE:
+                passed("La notifica identifica la beta", any(beta_version in t for t in texts(items)))
+                capture("beta-popup.png")
+            click("Aggiorna", items)
+            return wait_for("Aggiornamenti", lambda xs: "Aggiornamenti" in texts(xs))
+
+        def toggle(items, label, expected):
+            for _ in range(5):
+                box = next((n for n in items if n.get("text") == label and n.get("checkable") == "true"), None)
+                if box is not None and (args.mode == "phone" or box.get("focused") == "true"):
+                    passed(f"{label} = {expected}", box.get("checked") == str(expected).lower() and
+                           box.get("enabled") == "true")
+                    if args.mode == "tv":
+                        key(23)
+                    else:
+                        click(label, items)
+                    return nodes()
+                if args.mode == "tv":
+                    # The action buttons are below the two checkboxes.
+                    down = label == BETA_TOGGLE and any(n.get("text") == AUTO_TOGGLE and
+                            n.get("focused") == "true" for n in items)
+                    key(20 if down else 19)
+                else:
+                    scroll = next(n for n in items if n.get("scrollable") == "true")
+                    l, t, r, b = map(int, re.findall(r"\d+", scroll.get("bounds")))
+                    x = (l + r) // 2
+                    adb("shell", "input", "swipe", str(x), str(b - 20), str(x), str(t + 20), "250")
+                items = nodes()
+            raise AssertionError("Controllo non raggiungibile: " + label)
+
+        def preferences():
+            return {n.get("name"): n.get("value", n.text) for n in
+                    ET.fromstring(read("shared_prefs/app_updates.xml"))}
+
+        seed()
+        items = open_updates(TITLE)
+        items = toggle(items, AUTO_TOGGLE, True)
+        items = toggle(items, BETA_TOGGLE, False)
+        passed("Adesione esplicita", any(n.get("text") == BETA_TOGGLE and n.get("checked") == "true" for n in items))
+        capture("beta-enabled.png")
+        stop()
+        launch()
+        wait_for("Catalogo pronto dopo il riavvio", lambda xs: "Canali" in texts(xs))
+        saved = preferences()
+        passed("Adesione conservata con controlli automatici spenti",
+               saved.get("include_prereleases") == "true" and saved.get("automatic") == "false")
+
+        seed(beta, beta=True)
+        items = open_updates(BETA_TITLE)
+        passed("Beta proposta con adesione", any(beta_version in t for t in texts(items)))
+        items = toggle(items, BETA_TOGGLE, True)
+        passed("La revoca ritira subito la proposta beta", not any(beta_version in t for t in texts(items)) and
+               "Scarica e aggiorna" not in texts(items) and "Installa aggiornamento" not in texts(items))
+        saved = preferences()
+        passed("La revoca mantiene i controlli automatici e la pausa GitHub",
+               saved.get("include_prereleases", "false") == "false" and saved.get("automatic") == "true" and
+               saved.get("rate_limit_until") == str(now + 3_600_000))
+        capture("beta-disabled.png")
+
+        seed(beta)
+        launch()
+        wait_for("Catalogo pronto senza adesione", lambda xs: "Canali" in texts(xs))
+        items = nodes()
+        passed("Nessuna notifica beta senza adesione", not {TITLE, BETA_TITLE}.intersection(texts(items)) and
+               not any(beta_version in (n.get("text", "") + n.get("content-desc", "")) for n in items))
+        report("Android emulator; beta opt-in and withdrawal; synthetic cached updates")
 
     try:
         adb("shell", "settings", "put", "system", "font_scale", "1.0")
@@ -154,6 +242,9 @@ def main():
         write("files/guide.json", json.dumps(guide).encode())
         write("shared_prefs/guide.xml", f'<map><long name="updated" value="{now}"/><int name="policy_version" value="1"/><int name="logo_metadata_version" value="1"/></map>'.encode())
         write("shared_prefs/discovery.xml", b'<map/>')
+        if args.beta_only:
+            beta_checks()
+            return
         seed()
         launch()
         items = wait_for("Popup nel catalogo", lambda items: TITLE in texts(items))
@@ -257,9 +348,7 @@ def main():
         capture("popup-font-130.png")
         key(4)
         passed("Nessun crash Java", b"FATAL EXCEPTION" not in adb("logcat", "-d", "-s", "AndroidRuntime:E"))
-        (args.output / "report.json").write_text(json.dumps({"device": args.serial, "mode": args.mode,
-            "checks": checks, "passed": len(checks), "scope": "Android emulator; cached synthetic update; local MP4; no release downloaded"},
-            ensure_ascii=False, indent=2) + "\n")
+        report("Android emulator; cached synthetic update; local MP4; no release downloaded")
     except Exception:
         capture("failure.png")
         (args.output / "failure-logcat.txt").write_bytes(adb("logcat", "-d", check=False))

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1 · Programma beta facoltativo — 2026-12-26
+
+Per provare le novità in anteprima, apri **Opzioni → Aggiornamenti** e attiva **Partecipa al programma beta**. La scelta vale sulla singola TV o sul singolo smartphone ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**. Lume segnala le versioni di prova prima del download.
+
+Per uscire, deseleziona la stessa voce. L’app conserva la versione installata e proporrà la prossima stabile con un codice di versione superiore.
+
 ## 0.14.0 · Una libreria Video su misura — 2026-12-26
 
 ### Grandi liste su TV e smartphone
