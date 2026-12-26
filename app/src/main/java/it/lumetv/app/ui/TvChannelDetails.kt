@@ -183,7 +183,7 @@ internal class TvChannelDetails(
         bindPlayback(PlaybackSnapshot())
     }
 
-    fun bindProgramme(channel: Channel?, window: ProgrammeWindow, isFavorite: Boolean) {
+    fun bindProgramme(channel: Channel?, window: ProgrammeWindow, isFavorite: Boolean, guideFeedback: String? = null) {
         if (selection != channel) {
             if (channel == null) identityLogo.unbind() else identityLogo.bind(channel)
         }
@@ -201,7 +201,7 @@ internal class TvChannelDetails(
         synopsis.text = when {
             programme != null -> programme.description.trim().take(500)
             upcoming != null -> "Programma in onda non indicato"
-            else -> "Palinsesto non disponibile per questo canale."
+            else -> guideFeedback ?: "Palinsesto non disponibile per questo canale."
         }
         updateLayout()
         timing.isVisible = programme != null

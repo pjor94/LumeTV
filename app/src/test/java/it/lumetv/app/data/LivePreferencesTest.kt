@@ -86,4 +86,28 @@ class LivePreferencesTest {
         assertEquals(query, live.query(query))
         assertTrue(live.history(source).isEmpty())
     }
+
+    @Test fun editorUsesSameLayoutForBuiltInIdsAndPreservesProviderValues() {
+        val input=listOf(1,10,2).map { n->channel(n).copy(sourceId=it.lumetv.core.BUILTIN_TV_SOURCE, broadcaster="rai") }
+        val builtin=input.first().sourceId
+        live.setOrder("builtin", LiveOrder.AZ)
+        assertEquals(listOf(1,2,10),live.rows(input,builtin).map {it.number})
+        live.edits.move("builtin","id2",1)
+        live.edits.set(builtin,"id10",LiveEdit(name="Altra",number=1))
+        assertEquals(listOf("id2","id1","id10"),live.rows(input,builtin).map { it.id })
+        assertEquals("Altra",live.rows(input,"builtin","01").first().name)
+        live.edits.group("builtin","Test",setOf("Rai"))
+        assertEquals(3,live.rows(input,builtin,group="Test").size)
+        val restored=LivePreferences(app)
+        assertEquals(live.rows(input,builtin),restored.rows(input,"builtin"))
+        restored.edits.reset("builtin")
+        assertEquals(input,live.rows(input,builtin))
+    }
+
+    @Test fun missingPreferredVersionDoesNotLeaveABlankGroup() {
+        val input=listOf(channel(1),channel(2))
+        live.edits.set(source,"id2", LiveEdit(hiddenVariant=true,variant="id1"))
+        assertEquals("id1",live.rows(input,source).single().id)
+        assertEquals("id2",live.rows(input.drop(1),source).single().id)
+    }
 }

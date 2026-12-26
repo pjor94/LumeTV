@@ -55,7 +55,6 @@ class ChannelRepository(context: Context, private val http: Transport) {
 
     fun recordPlayback(channel: Channel) {
         synchronized(IntegrationStore.cacheLock) {
-            live.played(channel)
             val now = System.currentTimeMillis()
             val editor = prefs.edit()
             if (!channel.isRadio && !channel.isPersonal) editor.putString("last_tv_channel", channel.id).putLong("last_tv_played_at", now)
@@ -88,10 +87,7 @@ class ChannelRepository(context: Context, private val http: Transport) {
                 return personal.next(playing,direction,null,query.copy(group=null))
             }
             val scope = personalization.visible(channels).filter { !it.isVod && !it.isRadio && it.sourceId==source }
-            val rows = if (favorites) personalization.ordered(scope) else {
-                val selected = if (group==null) scope else scope.filter { group in it.groups || it.family==group }
-                live.zapRows(selected.ifEmpty { scope },source)
-            }
+            val rows = if (favorites) personalization.ordered(scope).map(live.edits::apply) else live.zapRows(scope,source)
             return ChannelNavigation.next(rows,currentId,direction,if (favorites) favoriteIds else null)
         }
         if(playing?.isPersonal==true)return personal.next(playing,direction,if(zapFavoritesOnly)favoriteIds else null)
@@ -100,19 +96,9 @@ class ChannelRepository(context: Context, private val http: Transport) {
     }
 
     suspend fun liveProgrammes(guide:GuideRepository,source:String,group:String?,text:String,offset:Int):Pair<List<Pair<Channel,String>>,Int> {
-        val now=System.currentTimeMillis()
         if (text.isBlank()) return emptyList<Pair<Channel,String>>() to 0
-        if (source!="builtin" && source!=it.lumetv.core.BUILTIN_TV_SOURCE)
-            return personal.liveProgrammes(PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV,group=group,offset=offset),text,now)
-        val schedules=guide.window(emptyList(),now,now+1)
-        val matches=personalization.visible(builtins()).asSequence().filter {
-            !it.isRadio && !it.isVod && (group==null || group in it.groups || group==it.family)
-        }.mapNotNull { channel ->
-            val title=schedules[channel.epgId]?.firstOrNull { it.start<=now && it.end>now }?.title ?: return@mapNotNull null
-            val rank=LiveNames.rank(title,null,text)
-            if (rank<0) null else rank to (channel to title)
-        }.sortedBy { it.first }.map { it.second }.toList()
-        return matches.drop(offset.coerceAtLeast(0)).take(50) to matches.size
+        val page=liveSchedule(guide,source,group,text,LiveTimeFilter.NOW,System.currentTimeMillis(),offset,50,count=true)
+        return page.rows.map { it.channel to it.title } to (page.total ?: page.rows.size)
     }
 
     suspend fun previousChannel(current: Channel): Channel? {
@@ -142,11 +128,33 @@ class ChannelRepository(context: Context, private val http: Transport) {
     }
     internal suspend fun backupBuiltins():List<Channel> = builtins()
 
+    private data class WarmLive(val request:PersonalCatalogQuery,val epoch:Long,val revision:Long,val page:PersonalLibraryPage)
+    @Volatile private var firstLive:WarmLive?=null
+    /** Start reading the active source while Android constructs the view hierarchy. One page,
+     * scoped to this activity. Never hold a second copy of the complete catalogue. */
+    internal suspend fun warmLivePage(source:String){
+        if(!PersonalPlaylistStore.validId(source) || personal.firstLivePage(source)==null)return
+        val request=live.query(PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV,group=live.group(source)))
+        if(request.order !in setOf(LiveOrder.ORIGINAL,LiveOrder.NUMBER,LiveOrder.CUSTOM) ||
+            request.quality!=null || request.market!=null)return
+        val epoch=personal.version.value
+        val revision=personalization.revision.value
+        val page=try{personal.catalog(request)}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){return}
+        firstLive=WarmLive(request,epoch,revision,page)
+    }
+    internal fun takeFirstLive(query:PersonalCatalogQuery):Pair<List<Channel>,Int>? {
+        val warm=firstLive ?: return null
+        firstLive=null
+        if(query!=warm.request || warm.epoch!=personal.version.value || warm.revision!=personalization.revision.value)return null
+        return warm.page.rows to warm.page.total
+    }
+
     /** Canali can bind its saved personal page before parsing unrelated built-in catalogues. */
     internal suspend fun savedLivePage(source:String):List<Channel>? {
         if(!PersonalPlaylistStore.validId(source))return null
-        val local=personal.local()
-        return local.takeIf { personal.state.value.any { it.id==source && it.enabled } }
+        return personal.firstLivePage(source)
     }
 
     suspend fun local(): List<Channel> = (builtins() + personal.local()).also {

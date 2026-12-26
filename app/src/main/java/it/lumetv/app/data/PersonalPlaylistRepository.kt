@@ -160,7 +160,35 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     @Volatile var storageError: String? = null
         private set
 
-    suspend fun local(): List<Channel> { load(); return visibleChannels }
+    @Volatile private var previewDeferred=false
+    // A consumer of tokens alone must not trigger the deferred page loads.
+    internal suspend fun ensureContexts() = load()
+    internal suspend fun firstLivePage(source:String):List<Channel>? {
+        load(source)
+        if(!available(source))return null
+        return visibleChannels.takeIf {it.any {c->c.sourceId==source && !c.isRadio && !c.isVod}}
+    }
+    suspend fun local(): List<Channel> {
+        load()
+        if(previewDeferred)withContext(Dispatchers.IO){mutex.withLock {
+            if(previewDeferred){
+                for((id,stored) in sources)if(stored.source.enabled && id !in catalogs) {
+                    ensureActive()
+                    try {
+                        catalogs[id]=preview(stored)
+                    } catch (cancelled:CancellationException) {
+                        throw cancelled
+                    } catch (_:Exception) {
+                        // One unreadable preview must not prevent opening the selected catalogue.
+                        catalogs[id]=emptyList()
+                    }
+                }
+                visibleChannels=sources.keys.flatMap {catalogs[it].orEmpty()}
+                previewDeferred=false
+            }
+        }}
+        return visibleChannels
+    }
     fun cached(): List<Channel> = visibleChannels
     fun available(sourceId: String) = state.value.any { it.id==sourceId && it.enabled && it.count>0 }
     fun allowsHttp(sourceId: String) = state.value.firstOrNull { it.id==sourceId }?.allowHttp == true
@@ -291,7 +319,8 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         }
     }
     private val personalization by lazy {ChannelPersonalization.get(app)}
-    private val liveQueries=LiveCatalogQueries(store,app.cacheDir)
+    private val liveEdits=LiveEdits(app)
+    private val liveQueries=LiveCatalogQueries(store,app.cacheDir,liveEdits)
     private val liveWorkers=CoroutineScope(Dispatchers.IO.limitedParallelism(1)+kotlinx.coroutines.SupervisorJob())
     private val livePreparing=java.util.concurrent.ConcurrentHashMap<String,Long>()
     private fun prepareLiveIndex(id:String,epoch:Long) {
@@ -347,10 +376,15 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         }
     }
 
+    internal suspend fun numberingPreview(source:String,reference:List<Channel>,region:String?,skip:Set<String>) =
+        liveRead(PersonalCatalogQuery(source=source,kind=MediaKind.TV)){selected,q,_,signal->
+            selected.singleOrNull()?.let {store.numberingPreview(it,reference,region,skip+q.excluded,signal)}.orEmpty()
+        }
+
     suspend fun catalog(query:PersonalCatalogQuery,builtin:List<Channel> = emptyList()):PersonalLibraryPage {
         if(query.liveTv)return liveRead(query){selected,request,epoch,signal->
             if(request.ids?.isEmpty()==true)return@liveRead PersonalLibraryPage(emptyList(),0)
-            if(request.favoriteOrder || request.includeBuiltin)return@liveRead store.orderedCatalog(selected,builtin,request,signal)
+            if(request.favoriteOrder || request.includeBuiltin)return@liveRead store.orderedCatalog(selected,builtin,request,signal,liveEdits)
             val limit=request.limit.coerceIn(1,CATALOG_WINDOW)
             var skip=request.offset.coerceAtLeast(0)
             var total=0
@@ -395,11 +429,16 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             store.orderedCatalogOwners(sources.values.filter {it.source.enabled && (query.source==null || it.source.id==query.source)},builtin,personalized(query))
         }}
     }
-    internal suspend fun liveProgrammes(q:PersonalCatalogQuery,text:String,now:Long):Pair<List<Pair<Channel,String>>,Int> =
+    internal suspend fun liveProgrammes(q:PersonalCatalogQuery,text:String,now:Long):Pair<List<Pair<Channel,String>>,Int> {
+        if (text.isBlank()) return emptyList<Pair<Channel,String>>() to 0
+        val page=liveSchedule(q.copy(limit=50),text,now,LiveTimeFilter.NOW,count=true)
+        return page.rows.map { it.channel to it.title } to (page.total ?: page.rows.size)
+    }
+    internal suspend fun liveSchedule(q:PersonalCatalogQuery,text:String,now:Long,time:LiveTimeFilter,count:Boolean):LiveSearchSlice<LiveProgrammeHit> =
         liveRead(q) { selected, request, _, signal ->
-            val stored = selected.singleOrNull() ?: return@liveRead emptyList<Pair<Channel,String>>() to 0
+            val stored = selected.singleOrNull() ?: return@liveRead LiveSearchSlice(emptyList(),false,0)
             val guide = PersonalGuideStore(File(app.filesDir,"personal-guides")).file(stored.source.id)
-            store.nowPlaying(stored,guide,request,text,now,signal)
+            store.searchGuide(stored,guide,request,text,now,time,count,liveEdits.layout(stored.source.id),signal)
         }
 
     suspend fun liveGroups(query:PersonalCatalogQuery,names:Set<String>?=null,hidden:Set<String> = emptySet(),
@@ -444,7 +483,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                     val sequence=store.orderedCatalogIds(listOf(stored),emptyList(),personalized(PersonalCatalogQuery(source=current.sourceId,kind=current.kind,ids=ids,favoriteOrder=true)))
                     val index=sequence.indexOf(current.id)
                     val next=if(sequence.isEmpty())null else sequence[if(index<0)if(direction<0)sequence.lastIndex else 0 else Math.floorMod(index+direction,sequence.size)]
-                    next?.let {store.displayChannel(stored,it)}
+                    next?.let {store.displayChannel(stored,it)}?.let(liveEdits::apply)
                 }
             }
         }}
@@ -547,7 +586,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         return snapshot.takeIf {it.context.valid()}
     }
 
-    private suspend fun load():Unit { if(loaded)return;withContext(Dispatchers.IO) { mutex.withLock {
+    private suspend fun load(firstLiveSource:String?=null):Unit { if(loaded)return;withContext(Dispatchers.IO) { mutex.withLock {
         if (loaded) return@withLock
         directory.mkdirs()
         val operation=kotlin.coroutines.coroutineContext
@@ -562,12 +601,15 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                 for(i in 0 until ids.length()) {
                     val id=ids.getString(i);require(PersonalPlaylistStore.validId(id));registered+=id
                     val recovered:Pair<PlaylistStored,List<Channel>>?=try {
-                        store.read(id,{operation.ensureActive()},::classificationProgress)?.let {it to if(it.source.enabled)preview(it) else emptyList()}
+                        store.read(id,{operation.ensureActive()},::classificationProgress)?.let {it to if(it.source.enabled && (firstLiveSource==null || id==firstLiveSource))preview(it) else emptyList()}
                     }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){null}
                     recovered?.let { (stored,rows) ->
                         if (sources.values.sumOf { it.source.count }+stored.source.count<=MAX_TOTAL) {
                             sources[id]=stored
-                            if(stored.source.enabled)catalogs[id]=rows
+                            if(stored.source.enabled) {
+                                if(firstLiveSource==null || id==firstLiveSource)catalogs[id]=rows
+                                else previewDeferred=true
+                            }
                         }
                     }
                 }
@@ -794,6 +836,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             val removed=store.matchingIds(id,references+personalization.order)+personalization.sourceIds(id)
             personalization.removeSource(id,removed)
             LivePreferences(app).remove(id)
+            LiveLocks(app).remove(id)
             liveQueries.remove(id)
             contexts[id]?.invalidate();contexts=contexts-id
             sources.remove(id);registered-=id;store.delete(id);catalogs.remove(id)
@@ -922,11 +965,13 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             throw IOException("Le liste personali superano il limite complessivo di 1.000.000 voci importate.")
     }
     private fun preview(stored:PlaylistStored):List<Channel> {
-        val rows=store.catalog(stored,PersonalCatalogQuery(content=null,limit=CATALOG_WINDOW)).rows
+        val rows=store.firstRows(stored,CATALOG_WINDOW)
         val prefs=app.getSharedPreferences("lume",Context.MODE_PRIVATE)
         val pinned=buildSet {prefs.getString("last_channel",null)?.let(::add)
             addAll(prefs.getString("recent_channels","").orEmpty().split(',').filter(String::isNotBlank).take(40))}
-        val extra=pinned.mapNotNull {store.displayChannel(stored,it)}
+        val remaining=pinned-rows.map { it.id }.toSet()
+        val extras=store.previewExtras(stored,remaining).associateBy {it.id}
+        val extra=remaining.mapNotNull(extras::get)
         return (rows+extra).distinctBy {it.id}
     }
     private fun clearArtworkFiles(id:String) {

@@ -193,6 +193,7 @@ internal class PersonalBackupRepository(
             val builtins=catalog().associate {it.id to BackupReference(it.sourceId,it.kind,PlaylistContentKind.LIVE)}
             val referenceIds=BackupPersonalData.references(preview.personal)+preview.watches.map {it.target.channelId}
             var previous:Map<String,Any?>?=null
+            var undoLive:(()->Unit)?=null
             try {
                 val chosen=preview.playlists.filter {selection.playlistIds==null || it.stored.source.id in selection.playlistIds}
                 repository.restoreBackup(chosen,BackupCategory.PLAYLISTS in selection,referenceIds,check) {personal,sourceIds,added,kept,commit->
@@ -252,6 +253,8 @@ internal class PersonalBackupRepository(
                         history.restoreMissing(watches) {imported,skipped->
                             ignored+=skipped
                             if(!commitPreferences(changes))throw IOException("Impossibile salvare le impostazioni. Riprova.")
+                            if(BackupCategory.PERSONAL in selection)
+                                undoLive=LiveLayoutTransfer(app).restoreMissing(preview.personal.optJSONObject("liveOrder"),sourceIds)
                             commit()
                             BackupRestoreResult(added,kept,favoriteCount,imported,ignored,BackupCategory.PREFERENCES in selection)
                         }
@@ -259,6 +262,7 @@ internal class PersonalBackupRepository(
                     }
                 }.also {repository.metadataRestored();runCatching {IntegrationStore.changed(app)}}
             }catch(error:Exception) {
+                undoLive?.invoke()
                 previous?.let {before->synchronized(IntegrationStore.cacheLock){commitPreferences(before)}}
                 if(error is CancellationException)throw error
                 throw safe(error,"Il ripristino non è riuscito. I dati già presenti sono conservati.")

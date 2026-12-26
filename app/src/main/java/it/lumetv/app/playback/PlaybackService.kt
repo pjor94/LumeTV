@@ -90,6 +90,26 @@ class PlaybackService : MediaSessionService() {
     private var error: String? = null
     private var nowPlaying = ""
     private var recordedId: String? = null
+    private val liveLocks by lazy { it.lumetv.app.data.LiveLocks(this) }
+    private var liveSelectionAt: Long? = null
+    private var watchStarted:Long?=null
+    private var watchMs=0L
+    private var creditedMs=0L
+    private fun recordLiveTime(stop:Boolean=false,changing:Boolean=false) {
+        val c=selected
+        val now=SystemClock.elapsedRealtime()
+        watchStarted?.let {watchMs+=(now-it).coerceAtLeast(0)}
+        watchStarted=if(!stop && c!=null && target.mode==PlaybackMode.LIVE && !c.isRadio && player.isPlaying)now else null
+        if(c!=null && target.mode==PlaybackMode.LIVE && !c.isRadio && watchMs>=15_000 &&
+            (creditedMs==0L || watchMs-creditedMs>=60_000 || stop)) {
+            val seconds=(watchMs-creditedMs)/1000
+            if(seconds>0){
+                creditedMs+=seconds*1000
+                repository.live.watched(c,seconds)
+            }
+        }
+        if(changing){watchMs=0L;creditedMs=0L}
+    }
     private var refreshPersonalBeforeRetry = false
     private var personalRefreshAttempted = false
     private var personalHttpConsent = false
@@ -172,7 +192,11 @@ class PlaybackService : MediaSessionService() {
                 addListener(object : Player.Listener {
                     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { publish() }
                     override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) { publish() }
-                    override fun onRenderedFirstFrame() = debug("first_frame")
+                    override fun onRenderedFirstFrame() {
+                        val at = liveSelectionAt
+                        liveSelectionAt = null
+                        debug(if (at == null) "first_frame" else "first_frame live_ms=" + (SystemClock.elapsedRealtime() - at))
+                    }
                     override fun onPlaybackStateChanged(state: Int) {
                         debug("state=$state")
                         if(state==Player.STATE_BUFFERING && playedContent && !seekingContent && desiredPlaying && rebufferStarted==0L) {
@@ -207,6 +231,7 @@ class PlaybackService : MediaSessionService() {
                         publish()
                     }
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        recordLiveTime(stop=!isPlaying)
                         if (isPlaying) {
                             playedContent=true
                             if(!historyActive && loaded && target.mode!=PlaybackMode.LIVE) {
@@ -304,7 +329,9 @@ class PlaybackService : MediaSessionService() {
         network.start()
         scope.launch {
             var ticks=0
-            while(true){delay(1000);if(target.mode!=PlaybackMode.LIVE && selected!=null){
+            while(true){delay(1000)
+                if(watchStarted!=null)recordLiveTime()
+                if(target.mode!=PlaybackMode.LIVE && selected!=null){
                 // Pause, end, seek and exit already persist the final position.
                 if(++ticks%5==0 && player.isPlaying)capturePosition()
                 val buffered=player.contentBufferedPosition
@@ -348,6 +375,9 @@ class PlaybackService : MediaSessionService() {
     }
     private fun selectTarget(channel:Channel,mobile:Boolean,audio:Boolean,play:Boolean,nextTarget:PlaybackTarget,useSaved:Boolean=false,initialPosition:Long?=null) {
         if (channel.isPersonal && !repository.personal.available(channel.sourceId)) return
+        if(!liveLocks.permit(channel))return
+        liveSelectionAt = if (nextTarget.mode == PlaybackMode.LIVE && !channel.isRadio) SystemClock.elapsedRealtime() else null
+        recordLiveTime(stop=true,changing=true)
         // A restart that is still preparing has not established a new resume point.
         val samePosition=position().takeIf {loaded && !ended && selected?.sourceId==channel.sourceId && nextTarget==target &&
             (!useSaved || historyActive && historySession?.let(history::isCurrent)==true)}
@@ -530,6 +560,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun stopPlayback() {
+        recordLiveTime(stop=true,changing=true)
         sleepTimer.cancel()
         capturePosition();loaded=false
         history.release(historySession);historySession=null;historyPrepared=false;historyActive=false;clearFollowingEpisode()
@@ -653,6 +684,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        recordLiveTime(stop=true,changing=true)
         if(history.stopVideoForSwitch===stopVideoForSwitch)history.stopVideoForSwitch=null
         capturePosition()
         history.release(historySession)

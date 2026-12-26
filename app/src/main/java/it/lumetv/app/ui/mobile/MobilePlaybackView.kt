@@ -250,7 +250,8 @@ class MobilePlaybackView(
         optionsButton.contentDescription = if (state.options.sleepRemaining > 0) "Opzioni riproduzione, timer: " + it.lumetv.app.playback.sleepTimerLabel(state.options.sleepRemaining) else "Opzioni riproduzione"
         onDemand.render(state)
         returnToLibrary.visibility=if(state.mode==it.lumetv.core.PlaybackMode.VOD && state.error!=null)VISIBLE else GONE
-        versions.visibility=if(state.channel?.isVod==true && onOtherVersion!=null)returnToLibrary.visibility else GONE
+        versions.visibility=if(state.error!=null && onOtherVersion!=null && (state.channel?.isVod==true ||
+            state.mode==it.lumetv.core.PlaybackMode.LIVE && state.channel?.isRadio==false))VISIBLE else GONE
         val demand=state.mode!=it.lumetv.core.PlaybackMode.LIVE
         demandMode=demand;auxiliaryActions.visibility=if(demand)GONE else VISIBLE
         video.contentDescription=(if(demand)"Video" else "Diretta")+" · Tocca per mostrare o nascondere i comandi"

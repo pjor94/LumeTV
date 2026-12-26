@@ -31,6 +31,14 @@ class HomeInspection : Instrumentation() {
                 val result=it.lumetv.app.playlists.BackupInspection.run(this,arguments)
                 finish(Activity.RESULT_OK,Bundle().apply {putString("snapshot",result.toString())});return
             }
+            if(arguments.getString("operation")=="live-search") {
+                val result=it.lumetv.app.playlists.LiveSearchInspection.run(this,arguments)
+                finish(Activity.RESULT_OK,Bundle().apply {putString("snapshot",result.toString())});return
+            }
+            if(arguments.getString("operation")=="live-editor") {
+                val result=it.lumetv.app.playlists.LiveEditorInspection.run(this,arguments)
+                finish(Activity.RESULT_OK,Bundle().apply {putString("snapshot",result.toString())});return
+            }
             if(arguments.getString("operation")=="live-channels") {
                 val result=if(arguments.getString("phase")=="guide")it.lumetv.app.playlists.LiveGuideInspection.run(context)
                 else if(arguments.getString("phase") in setOf("controls","launch","flow","reopen"))

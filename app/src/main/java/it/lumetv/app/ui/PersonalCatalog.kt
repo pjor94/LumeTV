@@ -4,6 +4,20 @@ import it.lumetv.app.data.PersonalCatalogQuery
 import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.core.Channel
 import kotlinx.coroutines.CoroutineScope
+import androidx.core.view.doOnPreDraw
+import kotlin.coroutines.resume
+
+/** Avoid invalidating the first page with logo, guide and unrelated source updates
+ * while RecyclerView is measuring and laying out the saved Canali selection. */
+internal suspend fun android.view.View.awaitLiveFrame() {
+    kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        doOnPreDraw { view ->
+            view.postOnAnimation {
+                if (continuation.isActive) continuation.resume(Unit)
+            }
+        }
+    }
+}
 
 /** Shared lazy catalog for touch and D-pad; it has no pagination controls. */
 class PersonalCatalog(scope:CoroutineScope,private val repository:PersonalPlaylistRepository,
@@ -25,7 +39,8 @@ class PersonalCatalog(scope:CoroutineScope,private val repository:PersonalPlayli
         if(query!=lastQuery)lastQuery?.let {positions[positionKey(it)]=data.anchor}
         val position=restoredPosition ?: if(query==lastQuery)data.anchor else positions[positionKey(query)] ?: 0
         val immediate = query.kind==it.lumetv.core.MediaKind.TV && query.content==it.lumetv.core.PlaylistContentKind.LIVE && query.text.isBlank()
-        val reset=data.bind(Triple(query,repository.version.value,channels?.personalization?.revision?.value),position,delayMs=if(immediate) 0 else 120) {offset->
+        val reset=data.bind(Triple(query,repository.version.value,channels?.personalization?.revision?.value),
+            position,seed=if(immediate && position==0)channels?.takeFirstLive(query) else null,delayMs=if(immediate) 0 else 120) {offset->
             val request=query.copy(offset=offset,limit=data.blockSize)
             (channels?.catalog(request) ?: repository.catalog(request)).let {it.rows to it.total}
         }

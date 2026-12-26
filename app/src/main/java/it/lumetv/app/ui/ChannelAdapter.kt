@@ -140,7 +140,7 @@ class ChannelAdapter(
         val copy = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val name = TvStyle.text(context, "", if (compact) 12f else 14f, bold = true).apply {
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MIDDLE
         }
         val number = TvStyle.text(context, "", if (compact) 9f else 10f, TvStyle.muted).apply {
             maxLines = 1

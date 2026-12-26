@@ -33,6 +33,7 @@ internal object BackupPersonalData {
         return JSONObject().put("favorites",JSONArray(prefs.getStringSet("favorites",emptySet()).orEmpty().toList()))
             .put("series",JSONArray(prefs.getStringSet("video_saved_series",emptySet()).orEmpty().toList()))
             .put("layout",layoutJson(layout)).put("owners",JSONObject())
+            .put("liveOrder",LiveLayoutTransfer(context).backup())
             .put("metadata",if(context.getDatabasePath("video-metadata.sqlite").isFile)VideoMetadataStore(context).use {it.manualChoices()} else JSONArray())
     }
     fun references(value:JSONObject):Set<String> = buildSet {
@@ -45,6 +46,12 @@ internal object BackupPersonalData {
         require(size<=BackupIO.MAX_ITEMS && all(BackupIO::validChannel))
     }
     fun validate(value:JSONObject,sources:Set<String>) {
+        value.optJSONObject("liveOrder")?.let { rows->
+            rows.keys().forEach {id->
+                require(id=="builtin" || id in sources)
+                LiveLayoutTransfer.validate(id,rows.getJSONObject(id))
+            }
+        }
         VideoMetadataStore.validateChoices(value.optJSONArray("metadata") ?: JSONArray(),sources)
         val ids=references(value);val owners=value.getJSONObject("owners")
         require(owners.length()<=BackupIO.MAX_ITEMS && owners.keys().asSequence().toSet()==ids)
@@ -82,6 +89,11 @@ internal object BackupPersonalData {
                 if(source in sources && (key.startsWith("s:") || owners[key.removePrefix("i:")]==source))put(row)
             }
         })
+        value.optJSONObject("liveOrder")?.let { rows->
+            val keep=JSONObject()
+            rows.keys().forEach {id-> if(id=="builtin" || id in sources) keep.put(id,rows.getJSONObject(id))}
+            if(keep.length()>0)resolved.put("liveOrder",keep)
+        }
         val used=references(resolved)
         return resolved.put("owners",JSONObject(owners.filterKeys {it in used}))
     }

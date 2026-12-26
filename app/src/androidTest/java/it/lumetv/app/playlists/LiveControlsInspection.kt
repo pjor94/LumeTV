@@ -117,7 +117,20 @@ object LiveControlsInspection {
                 Thread.sleep(200)
             }
             fun hasCount(n:Int)=shown().filterIsInstance<androidx.recyclerview.widget.RecyclerView>().any {it.adapter?.itemCount==n}
+            fun modal()=(field(activity,"catalogDialogs") as Set<*>)
+                .filterIsInstance<android.app.AlertDialog>().single {it.isShowing}
             try {
+                showFilters()
+                clickField(if(phone)"orderButton" else "sortButton")
+                main { check(modal().getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick()) }
+                Thread.sleep(250)
+                main {
+                    val dialog=modal()
+                    views(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("200000")
+                    check(dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick())
+                }
+                waitFor("jumpToEnd") {shown().filterIsInstance<TextView>().any {"Faro Sport" in it.text}}
+                capture("jump")
                 showFilters()
                 clickField("groupButton")
                 waitFor("groupLoaded") { shown().any {it.contentDescription=="Gruppo 1" && it.isClickable} }
@@ -131,12 +144,11 @@ object LiveControlsInspection {
                 showFilters()
                 clickField(if(phone)"orderButton" else "sortButton")
                 main {
-                    val dialog=(field(activity,"catalogDialogs") as Set<*>).filterIsInstance<android.app.AlertDialog>().single {it.isShowing}
-                    val list=dialog.listView
+                    val list=modal().listView
                     val index=it.lumetv.app.data.LiveOrder.AZ.ordinal
                     check(list.performItemClick(list.getChildAt(index),index,list.adapter.getItemId(index)))
                 }
-                waitFor("ordered") { prefs.order(source)==it.lumetv.app.data.LiveOrder.AZ && hasCount(200) }
+                waitFor("ordered") { prefs.order(source,"Gruppo 1")==it.lumetv.app.data.LiveOrder.AZ && hasCount(200) }
                 Thread.sleep(450)
                 capture("sorted")
                 if(!phone) main {activity.javaClass.getDeclaredMethod("openCatalogSearch").apply{isAccessible=true}.invoke(activity)}
@@ -149,9 +161,11 @@ object LiveControlsInspection {
                 waitFor("groupPreserved") {hasCount(200) && prefs.group(source)=="Gruppo 1"}
             } finally {
                 main {activity.finish()}
+                prefs.edits.setGroupOrder(source,"Gruppo 1",null)
                 prefs.setOrder(source,it.lumetv.app.data.LiveOrder.ORIGINAL)
                 prefs.setGroup(source,null)
                 prefs.selectGroupForZap(source,null)
+                ctx.getSharedPreferences("live_channels",0).edit().commit()
                 ctx.getSharedPreferences(if(phone)"mobile_channels" else "lume",0).edit().putBoolean(if(phone)"compact" else "tv_live_list",false).commit()
             }
             return o

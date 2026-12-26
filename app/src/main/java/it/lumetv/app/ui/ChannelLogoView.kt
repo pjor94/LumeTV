@@ -27,6 +27,13 @@ class ChannelLogoView(
         setPadding(horizontal, vertical, horizontal, vertical)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+    private val initials = if (fallbackIcon) TvStyle.text(context, "", if (compact) 14f else 22f,
+        TvStyle.white, bold = true).apply {
+        gravity = android.view.Gravity.CENTER
+        maxLines = 1
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    } else null
     private var channel: Channel? = null
     private var request: Job? = null
     private var artwork: LogoArtwork? = null
@@ -36,11 +43,12 @@ class ChannelLogoView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         clipToOutline = true
         addView(image, LayoutParams(-1, -1))
+        initials?.let { addView(it, LayoutParams(-1, -1)) }
         placeholder()
     }
 
     fun bind(value: Channel) {
-        val changed = channel?.id != value.id
+        val changed = channel?.id != value.id || channel?.name != value.name
         channel = value
         if (changed) { artwork = null; placeholder() }
         if (isAttachedToWindow) load(value)
@@ -58,6 +66,7 @@ class ChannelLogoView(
             if (channel?.id != value.id) return@request
             if (result != null && result !== artwork) {
                 artwork = result
+                initials?.visibility = GONE
                 image.setImageBitmap(result.bitmap)
                 image.visibility = VISIBLE
                 surface(result.lightSurface)
@@ -67,6 +76,29 @@ class ChannelLogoView(
 
     private fun placeholder() {
         val current = channel
+        initials?.visibility = GONE
+        if (initials != null && current != null && !current.isRadio && !current.isVod) {
+            val name = current.name.trim()
+            val first = name.indexOfFirst { it.isLetterOrDigit() }
+            if (first >= 0) {
+                val next = name.indexOf(' ', first + 1)
+                val second = if (next >= 0) name.substring(next + 1).firstOrNull { it.isLetterOrDigit() }
+                    else name.getOrNull(first + 1)?.takeIf { it.isLetterOrDigit() }
+                initials.text = name[first].uppercaseChar().toString() + (second?.uppercaseChar() ?: "")
+                initials.visibility = VISIBLE
+                image.setImageDrawable(null)
+                image.visibility = INVISIBLE
+                val tint = when (current.id.hashCode() and 3) {
+                    0 -> 0xFF21465A
+                    1 -> 0xFF2C415E
+                    2 -> 0xFF394161
+                    else -> 0xFF22504D
+                }
+                background = TvStyle.rounded(tint.toInt(), context.dp(if (compact) 7 else 12).toFloat())
+                clipToOutline = true
+                return
+            }
+        }
         if (current != null && (current.isRadio || fallbackIcon)) {
             image.setImageResource(if (current.isRadio) R.drawable.ic_mobile_radio else R.drawable.ic_mobile_channels)
             image.imageTintList = android.content.res.ColorStateList.valueOf(TvStyle.accent)

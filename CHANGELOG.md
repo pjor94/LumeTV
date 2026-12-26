@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.15.0-beta.4 · Canali in ordine su TV e smartphone — 2026-12-26
+
+Questa beta cumulativa riguarda **Canali**. Dalla 0.14.1 attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. Chi ha già la beta.1 può aggiornare direttamente.
+
+### Scegli la tua numerazione
+
+- Su TV apri **Gestisci** o tieni premuto **OK** su una scheda. Sul telefono apri **Filtri → Gestisci canali** o tieni premuta una riga e scegli **Modifica canale**.
+- Con **Sposta canale** puoi portare una diretta dalla posizione 150.000 alla 10 in un solo passaggio. Per cambiare anche il numero sul telecomando usa **Assegna numero**. La lista originale rimane disponibile.
+- Scegli un ordine diverso per ogni gruppo. Prova **Personalizzato**, **Preferiti in cima**, **Qualità migliore**, **Aggiunti di recente** o **Consigliati per te**. Su elenchi lunghi usa **Ordina → Vai alla posizione**.
+- Rinomina i canali, crea e unisci gruppi, scegli la variante da mostrare e verifica le proposte di numerazione italiana prima di applicarle.
+
+### Cerca per numero, nome o programma
+
+- Con `01` trovi il canale 1. Scegli **Cerca anche nel nome** per estendere la ricerca. **Ricerca completa** include gruppi, più liste, dirette in onda e programmi successivi.
+- Con una guida disponibile puoi vedere cosa è appena iniziato o inizierà nei prossimi 15 minuti e impostare un promemoria mentre Lume TV è aperta.
+- Quando manca il logo, le iniziali aiutano a riconoscere il canale. Su TV resta la griglia a tre colonne. Sul telefono, scorrendo, rimane più spazio per le dirette.
+
+### Liste grandi, protezione e trasferimento
+
+- Canali apre la lista salvata a pagine e registra solo le personalizzazioni. Il primo uso di alcuni ordini e filtri prepara indici locali. La prima importazione continua a leggere l’intera lista.
+- Puoi proteggere un canale o un gruppo con un PIN locale. In **Gestisci canali → Strumenti** puoi trasferire ordine e gruppi usando un file JSON senza indirizzi delle dirette, credenziali o PIN.
+- Qualità, lingua e varianti dipendono dai nomi forniti dalla lista. Le novità in **Aggiunti di recente** compaiono dagli aggiornamenti successivi.
+
+[Guida a Canali per TV e smartphone](https://github.com/pjor94/LumeTV/blob/v0.15.0-beta.4/docs/CANALI-0.15.0.md)
+
 ## 0.15.0-beta.1 · Canali su TV e smartphone — 2026-12-26
 
 Questa è una versione di prova. Per riceverla dalla 0.14.1, attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. Per restare sulla stabile, lascia disattivata la voce. Puoi uscire in qualsiasi momento e riceverai la versione stabile successiva quando disponibile.

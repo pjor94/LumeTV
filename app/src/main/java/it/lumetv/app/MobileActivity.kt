@@ -1,5 +1,7 @@
 package it.lumetv.app
 
+import androidx.core.view.doOnPreDraw
+import it.lumetv.app.ui.awaitLiveFrame
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.app.PendingIntent
@@ -81,6 +83,7 @@ class MobileActivity : ComponentActivity() {
     private lateinit var updates: UpdateController
     private lateinit var root: FrameLayout
     private lateinit var browse: MobileBrowseView
+    private lateinit var liveTools:it.lumetv.app.ui.LiveTools
     private lateinit var catalogPanels:it.lumetv.app.ui.PersonalCatalogPanels
     private lateinit var miniPlayer: MobileMiniPlayer
     private lateinit var playbackOptions: it.lumetv.app.ui.PlaybackOptionsPanel
@@ -101,6 +104,7 @@ class MobileActivity : ComponentActivity() {
     private var failed = false
     private var catalogLoaded = false
     private var playerReady = false
+    private var openingSavedChannels = false
     private var activeSessionSeen = false
     private var explicitRequestSeen = false
     private var catalogJob: Job? = null
@@ -135,6 +139,18 @@ class MobileActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         repository = ChannelRepository(this, http)
+        if(savedInstanceState==null && (intent.dataString==null || intent.dataString=="lumetv://catalog") &&
+            !intent.getBooleanExtra("open_player",false)) {
+            val savedSource=getSharedPreferences("lume",MODE_PRIVATE).getString("catalog_source",null)
+            if (savedSource != null && savedSource.startsWith("user_")) {
+                openingSavedChannels = intent.dataString == "lumetv://catalog" || repository.lastChannelId == null
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { repository.warmLivePage(savedSource) }
+            }
+        }
+        liveTools=it.lumetv.app.ui.LiveTools(this,repository,::trackDialog,
+            {if(catalogLoaded)browse.liveEdited()},{channel->selectChannel(channel)}) {source,quality,market->
+                browse.applyLiveFilters(source,quality,market)
+            }
         reminders = ProgrammeReminders(this)
         logos = ChannelLogoRepository(this, http, lifecycleScope)
         guide = GuideRepository(this, http, logos::updateSources)
@@ -154,7 +170,11 @@ class MobileActivity : ComponentActivity() {
         playback = MobilePlaybackView(this, logos, ::returnFromPlayback, ::togglePause, { zap(-1) }, { zap(1) },
             ::showChannels, ::toggleFullscreen, { current?.let(::toggleFavorite) }, ::showCurrentProgramme,
             {if(player.snapshot.channel!=null)player.resumePlayback() else current?.let { selectChannel(it) } }, ::toggleAudioOnly, ::enterPip, ::stopPlayback).apply { visibility = View.GONE }
-        playback.onOtherVersion=::otherVideoVersion
+        playback.onOtherVersion={
+            val item=player.snapshot.channel
+            if(item!=null && !item.isVod && !item.isRadio)liveTools.variants(item)
+            else otherVideoVersion()
+        }
         miniPlayer = MobileMiniPlayer(this, ::openPlayback, ::togglePause, ::stopPlayback)
         browse.setMiniPlayer(miniPlayer)
         options = MobileOptionsView(this, ::closeOptions, ::chooseOption).apply {
@@ -179,6 +199,7 @@ class MobileActivity : ComponentActivity() {
         playback.onWatchOnTv={player.snapshot.channel?.let(::watchOnTv)}
         browse.openRemote={launchGeneration++;launchQueue.consume(true);companion.show()}
         browse.manageChannels=channelManagement::show
+        browse.manageLive=liveTools::show
         playbackOptions = it.lumetv.app.ui.PlaybackOptionsPanel(this, true, player) { playback.setControlsVisible(true) }
         root.addView(playbackOptions, FrameLayout.LayoutParams(-1, -1))
         playback.onPlaybackOptions = { playbackOptions.show() }
@@ -209,7 +230,7 @@ class MobileActivity : ComponentActivity() {
             })
         }
         browse.liveSearch={source,group,text,apply->
-            catalogPanels.liveSearch(repository,guide,source,group,text,apply){selectChannel(it)}
+            catalogPanels.liveSearch(repository,guide,reminders,source,group,text,apply){selectChannel(it)}
         }
         browse.locateChannel={channel,query,restore->
             lifecycleScope.launch {
@@ -274,7 +295,7 @@ class MobileActivity : ComponentActivity() {
                 channelsDialog?.isShowing != true && reminderDialog?.isShowing != true &&
                 catalogDialogs.none { it.isShowing } && !channelManagement.isShowing && !backup.isShowing && !browse.isSearching && !browse.isFiltering && !catalogPanels.isShowing
         }, notice = { version -> browse.showUpdate(version); if (showingOptions) renderOptions() })
-        renderOptions()
+        if (!openingSavedChannels || showingOptions) renderOptions()
         applySystemBars()
         player.onChanged = ::renderPlayback
         player.onConnected = {
@@ -318,13 +339,13 @@ class MobileActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            logos.local()
             // The first Canali page only needs the stored channel rows. A pending
             // playback, a restored video or another section keeps its own launch path.
             deferredGuide=showingCatalog && !showingOptions && browse.section==MobileSection.CHANNELS &&
                 (launchQueue.pending==null || launchQueue.pending==LaunchRequest.Catalog) &&
                 !intent.getBooleanExtra("open_player",false) && player.snapshot.channel==null &&
                 savedInstanceState?.getBoolean("video_open")!=true && savedInstanceState?.getBoolean("video_parked")!=true
+            if(deferredGuide)launch {logos.local();browse.refreshLogos()} else logos.local()
             val previous = savedInstanceState?.getString("mobile_channel") ?: repository.lastChannelId
             val preview = if (deferredGuide) browse.initialChannelSource?.let { repository.savedLivePage(it) } else null
             // The preview also pins the last watched channel, even outside the first page.
@@ -350,6 +371,8 @@ class MobileActivity : ComponentActivity() {
                 else if (current == null && !showingOptions) showCatalog()
             }
             if(initial!=null) {
+                root.awaitLiveFrame()
+                if (isFinishing || isDestroyed) return@launch
                 val complete=repository.local()
                 if(isFinishing || isDestroyed)return@launch
                 if(channels===initial)channels=complete
@@ -374,7 +397,17 @@ class MobileActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         updates.onStart()
-        player.attach(playback.video)
+        if (openingSavedChannels) {
+            // Creating the playback service takes time on the UI thread. Let the initial
+            // Canali frame through first. TvPlayer queues any early channel selection.
+            openingSavedChannels = false
+            root.doOnPreDraw { view ->
+                view.postOnAnimation {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing)
+                        player.attach(playback.video)
+                }
+            }
+        } else player.attach(playback.video)
         handler.post(tick); handler.post(syncTick)
     }
 
@@ -506,6 +539,10 @@ class MobileActivity : ComponentActivity() {
             }
         }
         actions[if(repository.isFavorite(channel))"Rimuovi dai preferiti" else "Aggiungi ai preferiti"]={toggleFavorite(channel)}
+        if(!channel.isRadio && !channel.isVod){
+            actions["Modifica canale"]={liveTools.edit(channel,repository.live.group(channel.sourceId))}
+            actions["Altre versioni"]={liveTools.variants(channel)}
+        }
         actions["Guarda sulla TV"]={watchOnTv(channel)}
         trackDialog(AlertDialog.Builder(this).setTitle(channel.name)
             .setItems(actions.keys.toTypedArray()){_,index->actions.values.elementAt(index)()}
@@ -544,6 +581,11 @@ class MobileActivity : ComponentActivity() {
     private fun selectVideo(channel:Channel,restart:Boolean)=selectTarget(channel,false,null,restart)
     private fun selectChannel(channel: Channel, restorePause: Boolean = false,archiveEvent:String?=null)=selectTarget(channel,restorePause,archiveEvent,false)
     private fun selectTarget(channel:Channel,restorePause:Boolean,archiveEvent:String?,restart:Boolean) {
+        val selected=repository.live.edits.apply(channel)
+        liveTools.authorize(selected){startAuthorizedChannel(selected,restorePause,archiveEvent,restart)}
+    }
+    private fun startAuthorizedChannel(channel:Channel,restorePause:Boolean,archiveEvent:String?,restart:Boolean){
+        if (launchQueue.pending == LaunchRequest.Catalog) launchQueue.consume(true)
         repository.live.validateZap(channel)
         launchGeneration++
         dismissOptions()

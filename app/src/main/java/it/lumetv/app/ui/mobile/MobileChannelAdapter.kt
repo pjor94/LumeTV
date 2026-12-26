@@ -105,6 +105,7 @@ class MobileChannelAdapter(
         holder.row.minimumHeight=context.dp(when {compact->64;channelActions!=null->80;else->100})
         holder.row.setPadding(context.dp(8),padding,0,padding)
         holder.title.maxLines=if(compact)1 else 2
+        holder.title.ellipsize=if(compact)TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END
         holder.subtitle.maxLines=if(compact)1 else 2
         holder.next.visibility=View.GONE
         holder.next.text=""

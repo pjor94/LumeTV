@@ -42,6 +42,7 @@ class LiveCatalogTest {
         directory.deleteRecursively()
         cache.deleteRecursively()
         app.getSharedPreferences("lume",0).edit().clear().commit()
+        app.getSharedPreferences("live_channels",0).edit().clear().commit()
     }
     private suspend fun seed(repo:PersonalPlaylistRepository)=PersonalCatalogQuery(
         source=repo.save("Canali",repo.prepareFile(fixture)),kind=MediaKind.TV)
@@ -51,14 +52,15 @@ class LiveCatalogTest {
         val q=seed(repo)
         suspend fun names(text:String)=repo.catalog(q.copy(text=text)).rows.map {it.name}
         assertEquals(listOf("Rai 1"),names("Rai1"))
-        assertEquals(listOf("Rai 1","Tele 01"),names("01"))
+        assertEquals(listOf("Rai 1"),names("01"))
+        assertEquals(listOf("Rai 1","Tele 01"),repo.catalog(q.copy(text="01",exactNumeric=false)).rows.map {it.name})
         assertEquals(listOf("Fàro Sport"),names("sport FARO"))
         assertEquals(listOf("Sport","Sport locale","Fàro Sport"),names("Sport"))
         assertEquals(2,repo.catalog(q.copy(number=2)).total)
         assertEquals(1,repo.catalog(q.copy(kind=MediaKind.RADIO)).total)
         assertEquals(1,repo.catalog(q.copy(content=PlaylistContentKind.VOD)).total)
         val favorites=repo.catalog(q).rows.map {it.id}.toSet()
-        assertEquals(listOf("Rai 1","Tele 01"),repo.catalog(q.copy(ids=favorites,
+        assertEquals(listOf("Rai 1"),repo.catalog(q.copy(ids=favorites,
             favoriteOrder=true,text="01")).rows.map {it.name})
         assertEquals(listOf("Rai 1"),repo.catalog(q.copy(ids=favorites,favoriteOrder=true,text="rai1")).rows.map {it.name})
     }
@@ -125,8 +127,17 @@ class LiveCatalogTest {
         val modified=cached.lastModified()
         assertEquals(2,PersonalPlaylistRepository(app).groups(q).second)
         assertEquals(modified,cached.lastModified())
+        val edits=LivePreferences(app).edits
+        edits.set(source,original.last().id,LiveEdit(name="AAA TV",number=99))
+        val alphabetical=q.copy(order=LiveOrder.AZ)
+        assertEquals("AAA TV",reopened.catalog(alphabetical).rows.first().name)
+        val labels=File(app.cacheDir,"live-sorting/$source-labels.sqlite")
+        assertTrue(labels.delete())
+        assertEquals("AAA TV",reopened.catalog(alphabetical).rows.first().name)
+        assertEquals("AAA TV",reopened.catalog(q.copy(number=99)).rows.single().name)
         reopened.delete(source)
         assertFalse(cached.exists())
+        assertFalse(labels.exists())
     }
 
     @Test fun pageBoundariesAndCountsAreInvalidatedOnRefreshAndReclassification()=runBlocking {
@@ -145,5 +156,130 @@ class LiveCatalogTest {
         assertEquals(0,repo.liveGroups(q).second)
         repo.setSettings(source,PlaylistSettings(contentOverride=PlaylistContentKind.LIVE))
         assertEquals(6,repo.catalog(q.copy(order=LiveOrder.NUMBER)).total)
+    }
+    @Test fun customMovesAndEditedNumbersStayInSyncAfterRefreshAndRestore()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val q=seed(repo)
+        val source=requireNotNull(q.source)
+        val live=LivePreferences(app)
+        val edits=live.edits
+        val rows=repo.catalog(q).rows
+        val ids=rows.map { it.id }
+        edits.move(source,ids[4],2)
+        edits.move(source,ids[2],1,previous=4)
+        edits.set(source,ids[3],LiveEdit(name="Nuovo undici",number=11))
+        edits.set(source,ids[1],LiveEdit(name="Calcio",number=1))
+        assertEquals(LiveOrder.CUSTOM,live.order(source))
+        val expected=listOf(ids[2],ids[0],ids[4],ids[1],ids[3])
+        val sample=repo.catalog(live.query(q))
+        assertEquals(expected,sample.rows.map { it.id })
+        assertEquals("Calcio",repo.catalog(q.copy(number=1)).rows.first().name)
+        assertEquals("Calcio",repo.catalog(q.copy(text="01")).rows.first().name)
+        assertEquals("Nuovo undici",repo.catalog(q.copy(text="11")).rows.single().name)
+        assertEquals("Nuovo undici",repo.catalog(q.copy(text="undici nuovo")).rows.single().name)
+        assertEquals(1,repo.catalog(q.copy(number=2)).total)
+        for(order in listOf(LiveOrder.CUSTOM,LiveOrder.NUMBER,LiveOrder.AZ,LiveOrder.ZA,LiveOrder.QUALITY)) {
+            val query=live.query(q).copy(order=order)
+            val all=repo.catalog(query).rows
+            all.forEachIndexed { index,c ->
+                assertEquals(c,repo.catalog(query.copy(offset=index,limit=1)).rows.single())
+                assertEquals(index,repo.catalogPosition(c,query=query))
+                assertEquals(all[(index+1)%5],repo.next(c,1,query=query))
+                assertEquals(all[(index+4)%5],repo.next(c,-1,query=query))
+            }
+        }
+        val value=edits.export(source)
+        edits.reset(source)
+        assertEquals(rows,repo.catalog(live.query(q)).rows)
+        edits.restore(source,value)
+        live.setOrder(source,LiveOrder.CUSTOM)
+        assertEquals(expected,repo.catalog(live.query(q)).rows.map {it.id})
+        val extra="\n#EXTINF:-1 type=\"live\" group-title=\"Sport\",Nuovo canale\nhttps://example.org/live/new"
+        repo.save("Canali",repo.prepareFile(fixture+extra.toByteArray()),source)
+        val reopened=PersonalPlaylistRepository(app)
+        assertEquals(expected,reopened.catalog(live.query(q)).rows.take(5).map {it.id})
+        assertEquals("Calcio",reopened.catalog(q.copy(number=1)).rows.first().name)
+        val recent=q.copy(order=LiveOrder.NEWEST)
+        val added=reopened.catalog(recent).rows
+        assertEquals("Nuovo canale",added.first().name)
+        assertEquals(added.last(),reopened.next(added.first(),-1,query=recent))
+        assertEquals(0,reopened.catalogPosition(added.first(),query=recent))
+        assertEquals("Radio Sport",repo.catalog(q.copy(kind=MediaKind.RADIO)).rows.single().name)
+        assertEquals("Film Sport",repo.catalog(q.copy(content=PlaylistContentKind.VOD)).rows.single().name)
+    }
+
+    @Test fun mergedAndPersonalGroupsRespectRenamesZappingVisibilityAndGroupOrder()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val q=seed(repo)
+        val source=requireNotNull(q.source)
+        val live=LivePreferences(app)
+        val edits=live.edits
+        val rows=repo.catalog(q).rows
+        edits.group(source,"Miei")
+        edits.set(source,rows.last().id,LiveEdit(groups=setOf("Miei")))
+        edits.group(source,"Tutti insieme",setOf("Sport","Città"))
+        edits.renameGroup(source,"Sport","Sport Italia")
+        assertEquals(5,repo.catalog(q.copy(group="Tutti insieme")).total)
+        assertEquals(4,repo.catalog(q.copy(group="Sport Italia")).total)
+        assertEquals("Miei",repo.catalog(q.copy(group="Miei")).rows.single().groups.last())
+        assertEquals(listOf("Sport Italia" to 4),repo.liveGroups(q.copy(text="Italia Sport")).first)
+        assertEquals(listOf("Tutti insieme" to 5),repo.liveGroups(q.copy(text="insieme")).first)
+        edits.renameGroup(source,"Miei","Soliti")
+        edits.setGroupOrder(source,"Sport Italia",LiveOrder.NUMBER)
+        val group=live.query(q.copy(group="Sport Italia"))
+        assertEquals(LiveOrder.ORIGINAL,live.order(source))
+        assertEquals(LiveOrder.NUMBER,group.order)
+        live.selectGroupForZap(source,"Sport Italia")
+        assertEquals("Sport Italia",live.validateZap(rows.first()))
+        assertEquals(rows.last().id,repo.catalog(q.copy(group="Soliti")).rows.single().id)
+        edits.move(source,rows[2].id,1,"Sport Italia")
+        val ordered=live.query(group)
+        assertEquals(rows[2].id,repo.catalog(ordered).rows.first().id)
+        assertEquals(rows[0].id,repo.next(rows[2],1,query=ordered)?.id)
+        layout.hide(rows[0])
+        assertEquals(4,repo.liveGroups(q.copy(text="insieme")).first.single().second)
+        edits.removeGroup(source,"Soliti")
+        assertTrue(repo.liveGroups(q.copy(text="Soliti")).first.isEmpty())
+    }
+
+    @Test fun variantsFiltersAndNaturalOrderingDoNotChangePlaylistRows()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val data="""
+            #EXTM3U
+            #EXTINF:-1 type="live" group-title="Gruppo 10",IT | Sport 10 HD
+            https://example.org/live/n1
+            #EXTINF:-1 type="live" group-title="Gruppo 2",IT | Sport 2 HD
+            https://example.org/live/n2
+            #EXTINF:-1 type="live" group-title="Gruppo 2",IT | Sport 2 4K
+            https://example.org/live/n3
+            #EXTINF:-1 type="live" group-title="Gruppo 1",FR | Cinéma
+            https://example.org/live/n4
+        """.trimIndent().toByteArray()
+        val source=repo.save("Canali",repo.prepareFile(data))
+        val q=PersonalCatalogQuery(source=source,kind=MediaKind.TV)
+        val rows=repo.catalog(q).rows
+        val live=LivePreferences(app)
+        assertEquals(listOf("Gruppo 1","Gruppo 2","Gruppo 10"),repo.groups(q).first)
+        assertEquals(rows[2],repo.catalog(q.copy(order=LiveOrder.QUALITY)).rows.first())
+        assertEquals(rows[1],repo.catalog(q.copy(order=LiveOrder.AZ,quality=720)).rows.first())
+        assertEquals(rows[0],repo.catalog(q.copy(order=LiveOrder.ZA,quality=720)).rows.first())
+        val variants=q.copy(variantKey=LiveMatching.base(rows[1].name))
+        assertEquals(2,repo.catalog(variants).total)
+        live.edits.set(source,rows[1].id,LiveEdit(hiddenVariant=true,variant=rows[2].id))
+        assertEquals(3,repo.catalog(q).total)
+        assertEquals(1,repo.catalog(variants).total)
+        assertEquals(2,repo.catalog(variants.copy(includeVariants=true)).total)
+        layout.hide(rows[2])
+        assertEquals(rows[1],repo.catalog(variants).rows.single())
+        assertEquals(1,repo.liveGroups(q.copy(text="Gruppo 2")).first.single().second)
+        layout.restore(rows[2].id)
+        assertEquals(rows[2],repo.catalog(variants).rows.single())
+        live.setFilters(source,720,"it")
+        assertEquals(listOf(rows[0]),repo.catalog(live.query(q)).rows)
+        assertEquals(rows[0],repo.next(rows[0],1,query=live.query(q)))
+        live.setFilters(source,null,"fr")
+        assertEquals(listOf(rows[3]),repo.catalog(live.query(q)).rows)
+        live.edits.reset(source)
+        assertEquals(rows,repo.catalog(live.query(q)).rows)
     }
 }

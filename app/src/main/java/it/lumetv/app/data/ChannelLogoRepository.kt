@@ -59,7 +59,7 @@ class ChannelLogoRepository internal constructor(context: Context, private val h
         scope.launch {public.supplement.revisions.collect {version.update {it+1}}}
     }
     init {scope.launch {
-        personal.local()
+        personal.ensureContexts()
         var observed=personal.state.value.associate {it.id to personal.requestContext(it.id)?.token}
         withContext(Dispatchers.IO) {clearPersonalCache(emptySet(),observed.keys)}
         personal.version.collect {

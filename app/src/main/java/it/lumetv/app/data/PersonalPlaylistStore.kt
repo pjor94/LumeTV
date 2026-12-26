@@ -160,6 +160,19 @@ internal class PersonalPlaylistStore(val directory: File) {
                             SELECT id,payload,name,number,logo,kind,groups_json,position,0,last_seen,identity1,identity2,identity3,content
                             FROM work.archived_ids CROSS JOIN prior.records USING(id)""")
                     }
+                    // Store only new live entries, keyed by the new SQLite rowid. Carry their
+                    // original addition time across reorders using the reconciled public IDs.
+                    if(previous!=null && stored.settings.contentOverride!=PlaylistContentKind.VOD) {
+                        db.execSQL("CREATE TABLE live_added(rid INTEGER PRIMARY KEY,stamp INTEGER NOT NULL)")
+                        val live=if(stored.settings.contentOverride==PlaylistContentKind.LIVE)"" else " AND r.content='LIVE'"
+                        db.execSQL("""INSERT INTO live_added SELECT r.rowid,? FROM records r
+                            WHERE r.active=1 AND r.kind='TV'$live AND r.rowid NOT IN (SELECT row_id FROM work.matches)""",arrayOf(now))
+                        if(db.rawQuery("SELECT 1 FROM prior.sqlite_master WHERE type='table' AND name='live_added'",null).use {it.moveToFirst()})
+                            db.execSQL("""INSERT OR IGNORE INTO live_added SELECT r.rowid,a.stamp
+                                FROM prior.live_added a JOIN prior.records p ON p.rowid=a.rid
+                                JOIN records r ON r.id=p.id WHERE r.active=1 AND r.kind='TV'$live""")
+                        db.execSQL("CREATE INDEX live_added_stamp ON live_added(stamp DESC,rid)")
+                    }
                     VideoCatalogIndex.recordAdded(db,previous!=null,now)
                     writeMetadata(db, stored)
                     db.setTransactionSuccessful()
@@ -284,6 +297,27 @@ internal class PersonalPlaylistStore(val directory: File) {
             }
         }
     }
+    /** The metadata read already verified the total. Only project a bounded preview here. */
+    fun firstRows(stored:PlaylistStored,limit:Int):List<Channel> =
+        readDb(file(stored.source.id)).use {db->
+            db.rawQuery("""SELECT id,name,number,kind,groups_json,position,content FROM records
+                WHERE active=1 ORDER BY position LIMIT ?""",arrayOf(limit.toString())).use {c->
+                buildList {while(c.moveToNext())add(catalogDisplay(c,stored.source.id,stored.settings.contentOverride))}
+            }
+        }
+
+    /** One indexed lookup for all the recent IDs, even if they belong to other lists. */
+    fun previewExtras(stored:PlaylistStored,ids:Collection<String>):List<Channel> {
+        if(ids.isEmpty())return emptyList()
+        return readDb(file(stored.source.id)).use { db->
+            val args=ids.toTypedArray()
+            db.rawQuery("""SELECT id,name,number,kind,groups_json,position,content FROM records
+                WHERE id IN (${args.joinToString(","){"?"}}) AND +active=1""",args).use {cursor->
+                buildList {while(cursor.moveToNext())add(catalogDisplay(cursor,stored.source.id,stored.settings.contentOverride))}
+            }
+        }
+    }
+
     fun knownIds(id: String): Set<String> = readDb(file(id)).use { db ->
         db.rawQuery("SELECT id FROM records", null).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
     }
@@ -620,6 +654,19 @@ internal class PersonalPlaylistStore(val directory: File) {
             .put("report",stored.report?.let(::encodeReport))
         return value
     }
+    /** Use the source policy from the same database as the export or import preview. */
+    internal fun liveRecordFilter(db: SQLiteDatabase): String {
+        val override = db.rawQuery("SELECT value FROM metadata WHERE key='source'", null).use {
+            check(it.moveToFirst())
+            decodeMetadata(JSONObject(it.getString(0))).settings.contentOverride
+        }
+        return when (override) {
+            PlaylistContentKind.LIVE -> "kind='TV'"
+            PlaylistContentKind.VOD -> "0"
+            else -> "kind='TV' AND +content='LIVE'"
+        }
+    }
+
     private fun decodeMetadata(root: JSONObject): PlaylistStored {
         require(root.getInt("version") in 2..4)
         val id=root.getString("id");require(validId(id))

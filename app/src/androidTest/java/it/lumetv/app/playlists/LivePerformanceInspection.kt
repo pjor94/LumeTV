@@ -101,6 +101,52 @@ object LivePerformanceInspection {
             loading.await()
         }
         out.put("nextWhileSearching",duringSearch)
+        // A 150,000 → 10 move must cross page boundaries without re-importing the provider.
+        val live=LivePreferences(context)
+        val edits=live.edits
+        val initial=edits.export(source)
+        val order=live.order(source)
+        try {
+            phase("custom")
+            val distant=personal.catalog(q.copy(offset=149999,limit=1)).rows.single()
+            val firstGroup=personal.catalog(group).rows
+            check(distant.number==150000)
+            edits.move(source,distant.id,10,previous=150000)
+            edits.set(source,distant.id,LiveEdit(name="Faro personale",number=900001))
+            val custom=live.query(q)
+            measure("customPage"){
+                val page=personal.catalog(custom)
+                check(page.total==n && page.rows[9].id==distant.id && page.rows[10].number==10)
+            }
+            measure("customNumber"){
+                check(personal.catalog(q.copy(number=900001)).rows.single().id==distant.id)
+            }
+            check(personal.catalog(q.copy(number=150000)).total==0)
+            check(personal.catalog(q.copy(text="01")).rows.single().id==current.id)
+            check(personal.catalog(q.copy(text="personale faro")).rows.single().id==distant.id)
+            check(personal.catalogPosition(distant,query=custom)==9)
+            measure("customZap"){
+                check(personal.next(distant,1,query=custom)?.number==10)
+            }
+            val deep=personal.catalog(custom.copy(offset=199999,limit=1)).rows.single()
+            measure("customZapDeep"){check(personal.next(deep,-1,query=custom)?.number==199999)}
+            check(personal.next(deep,1,query=custom)?.id==current.id)
+            edits.move(source,firstGroup.last().id,1,group.group,firstGroup.size)
+            val groupOrder=live.query(group)
+            check(personal.catalog(groupOrder).rows.first().id==firstGroup.last().id)
+            measure("customGroupZap"){
+                check(personal.next(firstGroup.last(),1,query=groupOrder)?.id==firstGroup.first().id)
+            }
+            check(personal.catalogPosition(firstGroup.first(),query=groupOrder)==1)
+            check(personal.catalog(custom).rows[9].id==distant.id)
+            check(edits.export(source).length<2000)
+        }finally {
+            edits.restore(source,initial)
+            live.setOrder(source,order)
+            // Instrumentation can terminate the process before pending apply() writes finish.
+            context.getSharedPreferences("live_channels",0).edit().commit()
+        }
+        check(personal.catalog(q.copy(number=150000)).rows.single().number==150000)
         if(args.getString("phase")=="prepare-reopen") {
             val last=personal.catalog(q.copy(offset=n-1)).rows.single()
             check(last.name=="Faro Sport")

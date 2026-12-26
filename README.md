@@ -35,9 +35,9 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Canali nella 0.15.0-beta.1
+## Canali nella 0.15.0-beta.4
 
-La [guida a Canali](docs/CANALI-0.15.0.md) spiega come cercare per numero e nome, fissare i gruppi e mantenere lo stesso ordine durante lo zapping. Su TV la griglia resta la vista iniziale. Sul telefono puoi scegliere la vista compatta da **Filtri**.
+La [beta.4](https://github.com/pjor94/LumeTV/releases/tag/v0.15.0-beta.4) aggiunge ordine personalizzato per lista e gruppo, numerazione, varianti e ricerca di canali e programmi. Su TV apri **Gestisci** sopra la griglia a tre colonne. Sul telefono scegli **Filtri → Gestisci canali**. La [guida a Canali](docs/CANALI-0.15.0.md) spiega come spostare una diretta, impostare un PIN e trasferire le modifiche su un altro dispositivo.
 
 ## Programma beta nella 0.14.1
 
@@ -213,14 +213,14 @@ La prima APK contenente l’aggiornatore va installata con la procedura manuale 
 | ← durante la diretta | Apre l’elenco canali sulla sinistra, mantenendo la diretta in riproduzione |
 | ↑/↓ e OK nell’elenco laterale | Scorre i canali e apre quello scelto |
 | → da un canale, oppure Indietro | Chiude l’elenco laterale e continua la visione |
-| OK prolungato su una scheda | Aggiunge o rimuove un preferito |
+| OK prolungato su una scheda | In Canali apre le azioni, con i preferiti al primo posto. Nelle altre sezioni mantiene il comando preferiti. |
 | ↻ | Aggiorna catalogo e guida |
 
 I tasti GUIDE e MENU aprono guida e catalogo quando il sistema della TV li rende disponibili all’app.
 
 Per chiudere Lume TV scegli **Esci**, in alto dopo **Opzioni**, oppure premi **Indietro** dalla Home di Canali. La conferma apre con **Annulla** selezionato: scegli **Esci** per chiudere, oppure **Annulla** o Indietro per continuare. Il pulsante è disponibile anche in Guida TV e Cosa guardare. Preferiti, impostazioni e ultimo canale guardato vengono conservati.
 
-In **Opzioni → CH+/CH−** puoi scegliere **Solo preferiti**. La scelta resta salvata sul dispositivo; i numeri e la selezione dal catalogo continuano ad accedere a tutti i canali. Se non hai preferiti, l’app ti invita ad aggiungerli con OK prolungato su una scheda.
+In **Opzioni → CH+/CH−** puoi scegliere **Solo preferiti**. La scelta resta salvata sul dispositivo; i numeri e la selezione dal catalogo continuano ad accedere a tutti i canali. Se non hai preferiti, tieni premuto OK su una scheda e scegli **Aggiungi ai preferiti**.
 
 Durante la diretta, OK o INFO mostra gli orari del programma, l’avanzamento, i minuti rimanenti, la descrizione e il titolo successivo, quando disponibili. Le descrizioni lunghe si leggono con **↑/↓**, mantenendo il video in riproduzione e fino a tre righe visibili. Il pannello resta per 15 secondi quando viene aperto con OK o INFO e contiene una descrizione; ogni scorrimento rinnova il tempo di lettura. Al cambio canale, o senza descrizione, resta per sei secondi. Si aggiorna anche al cambio di programma.
 

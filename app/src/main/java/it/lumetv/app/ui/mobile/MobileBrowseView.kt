@@ -68,7 +68,7 @@ class MobileBrowseView(
     private val liveUi=context.getSharedPreferences("mobile_channels", Context.MODE_PRIVATE)
     private var compactRows=liveUi.getBoolean("compact", false)
     private var sourceId = context.getSharedPreferences("lume", Context.MODE_PRIVATE).getString("catalog_source", "builtin") ?: "builtin"
-    private var sourceGroup: String? = if(sourceId=="builtin")null else live.group(sourceId)
+    private var sourceGroup: String? = live.group(sourceId)
     private var sourceNames = emptyMap<String, String>()
     private var videoAvailable=false
     private var videoSelected=false
@@ -81,6 +81,7 @@ class MobileBrowseView(
     var sourceChooser: ((String, it.lumetv.core.MediaKind?, (String) -> Unit) -> Unit)? = null
     var openVideoLibrary:()->Unit={}
     var manageChannels:()->Unit={}
+    var manageLive:(String,String?)->Unit={_,_->}
     var openRemote:()->Unit={}
     var catalogPager:it.lumetv.app.ui.PersonalCatalog?=null
     var favoriteIds:()->Set<String> = {emptySet()}
@@ -119,6 +120,15 @@ class MobileBrowseView(
         }
     }
     private val groupButton = MobileStyle.button(context, "Tutti i gruppi") {
+        if(section==MobileSection.CHANNELS && sourceId=="builtin"){
+            closeFilters()
+            val items=(listOf("Rai","Mediaset")+live.edits.groups(sourceId).keys).distinct()
+            AlertDialog.Builder(context).setTitle("Gruppi di Canali")
+                .setSingleChoiceItems((listOf("Tutti i gruppi")+items).toTypedArray(),items.indexOf(sourceGroup ?: family)+1){dialog,n->
+                    dialog.dismiss();selectGroup(items.getOrNull(n-1))
+                }.setNegativeButton("Annulla",null).show().also {trackModal?.invoke(it)}
+            return@button
+        }
         if(section==MobileSection.CHANNELS && sourceId!="builtin"){
             closeFilters()
             chooseLiveGroup?.invoke(sourceId) { selectGroup(it.takeIf(String::isNotEmpty)) }
@@ -156,6 +166,7 @@ class MobileBrowseView(
     private val summary = TvStyle.text(context, "Carico i tuoi canali…", 13f, TvStyle.muted)
     private val search = EditText(context)
     private val searchRow=LinearLayout(context).apply {gravity=Gravity.CENTER_VERTICAL}
+    private var headingCollapsed = false
     private val headingRow=LinearLayout(context).apply {gravity=Gravity.CENTER_VERTICAL}
     private val filterButton=MobileStyle.button(context,"Filtri") {
         if(section==MobileSection.CHANNELS)hideKeyboard()
@@ -173,7 +184,7 @@ class MobileBrowseView(
         filtersExpanded=false
         renderRows()
     }
-    private val searchOptions=MobileStyle.button(context,"Opzioni ricerca"){openLiveSearch()}
+    private val searchOptions=MobileStyle.button(context,"Ricerca completa"){openLiveSearch()}
     private val allGroups=MobileStyle.button(context,"Cerca in tutti i gruppi"){selectGroup(null)}
     private val resetSearch=MobileStyle.button(context,"Azzera filtri"){clearFilters()}
     private val scopeLabel=TvStyle.text(context,"",13f,TvStyle.muted).apply {maxLines=2;ellipsize=TextUtils.TruncateAt.END}
@@ -207,6 +218,17 @@ class MobileBrowseView(
         setPadding(0, 0, 0, context.dp(12))
         addOnScrollListener(object:RecyclerView.OnScrollListener(){override fun onScrolled(view:RecyclerView,dx:Int,dy:Int){
             val manager=layoutManager as LinearLayoutManager
+            if (section == MobileSection.CHANNELS && !videoSelected && resources.configuration.screenHeightDp >= 480) {
+                val collapse = when {
+                    !view.canScrollVertically(-1) || dy < -context.dp(3) -> false
+                    dy > 0 && manager.findFirstVisibleItemPosition() > 0 -> true
+                    else -> headingCollapsed
+                }
+                if (collapse != headingCollapsed) {
+                    headingCollapsed = collapse
+                    headingRow.visibility = if (collapse) GONE else VISIBLE
+                }
+            }
             this@MobileBrowseView.adapter.catalog?.viewport((manager.findFirstVisibleItemPosition()-this@MobileBrowseView.adapter.items.size).coerceAtLeast(0),
                 (manager.findLastVisibleItemPosition()-this@MobileBrowseView.adapter.items.size).coerceAtLeast(0))
             if(section!=MobileSection.GUIDE)requestVisibleGuide()
@@ -303,8 +325,11 @@ class MobileBrowseView(
         sourceControls.addView(groupButton, LayoutParams(-1,-2))
         details.addView(sourceControls, LayoutParams(-1, -2))
         channelControls.addView(orderButton,LayoutParams(-1,-2))
+        channelControls.addView(MobileStyle.button(context,"Gestisci canali"){
+            closeFilters();hideKeyboard();manageLive(sourceId,sourceGroup)
+        },LayoutParams(-1,-2))
         channelControls.addView(compactButton,LayoutParams(-1,-2))
-        channelControls.addView(MobileStyle.button(context,"Cronologia e programmi in onda"){openLiveSearch()},LayoutParams(-1,-2))
+        channelControls.addView(MobileStyle.button(context,"Cerca canali, gruppi e programmi"){openLiveSearch()},LayoutParams(-1,-2))
         channelControls.addView(MobileStyle.button(context,"Azzera filtri"){closeFilters();clearFilters()},LayoutParams(-1,-2))
         details.addView(channelControls,LayoutParams(-1,-2))
         details.addView(MobileStyle.button(context,"Aggiorna catalogo",action=refresh),LayoutParams(-1,context.dp(48)))
@@ -384,7 +409,7 @@ class MobileBrowseView(
     fun setCatalogLoadingMessage(message:String?){if(catalogLoadingMessage!=message){catalogLoadingMessage=message;if(!loaded)renderRows()}}
     fun setPersonalGuideMessages(messages:Map<String,String>){if(personalGuideMessages!=messages){personalGuideMessages=messages;renderRows()}}
     private fun clearFilters() {
-        if(section==MobileSection.CHANNELS)live.setGroup(sourceId,null)
+        if(section==MobileSection.CHANNELS){live.setGroup(sourceId,null);live.setFilters(sourceId,null,null)}
         family="Tutti";channelMode="Tutti";radioFilter="Tutte";sourceGroup=null;guideDay=0;guideEvening=false;discoveryFavorites=false
         restoringControls=true;search.setText("");restoringControls=false
         catalogPager?.resetPosition();pendingPosition=0;pendingTop=0
@@ -407,7 +432,7 @@ class MobileBrowseView(
         rememberQuery()
         val group=if(channelMode=="Preferiti")null
             else if(channel.isPersonal)sourceGroup?.takeIf {it in channel.groups}
-            else family.takeIf {it!="Tutti" && it==channel.family}
+            else sourceGroup?.takeIf {it in channel.groups} ?: family.takeIf {it!="Tutti" && it==channel.family}
         live.selectGroupForZap(channel.sourceId,group)
     }
 
@@ -420,7 +445,7 @@ class MobileBrowseView(
         closeFilters()
         hideKeyboard()
         val source=sourceId
-        val scope=if(source=="builtin")family.takeUnless {it=="Tutti"} else sourceGroup
+        val scope=sourceGroup ?: if(source=="builtin")family.takeUnless {it=="Tutti"} else null
         liveSearch?.invoke(source,scope.takeUnless {channelMode=="Preferiti"},search.text.toString().trim()) {text,group->
             if(section==MobileSection.CHANNELS && source==sourceId) {
                 restoringControls=true
@@ -432,13 +457,30 @@ class MobileBrowseView(
     }
 
     private fun selectGroup(group:String?){
-        sourceGroup=group.takeUnless {sourceId=="builtin"}
+        sourceGroup=group.takeUnless {sourceId=="builtin" && it in listOf("Rai","Mediaset")}
         channelMode="Tutti"
         family=if(sourceId=="builtin")group?.takeIf {it=="Rai" || it=="Mediaset"} ?: "Tutti" else "Tutti"
         live.setGroup(sourceId,sourceGroup)
         filtersExpanded=false
         buildFilters()
         renderRows(true)
+    }
+
+    fun applyLiveFilters(source:String,quality:Int?,market:String?) {
+        live.setFilters(source,quality,market)
+        sourceId=source
+        context.getSharedPreferences("lume",Context.MODE_PRIVATE).edit().putString("catalog_source",source).apply()
+        channelMode="Tutti";family="Tutti"
+        restoringControls=true;search.setText("");restoringControls=false
+        liveEdited()
+    }
+
+    fun liveEdited(){
+        if(section!=MobileSection.CHANNELS || videoSelected)return
+        sourceGroup=live.group(sourceId)
+        catalogPager?.resetPosition()
+        pendingTop=0;pendingPosition=0
+        buildFilters();renderRows(true)
     }
 
     fun refreshPinned(){
@@ -449,10 +491,22 @@ class MobileBrowseView(
     private fun chooseOrder(){
         val entries=LiveOrder.entries
         AlertDialog.Builder(context).setTitle("Ordine dei canali")
-            .setSingleChoiceItems(entries.map {it.label}.toTypedArray(),entries.indexOf(live.order(sourceId))) {dialog,index->
+            .setSingleChoiceItems(entries.map {it.label}.toTypedArray(),entries.indexOf(live.order(sourceId,sourceGroup))) {dialog,index->
                 dialog.dismiss()
                 closeFilters()
-                if(entries[index]!=live.order(sourceId))reorder(entries[index])
+                if(entries[index]!=live.order(sourceId,sourceGroup))reorder(entries[index])
+            }.apply {
+                if (adapter.itemCount > 50) setNeutralButton("Vai alla posizione") { _, _ ->
+                    val jump = it.lumetv.app.ui.showLivePosition(context, adapter.itemCount) { index ->
+                        closeFilters()
+                        if (adapter.itemCount > 0) {
+                            val target = index.coerceAtMost(adapter.itemCount - 1)
+                            adapter.catalog?.ensure(target - adapter.items.size)
+                            (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(target, 0)
+                        }
+                    }
+                    trackModal?.invoke(jump)
+                }
             }.setNegativeButton("Annulla",null).show().also { trackModal?.invoke(it) }
     }
 
@@ -464,13 +518,13 @@ class MobileBrowseView(
         val manager=list.layoutManager as LinearLayoutManager
         val first=manager.findFirstVisibleItemPosition()
         val anchor=if(first>0 && search.text.isNullOrBlank())adapter.itemAt(first)?.channel else null
-        live.setOrder(source,order)
+        live.setOrder(source,order,group)
         val locate=locateChannel
         if(anchor?.isPersonal==true && locate!=null) {
             val query=live.query(PersonalCatalogQuery(source=source,group=group,kind=anchor.kind))
             locate(anchor,query){position->
                 if(section==MobileSection.CHANNELS && channelMode=="Tutti" && sourceId==source && sourceGroup==group &&
-                    live.order(source)==order && search.text.isNullOrBlank()){
+                    live.order(source,group)==order && search.text.isNullOrBlank()){
                     pendingPosition=position.coerceAtLeast(0)
                     pendingTop=0
                     if(boundOrder!=order)catalogPager?.restore(position.coerceAtLeast(0))
@@ -618,6 +672,8 @@ class MobileBrowseView(
         if(section==MobileSection.CHANNELS){
             for(action in listOf(searchOptions,allGroups,resetSearch))quickFilters.addView(action,LayoutParams(-2,-2))
             updateSearchActions()
+            quickFilters.addView(MobileStyle.button(context,"Gruppi",sourceGroup!=null){groupButton.performClick()},
+                LayoutParams(-2,-2).apply {rightMargin=context.dp(4)})
         }
         if(section in listOf(MobileSection.CHANNELS,MobileSection.RADIO))listOf("Tutti","Preferiti","Recenti").forEach {label->
             val selected=if(section==MobileSection.RADIO)when(radioFilter){"Tutte"->"Tutti";"Preferite"->"Preferiti";else->radioFilter} else channelMode
@@ -673,7 +729,7 @@ class MobileBrowseView(
             context.getSharedPreferences("lume", Context.MODE_PRIVATE).edit().putString("catalog_source", sourceId).apply()
             buildFilters()
         }
-        if (sourceId=="builtin" && sourceGroup != null && it.lumetv.core.CatalogSelection.channels(channels, sourceId)
+        if (sourceId=="builtin" && sourceGroup != null && section!=MobileSection.CHANNELS && it.lumetv.core.CatalogSelection.channels(channels, sourceId)
                 .none { it.isRadio == (section == MobileSection.RADIO) && sourceGroup in it.groups }) sourceGroup = null
         val favoritesMode=section==MobileSection.FAVORITES || section==MobileSection.CHANNELS && channelMode=="Preferiti" || section==MobileSection.RADIO && radioFilter=="Preferite"
         val recentMode=section==MobileSection.CHANNELS && channelMode=="Recenti" || section==MobileSection.RADIO && radioFilter=="Recenti"
@@ -693,14 +749,16 @@ class MobileBrowseView(
             !recentMode
         val catalog = if(continuous && channelsView)emptyList() else if(paged && catalogPager!=null) {
             catalogPager!!.rows
-        } else if(section==MobileSection.FAVORITES)channels else it.lumetv.core.CatalogSelection.channels(channels,sourceId,sourceGroup).filterNot {it.isVod}
+        } else if(section==MobileSection.FAVORITES)channels else it.lumetv.core.CatalogSelection.channels(channels,sourceId,sourceGroup.takeUnless {channelsView}).filterNot {it.isVod}
         sourceControls.visibility = if (sourceNames.isEmpty() || favoritesMode) GONE else VISIBLE
         sourceButton.text = "Lista: " + (sourceNames[sourceId] ?: "Catalogo Lume")
         sourceButton.maxLines = 2; sourceButton.ellipsize = TextUtils.TruncateAt.END
         groupButton.maxLines = 2; groupButton.ellipsize = TextUtils.TruncateAt.END
         groupButton.text = sourceGroup ?: "Tutti i gruppi"
         groupButton.visibility = if (sourceId == "builtin") GONE else VISIBLE
-        val activeFilters=(if(queryText.isNotEmpty())1 else 0)+(if(sourceGroup!=null && !favoritesMode)1 else 0)+
+        val channelQuality=if(channelsView && !favoritesMode && !recentMode)live.quality(sourceId) else null
+        val channelMarket=if(channelsView && !favoritesMode && !recentMode)live.market(sourceId) else null
+        val activeFilters=listOfNotNull(channelQuality,channelMarket).size+(if(queryText.isNotEmpty())1 else 0)+(if(sourceGroup!=null && !favoritesMode)1 else 0)+
             (if(section==MobileSection.RADIO && radioFilter!="Tutte" || section==MobileSection.CHANNELS && (family!="Tutti" || channelMode!="Tutti") || section==MobileSection.FAVORITES && family!="Tutti")1 else 0)
         hasActiveFilters=activeFilters>0
         filterButton.text=if(activeFilters==0)"Filtri" else "Filtri ($activeFilters)"
@@ -708,7 +766,7 @@ class MobileBrowseView(
         filterButton.background=MobileStyle.ripple(context,filterButton.isSelected)
         clearButton.contentDescription=if(channelsView)"Cancella ricerca" else "Azzera filtri"
         clearButton.visibility=if(if(channelsView)search.length()>0 else activeFilters>0)VISIBLE else GONE
-        val order=if(channelsView && !favoritesMode && !recentMode)live.order(sourceId) else null
+        val order=if(channelsView && !favoritesMode && !recentMode)live.order(sourceId,sourceGroup) else null
         boundOrder=order
         if(channelsView){
             updateSearchActions()
@@ -718,7 +776,7 @@ class MobileBrowseView(
             compactButton.text=if(compactRows)"Passa alla vista estesa" else "Passa alla vista compatta"
         }
         val scope=if(favoritesMode)"Preferiti · Tutte le liste attive" else sourceNames[sourceId] ?: "Catalogo Lume"
-        scopeLabel.text=listOfNotNull(scope,sourceGroup.takeUnless {favoritesMode},queryText.takeIf {it.isNotEmpty()}?.let {"Ricerca: $it"},
+        scopeLabel.text=listOfNotNull(scope,sourceGroup.takeUnless {favoritesMode},channelQuality?.let {if(it==0)"SD" else "${it}p"},channelMarket?.uppercase(),queryText.takeIf {it.isNotEmpty()}?.let {"Ricerca: $it"},
             channelMode.takeIf {section==MobileSection.CHANNELS && it=="Recenti"},
             order?.takeUnless {it==LiveOrder.ORIGINAL}?.label,
             family.takeIf {section in listOf(MobileSection.CHANNELS,MobileSection.FAVORITES) && it!="Tutti"},radioFilter.takeIf {section==MobileSection.RADIO && it=="Recenti"}).joinToString(" · ")
@@ -734,7 +792,7 @@ class MobileBrowseView(
                     (!favoritesMode || favorite(channel)) && (!recentMode || channel.id in recentIds) &&
                     (family == "Tutti" || family == "Recenti" && channel.id in recentIds || family == "TV" && !channel.isRadio || family == "Radio" && channel.isRadio || channel.family == family) &&
                     (channelsView || query.isBlank() || channel.name.contains(query, true) || channel.number.toString() == query)
-            }.let {rows->if(channelsView && !paged)live.rows(rows,sourceId,queryText) else rows}
+            }.let {rows->if(channelsView && !paged)live.rows(rows,sourceId,queryText,group=sourceGroup) else rows}
                 .let { rows -> if (recentMode) rows.sortedBy { recentIds.indexOf(it.id) } else rows }
                 .map {
                     val window=ProgrammeWindow.at(programmes[it.epgId].orEmpty(), now)
@@ -812,11 +870,12 @@ class MobileBrowseView(
             val scoped=sourceGroup!=null || family!="Tutti" || favoritesMode || recentMode
             emptyAction.visibility=VISIBLE
             emptyAction.text=when {
+                channelQuality!=null || channelMarket!=null->"Azzera filtri"
                 !scoped->"Cancella ricerca"
                 query.isBlank()->"Mostra tutti i canali"
                 else->"Cerca in tutti i gruppi"
             }
-            emptyAction.setOnClickListener { if(scoped)selectGroup(null) else search.setText("") }
+            emptyAction.setOnClickListener { if(channelQuality!=null || channelMarket!=null)clearFilters() else if(scoped)selectGroup(null) else search.setText("") }
         }
         if(section!=MobileSection.GUIDE){list.post {requestVisibleGuide()};return}
         val requested=listOfNotNull(selectedChannel)
@@ -879,7 +938,8 @@ class MobileBrowseView(
     private fun adaptHeight() {
         val compact = resources.configuration.screenHeightDp < 480
         brandToolbar.visibility=if(compact)GONE else VISIBLE
-        headingRow.visibility=if(compact)GONE else VISIBLE
+        if (section != MobileSection.CHANNELS) headingCollapsed = false
+        headingRow.visibility=if(compact || headingCollapsed)GONE else VISIBLE
         compactOptions.visibility=if(compact)VISIBLE else GONE
         compactRemote.visibility=if(compact)VISIBLE else GONE
         scopeLabel.maxLines=if(compact)1 else 2

@@ -1,126 +1,423 @@
 package it.lumetv.app.ui
 
-import android.text.TextUtils
+import android.app.AlertDialog
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
-import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.MobileActivity
 import it.lumetv.app.data.ChannelRepository
+import it.lumetv.app.data.DiscoveryProgramme
 import it.lumetv.app.data.GuideRepository
+import it.lumetv.app.data.Programme
+import it.lumetv.app.data.ProgrammeReminders
+import it.lumetv.app.data.LiveProgrammeHit
+import it.lumetv.app.data.LiveSearchSlice
+import it.lumetv.app.data.LiveTimeFilter
+import it.lumetv.app.data.isBuiltinTv
+import it.lumetv.app.data.liveChannelMatches
+import it.lumetv.app.data.liveGroupMatches
+import it.lumetv.app.data.liveNumber
+import it.lumetv.app.data.liveSchedule
+import it.lumetv.app.data.liveSuggestions
+import it.lumetv.app.data.searchableBuiltins
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.Channel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Separate live-programme matches from the ordinary list of matching channel names.
- * The blank state is local history only, never a request for the entire guide. */
 internal fun openLiveSearch(
     activity:ComponentActivity, scope:CoroutineScope, host:CatalogPanelHost,
-    repository:ChannelRepository, guide:GuideRepository, source:String, group:String?, initial:String,
+    repository:ChannelRepository, guide:GuideRepository, reminders:ProgrammeReminders,
+    source:String, group:String?, initial:String,
     apply:(String,String?)->Unit, watch:(Channel)->Unit,
 ) {
-    val mobile=activity is MobileActivity
-    val panel=CatalogPanelStyle.column(activity,mobile,"Cerca in Canali"){host.back()}
-    val rowHeight=activity.dp(48)
-    var selected=group
-    lateinit var search:EditText
-    fun term()=search.text.toString().trim()
-    fun submit() {
-        val query=term()
-        repository.live.remember(source,query)
-        host.back()
-        apply(query,selected)
-    }
+    LiveSearchPanel(activity,scope,host,repository,guide,reminders,source,group,apply,watch).show(initial)
+}
 
-    val history=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL}
-    val recent=ScrollView(activity).apply {addView(history)}
-    val heading=TvStyle.text(activity,"",15f,TvStyle.accent,true).apply {
-        maxLines=1
-        ellipsize=TextUtils.TruncateAt.END
+private enum class Matches(val label:String,val time:LiveTimeFilter?=null) {
+    ALL("Tutto"), CHANNELS("Canali"), GROUPS("Gruppi"),
+    NOW("In onda",LiveTimeFilter.NOW), NEXT("Dopo",LiveTimeFilter.NEXT),
+    STARTED("Appena iniziati",LiveTimeFilter.JUST_STARTED),
+    SOON("Inizia entro 15 min",LiveTimeFilter.STARTING_SOON)
+}
+
+private data class SearchScope(val source:String?,val group:String?=null)
+
+private class LiveSearchPanel(
+    private val activity:ComponentActivity, private val scope:CoroutineScope, private val host:CatalogPanelHost,
+    private val repository:ChannelRepository, private val guide:GuideRepository,
+    private val reminders:ProgrammeReminders, private val origin:String, private val originalGroup:String?,
+    private val applyToCatalog:(String,String?)->Unit, private val watch:(Channel)->Unit,
+) {
+    private val mobile=activity is MobileActivity
+    private val panel=CatalogPanelStyle.column(activity,mobile,"Cerca in Canali"){host.back()}
+    private val rowHeight=activity.dp(48)
+    private val results=LiveSearchList(mobile)
+    private val list=RecyclerView(activity).apply {
+        layoutManager=LinearLayoutManager(activity)
+        adapter=results
+        itemAnimator=null
+    }
+    private val search=CatalogPanelStyle.search(activity,"Canale, gruppo o programma") { refresh(typing=true) }
+    private val clear=button("Cancella"){ search.setText("");search.requestFocus() }
+    private val scopeButton=button("Lista"){ changeScope() }
+    private val typeButton=button("Tutto"){ chooseType() }
+    private val quick=mutableMapOf<Matches,TextView>()
+    private val progress=TvStyle.text(activity,"",14f,TvStyle.muted).apply {
+        minimumHeight=activity.dp(28)
         gravity=Gravity.CENTER_VERTICAL
-        minimumHeight=activity.dp(36)
+        visibility=View.GONE
     }
-    val programmes=ContinuousPicker<Pair<Channel,String>>(activity,scope,mobile,
-        label={ (channel,title)->"$title  ·  ${channel.name}" },
-        choose={ (channel,_)->
-            repository.live.remember(source,term())
-            repository.live.selectGroupForZap(source,selected)
-            host.back()
-            watch(channel)
-        })
-    val actions=LinearLayout(activity)
-    val filter=CatalogPanelStyle.button(activity,mobile,"Cerca canali",::submit)
-    val clear=CatalogPanelStyle.button(activity,mobile,"Cancella"){search.setText("");search.requestFocus()}
-    lateinit var changeGroup:android.widget.TextView
-    fun update(){
-        val query=term()
-        val blank=query.isEmpty()
-        clear.visibility=if(search.length()==0)View.GONE else View.VISIBLE
-        recent.visibility=if(blank)View.VISIBLE else View.GONE
-        programmes.view.visibility=if(blank)View.GONE else View.VISIBLE
-        changeGroup.text=if(selected==null)"Solo gruppo" else "Tutti i gruppi"
-        heading.text=(if(blank)"Ricerche recenti" else "Programmi in onda")+
-            (selected?.let {" · $it"} ?: if(group!=null)" · Tutti i gruppi" else "")
-        if(blank){
-            programmes.catalog.close()
-            return
-        }
-        val scopeGroup=selected
-        programmes.bind(query to scopeGroup) {offset->
-            repository.liveProgrammes(guide,source,scopeGroup,query,offset)
-        }
+    private var dialog:AlertDialog?=null
+    private var job:Job?=null
+    private var selected=SearchScope(origin,originalGroup)
+    private var mode=Matches.ALL
+    private var byNumber=true
+    private var at=System.currentTimeMillis()
+    private var offset=0
+    private var generation=0
+    private val time=SimpleDateFormat("HH:mm",Locale.ITALY)
+    private val day=SimpleDateFormat("dd MMM",Locale.ITALY)
+    private val sources get()=buildMap {
+        put("builtin","Catalogo Lume")
+        repository.personal.state.value.filter { it.enabled }.forEach { put(it.id,it.name) }
     }
-    changeGroup=CatalogPanelStyle.button(activity,mobile,"Tutti i gruppi"){
-        selected=if(selected==null)group else null
-        update()
+    private fun sourceName(id:String)=if(id.isBuiltinTv)"Catalogo Lume" else sources[id] ?: "Lista personale"
+    private fun term()=search.text.toString().trim()
+    private fun button(label:String, action:()->Unit)=CatalogPanelStyle.button(activity,mobile,label,action)
+    private fun hideKeyboard() {
+        (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(search.windowToken,0)
     }
-    val input=LinearLayout(activity)
-    search=CatalogPanelStyle.search(activity,"Nome, numero o programma",::update)
-    search.setOnEditorActionListener {_,action,_->
-        if(action==EditorInfo.IME_ACTION_SEARCH){submit();true} else false
+    private fun choose(title:String, labels:List<String>, active:Int, onSelection:(Int)->Unit) {
+        hideKeyboard()
+        dialog?.dismiss()
+        dialog=AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(labels.toTypedArray(),active) { window,i->
+            window.dismiss()
+            onSelection(i)
+        }.setNegativeButton("Annulla",null).show()
     }
-    input.addView(search,LayoutParams(0,rowHeight,1f))
-    input.addView(clear,LayoutParams(-2,rowHeight))
-    panel.addView(input)
-    actions.addView(filter,LayoutParams(if(mobile)0 else -2,rowHeight,if(mobile)1f else 0f))
-    if(group!=null)actions.addView(changeGroup,LayoutParams(if(mobile)0 else -2,rowHeight,if(mobile)1f else 0f))
-    panel.addView(actions)
-    panel.addView(heading)
-    val coverage=guide.personal.state.value.firstOrNull { it.sourceId==source && it.matched>0 }
-    if (coverage!=null) {
-        val message="Canali associati alla guida della lista · "+java.text.NumberFormat.getIntegerInstance(java.util.Locale.ITALY).format(coverage.matched)
-        panel.addView(TvStyle.text(activity,message,13f,TvStyle.muted))
-    }
-    panel.addView(recent,LayoutParams(-1,0,1f))
-    panel.addView(programmes.view,LayoutParams(-1,0,1f))
 
-    fun showHistory(){
-        history.removeAllViews()
-        val terms=repository.live.history(source)
-        if(terms.isEmpty()){
-            history.addView(TvStyle.text(activity,"Inserisci un nome per cercare un canale o un programma in onda.",15f,TvStyle.muted))
-            return
+    private fun changeScope() {
+        val choices=linkedMapOf<SearchScope,String>()
+        if(originalGroup!=null)choices[SearchScope(origin,originalGroup)]="Solo $originalGroup"
+        selected.group?.let { choices[selected]="Solo $it" }
+        if(sources.size>1)choices[SearchScope(null)]="Tutte le liste"
+        for((id,name) in sources) {
+            choices[SearchScope(id)]=if(id==selected.source && selected.group!=null)"$name · Tutti i gruppi" else name
         }
-        terms.forEach {value->
-            history.addView(CatalogPanelStyle.button(activity,mobile,value){
-                search.setText(value)
-                search.setSelection(search.length())
-                filter.requestFocus()
-            }.apply {gravity=Gravity.START or Gravity.CENTER_VERTICAL},LayoutParams(-1,rowHeight))
+        choose("Dove cercare",choices.values.toList(),choices.keys.indexOf(selected)) { i->
+            selected=choices.keys.elementAt(i)
+            refresh()
         }
-        history.addView(CatalogPanelStyle.button(activity,mobile,"Cancella cronologia"){
-            repository.live.clearHistory(source)
-            showHistory()
-            search.requestFocus()
-        },LayoutParams(-2,rowHeight))
     }
-    showHistory()
-    host.push(panel,programmes::close)
-    search.setText(initial)
-    search.setSelection(search.length())
-    panel.post {if(host.currentView===panel && !mobile)search.requestFocus()}
+
+    private fun chooseType() {
+        val choices=Matches.entries
+        choose("Cosa cerchi?",choices.map { it.label },choices.indexOf(mode)) { i-> switch(choices[i]) }
+    }
+
+    private fun switch(next:Matches,source:String?=selected.source,page:Int=0,exact:Boolean=byNumber) {
+        hideKeyboard()
+        selected=if(source==selected.source)selected else SearchScope(source)
+        mode=next
+        byNumber=exact
+        offset=page
+        refresh(paging=page!=0)
+    }
+
+    fun show(initial:String) {
+        val input=LinearLayout(activity)
+        input.addView(search,LayoutParams(0,rowHeight,1f))
+        input.addView(clear,LayoutParams(-2,rowHeight))
+        panel.addView(input)
+        val options=LinearLayout(activity)
+        if(!mobile) {
+            for(value in listOf(Matches.ALL,Matches.CHANNELS,Matches.GROUPS,Matches.NOW,Matches.NEXT)) {
+                val control=button(value.label){ switch(value) }
+                options.addView(control,LayoutParams(-2,rowHeight))
+                quick[value]=control
+            }
+        }
+        options.addView(typeButton,LayoutParams(0,rowHeight,1f))
+        options.addView(scopeButton,LayoutParams(0,rowHeight,1f))
+        panel.addView(options)
+        panel.addView(list,LayoutParams(-1,0,1f))
+        panel.addView(progress)
+        search.setOnEditorActionListener { _,action,_->
+            if(action!=EditorInfo.IME_ACTION_SEARCH)false else {
+                hideKeyboard()
+                repository.live.remember(origin,term())
+                list.requestFocus()
+                true
+            }
+        }
+        host.push(panel) {
+            generation++
+            job?.cancel()
+            dialog?.dismiss()
+            list.adapter=null
+        }
+        search.setText(initial)
+        search.setSelection(search.length())
+        panel.post { if(host.currentView===panel && !mobile)search.requestFocus() }
+    }
+
+    private fun selectChannel(channel:Channel) {
+        repository.live.remember(origin,term())
+        repository.live.selectGroupForZap(channel.sourceId,selected.group)
+        host.back()
+        watch(channel)
+    }
+
+    private fun openGroup(source:String,name:String) {
+        repository.live.remember(origin,term())
+        if(source==origin && !source.isBuiltinTv) {
+            host.back()
+            applyToCatalog("",name)
+        } else {
+            // Search across lists without replacing the user's selected list on return.
+            hideKeyboard()
+            selected=SearchScope(source,name)
+            mode=Matches.CHANNELS
+            search.setText("")
+        }
+    }
+
+    private fun fill(value:String) {
+        search.setText(value)
+        search.setSelection(search.length())
+        search.requestFocus()
+    }
+
+    private fun history() {
+        val terms=repository.live.history(origin)
+        if(terms.isNotEmpty()) {
+            results.append(LiveResult("Ricerche recenti"))
+            terms.take(3).forEach { value->results.append(LiveResult(value){ fill(value) }) }
+        }
+        results.append(LiveResult("Nella guida TV"))
+        results.append(LiveResult(Matches.STARTED.label,"Programmi iniziati negli ultimi 15 minuti"){switch(Matches.STARTED)})
+        results.append(LiveResult(Matches.SOON.label){switch(Matches.SOON)})
+        results.append(LiveResult(Matches.NOW.label){switch(Matches.NOW)})
+        results.append(LiveResult(Matches.NEXT.label,"Il prossimo programma per ogni canale"){switch(Matches.NEXT)})
+        if(terms.size>3) {
+            results.append(LiveResult("Altre ricerche recenti"))
+            terms.drop(3).forEach { value->results.append(LiveResult(value){ fill(value) }) }
+        }
+        if(terms.isNotEmpty())results.append(LiveResult("Cancella cronologia") { repository.live.clearHistory(origin);refresh() })
+    }
+
+    private fun refresh(typing:Boolean=false,paging:Boolean=false) {
+        job?.cancel()
+        val version=++generation
+        val text=term()
+        if(typing)byNumber=true
+        if(!paging) { at=System.currentTimeMillis();offset=0 }
+        val numeric=liveNumber(text)
+        val exact=byNumber && numeric!=null
+        clear.visibility=if(search.length()==0)View.GONE else View.VISIBLE
+        quick.forEach { (type,button)->TvStyle.setButtonSelected(button,type==mode) }
+        typeButton.text=when {
+            !mobile && mode in quick -> "Altri filtri"
+            mode==Matches.ALL -> "Filtra · Tutto"
+            mode==Matches.SOON -> "Entro 15 min"
+            else -> mode.label
+        }
+        typeButton.contentDescription="Filtra risultati · ${mode.label}"
+        scopeButton.text=selected.group ?: selected.source?.let(::sourceName) ?: "Tutte le liste"
+        scopeButton.contentDescription="Dove cercare · ${scopeButton.text}"
+        scopeButton.visibility=if(selected.group==null && originalGroup==null && sources.size==1)View.GONE else View.VISIBLE
+        if(list.hasFocus())typeButton.requestFocus()
+        results.clear()
+        list.scrollToPosition(0)
+        progress.visibility=View.GONE
+        if(mode==Matches.ALL && text.isBlank()) { history();return }
+        progress.text="Cerco…"
+        progress.visibility=View.VISIBLE
+        val requested=selected.source?.let { listOf(it) } ?: sources.keys.sortedBy { it!=origin }
+        val sections=if(mode!=Matches.ALL)listOf(mode) else buildList {
+            add(Matches.CHANNELS)
+            if(!exact)add(Matches.GROUPS)
+            if(!exact && text.length>=2) { add(Matches.NOW);add(Matches.NEXT) }
+        }
+        job=scope.launch {
+            try {
+                if(typing)delay(if(exact)65 else 150)
+                var any=false
+                var errors=false
+                for(kind in sections) {
+                    if(kind==Matches.NOW && mode==Matches.ALL)delay(160)
+                    if(version!=generation)return@launch
+                    progress.text=if(kind.time!=null)"Cerco nella guida…" else "Cerco nei canali…"
+                    for(id in requested) {
+                        try {
+                            val items=load(kind,id,text,exact)
+                            currentCoroutineContext().ensureActive()
+                            if(version!=generation)return@launch
+                            if(items.isNotEmpty()) {
+                                results.append(items)
+                                any=true
+                            }
+                        } catch(cancelled:CancellationException) {
+                            throw cancelled
+                        } catch(_:Exception) {
+                            errors=true
+                        }
+                    }
+                    if(kind==Matches.CHANNELS) {
+                        if(exact)results.append(LiveResult("Cerca anche nel nome","Mostra le corrispondenze con «$text»"){switch(Matches.ALL,exact=false)})
+                        if(!any && !exact && text.length>=3 && !errors) {
+                            try { suggest(text) }
+                            catch(cancelled:CancellationException) { throw cancelled }
+                            catch(_:Exception) { /* Optional local suggestions never replace a valid group or guide match. */ }
+                        }
+                        if(selected.source==origin && mode!=Matches.GROUPS && text.isNotBlank() && any && byNumber) {
+                            results.append(LiveResult("Mostra in Canali","Mantieni ricerca e gruppo") {
+                                repository.live.remember(origin,text)
+                                host.back()
+                                applyToCatalog(text,selected.group)
+                            })
+                        }
+                    }
+                }
+                if(version!=generation)return@launch
+                if(errors)results.append(LiveResult("Riprova la ricerca","Alcuni risultati non sono disponibili"){ refresh() })
+                if(!any && !errors) {
+                    results.append(LiveResult(when {
+                        mode.time!=null -> guideMessage()
+                        exact && mode!=Matches.GROUPS -> "Nessun canale con il numero $numeric"
+                        else -> "Nessun risultato"
+                    }))
+                }
+                if(!any || text.isNotEmpty()) {
+                    if(selected.group!=null)results.append(LiveResult("Cerca in tutti i gruppi") {
+                        selected=SearchScope(selected.source)
+                        refresh()
+                    })
+                    if(selected.source!=null && sources.size>1)results.append(LiveResult("Cerca in tutte le liste") {
+                        selected=SearchScope(null)
+                        refresh()
+                    })
+                }
+            } catch(cancelled:CancellationException) {
+                currentCoroutineContext().ensureActive()
+                if(version==generation)results.append(LiveResult("Aggiorna i risultati","La lista è cambiata."){refresh()})
+            } finally {
+                if(version==generation)progress.visibility=View.GONE
+            }
+        }
+    }
+
+    private suspend fun suggest(text:String) {
+        val history=repository.live.history(origin)+repository.live.pinned(origin)
+        val id=selected.source
+        val group=selected.group
+        val suggestions=withContext(Dispatchers.IO) {
+            val sample=when {
+                id==null -> emptyList()
+                id.isBuiltinTv -> repository.searchableBuiltins(group).map { it.name }
+                else -> repository.liveChannelMatches(id,group,"",false,0,32).rows.map { it.name }
+            }
+            liveSuggestions(text,history.asSequence()+sample.asSequence())
+        }
+        for(value in suggestions)results.append(LiveResult("Forse cercavi «$value»?"){fill(value)})
+    }
+
+    private fun guideMessage():String {
+        val status=guide.personal.state.value.firstOrNull { it.sourceId==selected.source }
+        return when {
+            status?.refreshing==true -> "La guida si sta aggiornando. Riprova tra poco."
+            status?.matched==0 -> "Nessun canale associato alla guida. Controlla la guida della lista."
+            else -> "Nessun programma trovato nella guida disponibile."
+        }
+    }
+
+    private suspend fun load(kind:Matches,id:String,text:String,exact:Boolean):List<LiveResult> {
+        val group=selected.group
+        val preview=mode==Matches.ALL || selected.source==null
+        val size=if(preview)if(kind==Matches.CHANNELS)5 else 3 else 40
+        val skip=offset
+        val instant=at
+        val source=sourceName(id)
+        val rows=mutableListOf<LiveResult>()
+        val page:LiveSearchSlice<*> = when(kind) {
+            Matches.CHANNELS -> withContext(Dispatchers.IO) {
+                repository.liveChannelMatches(id,group,text,exact,skip,size)
+            }.also { page->
+                page.rows.forEach { channel->
+                    val label=channelLabel(channel)
+                    val detail=listOfNotNull(source,channel.groups.firstOrNull() ?: channel.group.takeIf(String::isNotBlank)).joinToString(" · ")
+                    rows+=LiveResult(label,detail,text){selectChannel(channel)}
+                }
+            }
+            Matches.GROUPS -> withContext(Dispatchers.IO) {
+                repository.liveGroupMatches(id,text,skip,size)
+            }.also { page->
+                page.rows.forEach { (name,count)->
+                    rows+=LiveResult(name,"$source · $count ${if(count==1)"canale" else "canali"}",text) { openGroup(id,name) }
+                }
+            }
+            else -> withContext(Dispatchers.IO) {
+                repository.liveSchedule(guide,id,group,text,requireNotNull(kind.time),instant,skip,size)
+            }.also { page->
+                page.rows.forEach { hit-> rows+=programme(hit,source,text) }
+            }
+        }
+        if(rows.isEmpty() && skip==0)return emptyList()
+        val numbered=kind==Matches.CHANNELS && exact
+        val heading=if(numbered)"Numero esatto" else kind.label
+        val count=page.total?.takeUnless { numbered && it==1 }?.let { " · $it" }.orEmpty()
+        val prefix=if(selected.source==null)" · $source" else ""
+        return buildList {
+            add(LiveResult("$heading$prefix$count"))
+            if(skip>0)add(LiveResult("Risultati precedenti") {switch(kind,id,(skip-size).coerceAtLeast(0))})
+            addAll(rows)
+            if(page.more)add(LiveResult(if(preview)"Mostra altri risultati" else "Risultati successivi",kind.label+prefix){
+                switch(kind,id,if(preview)0 else skip+size)
+            })
+        }
+    }
+
+    private fun channelLabel(channel:Channel)=channel.displayNumber?.let { "$it · ${channel.name}" } ?: channel.name
+
+    private fun programme(hit:LiveProgrammeHit,source:String,text:String):LiveResult {
+        val prefix=if(day.format(Date(hit.start))==day.format(Date(at)))"" else day.format(Date(hit.start))+" · "
+        val clock=prefix+time.format(Date(hit.start))+"–"+time.format(Date(hit.end))
+        val label=channelLabel(hit.channel)
+        return LiveResult(hit.title,"$clock · $label · $source",text) {
+            if(hit.start>System.currentTimeMillis()) {
+                val item=DiscoveryProgramme(hit.channel,Programme(hit.title,hit.start,hit.end))
+                val alert=if(reminders.contains(item))"Rimuovi avviso" else "Avvisami prima dell’inizio"
+                dialog=AlertDialog.Builder(activity).setTitle(hit.title)
+                    .setMessage("$label · $clock\nIl programma deve ancora iniziare.")
+                    .setNeutralButton(alert) { _,_->
+                        val saved=reminders.toggle(item,System.currentTimeMillis())
+                        val message=if(saved)"Avviso salvato. Lo vedrai mentre Lume TV è aperta." else "Avviso non attivo."
+                        Toast.makeText(activity,message,Toast.LENGTH_SHORT).show()
+                    }
+                    .setPositiveButton("Guarda la diretta") { _,_-> selectChannel(hit.channel) }
+                    .setNegativeButton("Indietro",null).show()
+            } else selectChannel(hit.channel)
+        }
+    }
 }

@@ -12,7 +12,9 @@ import java.util.Locale
 
 enum class LiveOrder(val label: String) {
     ORIGINAL("Ordine della lista"), NUMBER("Numero canale"), AZ("Nome A–Z"), ZA("Nome Z–A"),
-    POPULAR("Più guardati"), RECENT("Ultimi guardati")
+    POPULAR("Più guardati"), RECENT("Ultimi guardati"), CUSTOM("Personalizzato"),
+    QUALITY("Qualità migliore"), FAVORITES("Preferiti in cima"), NEWEST("Aggiunti di recente"),
+    RECOMMENDED("Consigliati per te")
 }
 
 /** Identical spelling rules for the small built-in catalogue and the TV-only SQLite index. */
@@ -24,6 +26,20 @@ object LiveNames {
             return text.trim().lowercase(Locale.ROOT)
         val plain = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         return gaps.replace(accents.replace(plain, ""), " ").trim()
+    }
+    /** Lexical key with each run of digits ordered by its significant length, then value. */
+    fun natural(compact:String):String {
+        if(compact.none { it in '0'..'9' })return compact
+        return buildString(compact.length+6) {
+            var i=0
+            while(i<compact.length) {
+                if(compact[i] !in '0'..'9') {append(compact[i++]);continue}
+                var start=i
+                while(i<compact.length && compact[i] in '0'..'9')i++
+                while(start<i-1 && compact[start]=='0')start++
+                append('0');append((0x100+i-start).toChar());append(compact,start,i)
+            }
+        }
     }
     fun rank(name: String, number: Int?, text: String): Int {
         val query = normalize(text)
@@ -44,6 +60,9 @@ object LiveNames {
 
 /** Preferences are local to live television, including the numeric and text search history. */
 class LivePreferences(context: Context) {
+    val edits=LiveEdits(context)
+    private val preferences by lazy {ChannelPersonalization.get(context.applicationContext)}
+    private val favorites=context.applicationContext.getSharedPreferences("lume",Context.MODE_PRIVATE)
     private val prefs = context.applicationContext.getSharedPreferences("live_channels", Context.MODE_PRIVATE)
     private fun key(source: String, field: String) = (if (source == BUILTIN_TV_SOURCE) "builtin" else source) + "/" + field
     private fun list(source: String, field: String): List<String> = runCatching {
@@ -53,8 +72,19 @@ class LivePreferences(context: Context) {
     private fun save(source: String, field: String, values: List<String>) {
         prefs.edit().putString(key(source, field), JSONArray(values).toString()).apply()
     }
-    fun order(source: String) = LiveOrder.entries.firstOrNull { it.name == prefs.getString(key(source, "order"), null) } ?: LiveOrder.ORIGINAL
-    fun setOrder(source: String, value: LiveOrder) {
+    fun order(source: String, group:String?=null) = group?.let { edits.layout(source).orders[it] }
+        ?: LiveOrder.entries.firstOrNull { it.name == prefs.getString(key(source, "order"), null) } ?: LiveOrder.ORIGINAL
+    fun quality(source:String) = prefs.getInt(key(source,"quality"),-1).takeIf { it>=0 }
+    fun market(source:String) = prefs.getString(key(source,"market"),null)
+    fun setFilters(source:String,quality:Int?,market:String?) {
+        prefs.edit().putInt(key(source,"quality"),quality ?: -1).putString(key(source,"market"),market).apply()
+    }
+    fun setOrder(source: String, value: LiveOrder,group:String?=null) {
+        if(group!=null){
+            edits.setGroupOrder(source,group,value)
+            prefs.edit().remove(key(source, "zap_ranks")).apply()
+            return
+        }
         prefs.edit().putString(key(source, "order"), value.name).remove(key(source, "zap_ranks")).apply()
     }
     fun group(source: String): String? = prefs.getString(key(source, "group"), null)
@@ -86,7 +116,7 @@ class LivePreferences(context: Context) {
     fun selectGroupForZap(source: String, group: String?) {
         // Freeze dynamic orders for the lifetime of a zapping session. Recording a new
         // channel must not move it to the front and bounce CH+ between two neighbours.
-        prefs.edit().putString(key(source,"zap_ranks"), JSONArray(ranks(source,order(source))).toString())
+        prefs.edit().putString(key(source,"zap_ranks"), JSONArray(ranks(source,order(source,group))).toString())
             .putString(key(source,"zap_group"), group?.takeIf(String::isNotBlank))
             .putBoolean(key(source,"zap_enabled"), !group.isNullOrBlank()).apply()
     }
@@ -94,7 +124,7 @@ class LivePreferences(context: Context) {
     fun validateZap(channel:Channel):String? {
         if(channel.isVod || channel.isRadio) return null
         val group=activeZapGroup(channel.sourceId) ?: return null
-        if(group in channel.groups || !channel.isPersonal && channel.family==group) return group
+        if(group in edits.apply(channel).groups || !channel.isPersonal && channel.family==group) return group
         selectGroupForZap(channel.sourceId,null)
         return null
     }
@@ -113,27 +143,54 @@ class LivePreferences(context: Context) {
     internal fun remove(source: String) {
         prefs.edit().also { edit -> prefs.all.keys.filter { it.startsWith(key(source, "")) }.forEach { edit.remove(it) } }.apply()
     }
-    internal fun played(channel: Channel) {
-        if (channel.isRadio || channel.isVod) return
-        val source = channel.sourceId
-        val k = key(source, "plays")
-        val plays = runCatching { JSONObject(prefs.getString(k, null) ?: "{}") }.getOrDefault(JSONObject())
-        plays.put(channel.id, plays.optLong(channel.id) + 1)
-        val recent = (listOf(channel.id) + list(source, "last")).distinct().take(40)
-        val popular = (listOf(channel.id) + list(source, "top")).distinct().sortedByDescending { plays.optLong(it) }
-        popular.drop(100).forEach { plays.remove(it) }
-        prefs.edit().putString(k, plays.toString()).putString(key(source, "last"), JSONArray(recent).toString())
-            .putString(key(source, "top"), JSONArray(popular.take(100)).toString()).apply()
+    /** Keep the score of every channel actually watched. Only the displayed ranking is capped.
+     * Each item decays with a 30-day half life, so a new habit can replace an old one. */
+    internal fun played(channel:Channel)=watched(channel,15)
+    internal fun watched(channel:Channel,seconds:Long,now:Long=System.currentTimeMillis()) {
+        if(channel.isRadio || channel.isVod || seconds<=0)return
+        val source=channel.sourceId
+        val id=channel.id
+        val scoreKey=key(source,"time/$id")
+        val stampKey=key(source,"seen/$id")
+        val old=runCatching {JSONObject(prefs.getString(key(source,"plays"),"{}") ?: "{}")}.getOrDefault(JSONObject())
+        fun score(item:String):Double {
+            val value=prefs.getLong(key(source,"time/$item"),old.optLong(item,0)*15_000)
+            val delta=(now-prefs.getLong(key(source,"seen/$item"),now)).coerceAtLeast(0)
+            return value*Math.pow(0.5,delta/(30.0*86_400_000))
+        }
+        val fresh=(score(id)+seconds*1000.0).toLong()
+        val previous=list(source,"top")
+        val weights=previous.associateWith(::score)
+        val popular=(listOf(id)+previous).distinct().sortedByDescending {if(it==id)fresh.toDouble() else weights[it] ?: 0.0}
+        val recent=(listOf(id)+list(source,"last")).distinct().take(40)
+        prefs.edit().putLong(scoreKey,fresh).putLong(stampKey,now)
+            .putString(key(source,"last"),JSONArray(recent).toString())
+            .putString(key(source,"top"),JSONArray(popular.take(100)).toString()).apply()
     }
     private fun ranks(source: String, order: LiveOrder) = when (order) {
         LiveOrder.POPULAR -> list(source, "top")
         LiveOrder.RECENT -> list(source, "last")
+        LiveOrder.FAVORITES -> {
+            val ids=favorites.getStringSet("favorites",emptySet()).orEmpty()
+            (preferences.order.filter {it in ids}+ids).distinct()
+        }
+        LiveOrder.RECOMMENDED -> {
+            // Keep the first screen familiar and mix in current, on-device interests.
+            val favorite=favorites.getStringSet("favorites",emptySet()).orEmpty()
+            val top=list(source,"top")
+            val recent=list(source,"last")
+            (top+recent).distinct().sortedByDescending {
+                (if(it in favorite)60 else 0)+top.indexOf(it).let { i->if(i<0)0 else 100-i }+
+                    recent.indexOf(it).let { i->if(i<0)0 else 80-i*2 }
+            }.take(100)
+        }
         else -> emptyList()
     }
     fun query(q: PersonalCatalogQuery): PersonalCatalogQuery {
         if (q.kind != MediaKind.TV || q.content != PlaylistContentKind.LIVE || q.source == null || q.favoriteOrder || q.ids != null) return q
-        val order = order(q.source)
-        return q.copy(order=order, popular=ranks(q.source, order))
+        val order = order(q.source,q.group)
+        return q.copy(order=order, popular=ranks(q.source, order),editsKey=edits.export(q.source),
+            quality=q.quality ?: quality(q.source),market=q.market ?: market(q.source))
     }
     private fun sessionRanks(source:String,order:LiveOrder):List<String> {
         val key=key(source,"zap_ranks")
@@ -143,25 +200,49 @@ class LivePreferences(context: Context) {
     fun zapQuery(q:PersonalCatalogQuery):PersonalCatalogQuery {
         val request=query(q)
         val source=q.source ?: return request
-        if(request.order!=LiveOrder.RECENT && request.order!=LiveOrder.POPULAR) return request
+        if(request.order !in setOf(LiveOrder.RECENT,LiveOrder.POPULAR,LiveOrder.RECOMMENDED)) return request
         return request.copy(popular=sessionRanks(source,request.order))
     }
-    fun zapRows(rows:List<Channel>,source:String) = rows(rows,source,session=true)
-    fun rows(rows: List<Channel>, source: String, text: String = "",session:Boolean=false): List<Channel> {
-        val order = order(source)
+    fun zapRows(rows:List<Channel>,source:String) = rows(rows,source,session=true,group=activeZapGroup(source))
+    fun rows(rows: List<Channel>, source: String, text: String = "",session:Boolean=false,
+             group:String?=null,exactNumeric:Boolean=true,quality:Int?=quality(source),
+             market:String?=market(source),order:LiveOrder=order(source,group)): List<Channel> {
+        val state=edits.layout(source)
+        val present=if(state.hidden.isEmpty())emptySet() else rows.mapTo(hashSetOf()) { it.id }
+        val filtered=rows.asSequence().filter {
+            val variant=state.entries[it.id]?.variant
+            val hide=it.id in state.hidden && (variant==null || variant in present)
+            !hide && (quality==null || LiveMatching.quality(it.name)==quality) &&
+                (market==null || LiveMatching.market(it.name)==market)
+        }.map(state::apply).filter {group==null || group in it.groups || !it.isPersonal && it.family==group}.toList()
         val sorted = when (order) {
-            LiveOrder.ORIGINAL -> rows
-            LiveOrder.NUMBER -> rows.sortedBy { it.displayNumber ?: Int.MAX_VALUE }
+            LiveOrder.ORIGINAL, LiveOrder.NEWEST -> filtered
+            LiveOrder.NUMBER -> filtered.sortedWith(compareBy<Channel> { it.displayNumber ?: Int.MAX_VALUE }
+                .thenBy { state.entries[it.id]?.number==null })
+            LiveOrder.QUALITY -> filtered.sortedByDescending { LiveMatching.quality(it.name) }
             LiveOrder.AZ, LiveOrder.ZA -> {
-                val keys = rows.associate { it.id to LiveNames.normalize(it.name).replace(" ", "") }
-                if (order==LiveOrder.AZ) rows.sortedBy { keys[it.id] } else rows.sortedByDescending { keys[it.id] }
+                val keys = filtered.associate { it.id to LiveNames.natural(LiveCatalogIndex.compact(it.name)) }
+                if (order==LiveOrder.AZ) filtered.sortedBy { keys[it.id] } else filtered.sortedByDescending { keys[it.id] }
+            }
+            LiveOrder.CUSTOM -> {
+                val ids=filtered.associateBy { it.id }
+                val occupied=customSlots(state.slots(group).filterKeys { it in ids },ids.size)
+                val moved=occupied.values.toSet()
+                val remaining=filtered.filterNot {it.id in moved}.iterator()
+                filtered.indices.map {i->occupied[i]?.let(ids::getValue) ?: remaining.next()}
             }
             else -> {
-                val ranks = (if(session)sessionRanks(source,order) else ranks(source, order)).withIndex().associate { it.value to it.index }
-                rows.sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
+                val ids=if(session && order!=LiveOrder.FAVORITES)sessionRanks(source,order) else ranks(source, order)
+                val ranks = ids.withIndex().associate { it.value to it.index }
+                filtered.sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
             }
         }
         if (text.isBlank()) return sorted
+        val number=text.trim().toIntOrNull()
+        if(exactNumeric && number!=null){
+            val exact=sorted.filter { it.displayNumber==number }
+            if(exact.isNotEmpty())return exact.sortedBy { state.entries[it.id]?.number==null }
+        }
         return sorted.map { it to LiveNames.rank(it.name,it.displayNumber,text) }
             .filter { it.second >= 0 }.sortedBy { it.second }.map { it.first }
     }

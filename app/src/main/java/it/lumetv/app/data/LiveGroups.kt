@@ -38,6 +38,42 @@ internal object LiveGroups {
         return "SELECT g.name,g.label,g.n-COALESCE(s.n,0) AS n FROM live_groups g LEFT JOIN subtracted s ON s.name=g.name"
     }
 
+    /** Group aliases and merged groups are derived from indexed membership, without
+     * scanning or replacing the provider rows. A channel can belong to both inputs of a merge. */
+    fun personalized(db:SQLiteDatabase,stored:PlaylistStored,layout:LiveLayout,rows:String,
+                     excluded:Set<String>,signal:CancellationSignal):String {
+        if(layout.groups.isEmpty())return rows
+        db.execSQL("CREATE TEMP TABLE custom_groups(name TEXT PRIMARY KEY,label TEXT,n INTEGER)")
+        db.execSQL("CREATE TEMP TABLE replaced_names(name TEXT PRIMARY KEY)")
+        db.compileStatement("INSERT OR IGNORE INTO replaced_names VALUES(?)").use {s->
+            for(key in layout.aliases.keys+layout.groups.keys){s.bindString(1,key);s.executeInsert()}
+        }
+        db.execSQL("CREATE TEMP TABLE links(name TEXT,channel TEXT,PRIMARY KEY(name,channel))")
+        db.compileStatement("INSERT OR IGNORE INTO links VALUES(?,?)").use {s->
+            for((id,edit) in layout.entries)for(name in edit.groups){
+                s.bindString(1,name);s.bindString(2,id);s.executeInsert()
+            }
+        }
+        db.execSQL("CREATE TEMP TABLE parts(name TEXT,provider TEXT,PRIMARY KEY(name,provider))")
+        db.compileStatement("INSERT OR IGNORE INTO parts VALUES(?,?)").use {s->
+            for((name,parts) in layout.groups)for(part in parts){
+                s.bindString(1,name);s.bindString(2,part);s.executeInsert()
+            }
+        }
+        val (filter,params)=catalogWhere(stored,PersonalCatalogQuery(kind=it.lumetv.core.MediaKind.TV,excluded=excluded))
+        val sql="""SELECT COUNT(*) FROM (
+            SELECT g.position AS pos FROM parts p CROSS JOIN record_groups g ON g.group_name=p.provider WHERE p.name=?
+            UNION SELECT r.position AS pos FROM links l CROSS JOIN records r ON r.id=l.channel WHERE l.name=? AND r.active=1
+            ) m CROSS JOIN records r ON r.position=m.pos WHERE $filter"""
+        db.compileStatement("INSERT INTO custom_groups VALUES(?,?,?)").use {s->
+            for(name in layout.groups.keys) {
+                val n=db.rawQuery(sql,(listOf(name,name)+params).toTypedArray(),signal).use {it.moveToFirst();it.getInt(0)}
+                s.bindString(1,name);s.bindString(2,LiveNames.normalize(name));s.bindLong(3,n.toLong());s.executeInsert()
+            }
+        }
+        return "SELECT name,label,n FROM ($rows) WHERE name NOT IN (SELECT name FROM replaced_names) UNION ALL SELECT name,label,n FROM custom_groups"
+    }
+
     fun page(db:SQLiteDatabase,rows:String,q:PersonalCatalogQuery,names:Set<String>?,hidden:Set<String>,
              initial:String?,signal:CancellationSignal):Pair<List<Pair<String,Int>>,Int> {
         fun choices(table:String,values:Set<String>) {
@@ -61,8 +97,14 @@ internal object LiveGroups {
         }
         val text=LiveNames.normalize(q.text.take(300))
         if(text.isNotEmpty()) {
-            clauses+="instr(replace(g.label,' ',''),?)>0"
+            val words=text.split(" ").distinct()
+            val either=mutableListOf("instr(replace(g.label,' ',''),?)>0")
             args+=text.replace(" ","")
+            if(words.size>1) {
+                either+=words.joinToString(" AND ",prefix="(",postfix=")"){"instr(g.label,?)>0"}
+                args+=words
+            }
+            clauses+=either.joinToString(" OR ",prefix="(",postfix=")")
         }
         initial?.takeIf(String::isNotBlank)?.let {
             val first=LiveNames.normalize(it).take(1)
@@ -71,7 +113,8 @@ internal object LiveGroups {
         }
         val select="FROM $from WHERE ${clauses.joinToString(" AND ")}"
         val total=db.rawQuery("SELECT COUNT(*) $select",args.toTypedArray(),signal).use {it.moveToFirst();it.getInt(0)}
-        val order=if(names==null)"g.label,g.name" else "p.ordering"
+        // Group 2 precedes Group 10, including on 0.14 snapshots.
+        val order=if(names==null)"rtrim(g.label,'0123456789'),length(g.label),g.label,g.name" else "p.ordering"
         val sql="SELECT g.name,g.n $select ORDER BY $order LIMIT ${q.limit.coerceIn(1,200)} OFFSET ${q.offset.coerceAtLeast(0)}"
         return db.rawQuery(sql,args.toTypedArray(),signal).use {c->
             buildList {while(c.moveToNext())add(c.getString(0) to c.getInt(1))} to total

@@ -14,7 +14,9 @@ data class PersonalCatalogQuery(val source: String? = null, val kind: MediaKind?
     val ids: Set<String>? = null, val number:Int? = null,
     val favoriteOrder: Boolean = false, val includeBuiltin: Boolean = false, val includeHidden: Boolean = false,
     internal val excluded: Set<String> = emptySet(), internal val ranks: List<String> = emptyList(),
-    val order: LiveOrder = LiveOrder.ORIGINAL, val popular: List<String> = emptyList()) {
+    val order: LiveOrder = LiveOrder.ORIGINAL, val popular: List<String> = emptyList(),
+    val variantKey:String?=null, val quality:Int?=null, val market:String?=null,
+    val includeVariants:Boolean=false, val exactNumeric:Boolean=true, internal val editsKey:String="") {
     internal val liveTv get()=kind==MediaKind.TV && content==PlaylistContentKind.LIVE
 }
 

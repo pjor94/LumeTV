@@ -35,7 +35,7 @@ internal fun openLiveGroups(
     val mobile = activity is MobileActivity
     val panel = CatalogPanelStyle.column(activity, mobile, "Scegli il gruppo") { host.back() }
     val controls = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-    var mode = GroupList.ALL
+    var mode = if(live.pinned(source).isEmpty())GroupList.ALL else GroupList.PINNED
     var initial: String? = null
     var revision = 0
     var pins = live.pinned(source)
@@ -54,6 +54,7 @@ internal fun openLiveGroups(
 
     fun reload(typing:Boolean = false) {
         val text = search.text.toString().trim()
+        if(typing && text.isNotEmpty() && mode==GroupList.PINNED)mode=GroupList.ALL
         val letter = initial
         val hidden = live.hidden(source).toSet()
         pins = live.pinned(source)
@@ -71,7 +72,7 @@ internal fun openLiveGroups(
         initialButton.contentDescription = letter?.let { "Iniziale $it. Cambia o rimuovi" } ?: "Filtra per iniziale"
         picker.bind(++revision) { offset ->
             if (typing && text.isNotEmpty() && offset == 0) delay(150)
-            repository.liveGroups(query.copy(text=text,offset=offset,limit=50), names, omit, letter)
+            repository.liveGroups(query.copy(text=text,offset=offset,limit=50,editsKey=live.edits.export(source)), names, omit, letter)
         }
     }
 
@@ -93,6 +94,7 @@ internal fun openLiveGroups(
                     live.savePins(source, pins.toMutableList().apply { removeAt(position); add(to, name) })
                     mode = GroupList.PINNED
                 }
+                if (position > 0) items += "Sposta al primo posto" to {move(0)}
                 if (position > 0) items += "Sposta su nei fissati" to { move(position - 1) }
                 if (position < pins.lastIndex) items += "Sposta giù nei fissati" to { move(position + 1) }
             }

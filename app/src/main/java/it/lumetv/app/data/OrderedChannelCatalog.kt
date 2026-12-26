@@ -49,7 +49,7 @@ internal fun <T> PersonalPlaylistStore.withOrderedCatalog(sources:List<PlaylistS
 }
 
 internal fun PersonalPlaylistStore.orderedCatalog(sources:List<PlaylistStored>,builtin:List<Channel>,q:PersonalCatalogQuery,
-                                                signal:CancellationSignal?=null):PersonalLibraryPage {
+                                                signal:CancellationSignal?=null,edits:LiveEdits?=null):PersonalLibraryPage {
     val rankFavorites=q.liveTv && q.ids!=null && q.text.isNotBlank()
     return withOrderedCatalog(sources,builtin,if(rankFavorites)q.copy(text="") else q){db,sql,args->
         val from=if(rankFavorites) {
@@ -57,15 +57,18 @@ internal fun PersonalPlaylistStore.orderedCatalog(sources:List<PlaylistStored>,b
             // attaching a second database for each legacy playlist or losing manual tie order.
             db.execSQL("CREATE TEMP TABLE live_hits(channel TEXT PRIMARY KEY,score INTEGER)")
             db.compileStatement("INSERT OR IGNORE INTO live_hits VALUES(?,?)").use {insert->
-                db.rawQuery("SELECT id,name,number FROM ($sql)",args.toTypedArray(),signal).use {c->while(c.moveToNext()) {
+                db.rawQuery("SELECT id,name,number,source FROM ($sql)",args.toTypedArray(),signal).use {c->while(c.moveToNext()) {
                     signal?.throwIfCanceled()
-                    val score=LiveNames.rank(c.getString(1),if(c.isNull(2))null else c.getInt(2),q.text)
+                    val edit=edits?.entry(c.getString(3),c.getString(0))
+                    val score=LiveNames.rank(edit?.name ?: c.getString(1),edit?.number ?: if(c.isNull(2))null else c.getInt(2),q.text)
                     if(score>=0) {
                         insert.bindString(1,c.getString(0));insert.bindLong(2,score.toLong());insert.executeInsert()
                     }
                 }}
             }
-            "($sql) JOIN live_hits ON id=channel"
+            val exact=q.exactNumeric && q.text.trim().toIntOrNull()!=null && db.rawQuery(
+                "SELECT 1 FROM live_hits WHERE score=0 LIMIT 1",null,signal).use {it.moveToFirst()}
+            "($sql) JOIN live_hits ON id=channel"+if(exact)" AND score=0" else ""
         }else "($sql)"
         val order=if(rankFavorites)"score," else ""
         val total=db.rawQuery("SELECT COUNT(*) FROM $from",args.toTypedArray(),signal).use {it.moveToFirst();it.getInt(0)}
@@ -73,7 +76,10 @@ internal fun PersonalPlaylistStore.orderedCatalog(sources:List<PlaylistStored>,b
         val bySource=sources.associateBy {it.source.id}
         val rows=db.rawQuery("SELECT * FROM $from ORDER BY ${order}preference_rank,source_rank,position,id LIMIT ? OFFSET ?",
             (args+q.limit.coerceIn(1,200).toString()+q.offset.coerceAtLeast(0).toString()).toTypedArray(),signal).use {c->buildList {
-            while(c.moveToNext()) add(originals[c.getString(0)] ?: catalogDisplay(c,c.getString(7),bySource[c.getString(7)]?.settings?.contentOverride))
+            while(c.moveToNext()) {
+                val row=originals[c.getString(0)] ?: catalogDisplay(c,c.getString(7),bySource[c.getString(7)]?.settings?.contentOverride)
+                add(edits?.apply(row) ?: row)
+            }
         }}
         PersonalLibraryPage(rows,total)
     }
