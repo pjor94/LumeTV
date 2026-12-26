@@ -1,6 +1,8 @@
 package it.lumetv.app.playlists
 import android.app.Instrumentation
+import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
+import android.os.CancellationSignal
 import it.lumetv.app.data.*
 import it.lumetv.core.MediaKind
 import java.io.File
@@ -62,6 +64,21 @@ object LivePerformanceInspection {
         measure("top"){check(personal.catalog(q).rows.size==200)}
         measure("last"){check(personal.catalog(q.copy(offset=199800)).rows.last().name=="Faro Sport")}
         measure("rare"){check(personal.catalog(q.copy(text="Faro Sport")).total==1)}
+        measure("prefixPreview"){
+            val slice=personal.catalog(q.copy(text="canale",limit=6,boundedSearch=true))
+            check(slice.rows.map {it.number}==(2..7).toList())
+        }
+        measure("prefixFull"){
+            val page=personal.catalog(q.copy(text="canale"))
+            check(page.total==n-2 && page.rows.last().number==201)
+        }
+        measure("infixPreview"){
+            val slice=personal.catalog(q.copy(text="nazionale",limit=6,boundedSearch=true))
+            check(slice.rows.map {it.number}==(2..7).toList())
+        }
+        measure("newest"){
+            check(personal.catalog(q.copy(order=LiveOrder.NEWEST,limit=5)).rows.size==5)
+        }
         measure("number"){check(personal.catalog(q.copy(number=199999)).total==1)}
         measure("next"){check(personal.next(current,1)?.id==next.id)}
         measure("groupContents"){check(personal.catalog(q.copy(group="Gruppo 1")).total==200)}
@@ -140,6 +157,33 @@ object LivePerformanceInspection {
             check(personal.catalogPosition(firstGroup.first(),query=groupOrder)==1)
             check(personal.catalog(custom).rows[9].id==distant.id)
             check(edits.export(source).length<2000)
+
+            // Exercise a large sparse layout without writing thousands of hidden IDs
+            // into application preferences. Only the synthetic fixture is read here.
+            val store=PersonalPlaylistStore(File(context.filesDir,"personal-playlists"))
+            val saved=checkNotNull(store.read(source))
+            val ids=SQLiteDatabase.openDatabase(store.file(source).path,null,SQLiteDatabase.OPEN_READONLY).use {db->
+                out.put("hasAddedIndex",db.rawQuery("SELECT 1 FROM sqlite_master WHERE name='live_added'",null).use {it.moveToFirst()})
+                db.rawQuery("SELECT id FROM records WHERE active=1 ORDER BY position LIMIT 5000",null).use {cur->
+                    buildList {while(cur.moveToNext())add(cur.getString(0))}
+                }
+            }
+            val positions=ids.drop(4000).reversed().withIndex().associate {it.value to it.index+1}
+            edits.restore(source,LiveLayout(moves=mapOf("" to positions)).write())
+            val queries=LiveCatalogQueries(store,context.cacheDir,edits)
+            val hidden=q.copy(excluded=ids.take(4000).toSet(),order=LiveOrder.CUSTOM,offset=149999,limit=1)
+            val signal=CancellationSignal()
+            check(queries.page(saved,hidden.copy(offset=0),1,signal){}.rows.single().number==5000)
+            measure("deepWith4000Hidden1000Moves"){
+                val page=queries.page(saved,hidden,1,signal){}
+                check(page.total==n-4000 && page.rows.single().number==154000)
+            }
+            val batch=queries.page(saved,hidden.copy(offset=149999,limit=100),1,signal){}.rows
+            measure("batch100Positions"){
+                val (indices,actualMoves)=queries.movePositions(saved,batch,hidden,signal)
+                check(actualMoves==positions)
+                check(batch.withIndex().all {indices[it.value.id]==149999+it.index})
+            }
         }finally {
             edits.restore(source,initial)
             live.setOrder(source,order)

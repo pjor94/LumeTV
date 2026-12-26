@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.15.0-beta.7 · Canali su TV e smartphone — 2026-12-27
+
+Questa beta cumulativa riguarda **Canali**. Puoi aggiornare direttamente dalla beta.4. Per riceverla dalla versione stabile attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** sul dispositivo.
+
+### Sposta una diretta e verifica il risultato
+
+- Su TV apri **Gestisci** oppure **Altro → Gestisci canali** sugli schermi più stretti. In **Sposta canale** usa le frecce sulla griglia di anteprima, **OK** per salvare e **Indietro** per annullare. Tieni premuto **OK** per digitare la posizione.
+- Sul telefono apri **Gestisci** accanto a Recenti. Trascina la maniglia per gli spostamenti brevi o inserisci direttamente il posto. Con **Seleziona** puoi spostare fino a 100 canali in blocco, inserirli in un gruppo o nasconderli.
+- Controlla il gruppo o la lista interessata, i canali vicini e il numero del telecomando prima di salvare. **Annulla modifica** ripristina l’ultima modifica compatibile della sessione.
+
+### Cerca e ritrova il punto in cui eri
+
+- In **Ricerca completa** vedi i filtri di qualità e lingua. **Cerca senza filtri** li sospende temporaneamente e conserva il testo, i canali nascosti e le protezioni PIN.
+- La ricerca dei programmi segue le varianti disponibili. Se passi a un’altra lista dalla ricerca, lo zapping tiene conto del gruppo scelto. Sul telefono puoi ritrovare la diretta dopo una modifica o al rientro dal player.
+- Su TV resta la griglia a tre colonne. Il riepilogo sopra le dirette indica gruppo, ordine e filtri attivi. Sul telefono **Filtri** riunisce le opzioni di ricerca, ordine e visualizzazione.
+
+### Liste grandi
+
+La prima pagina può essere riutilizzata finché lista e personalizzazioni restano valide. La ricerca completa carica i primi risultati senza attendere il conteggio di tutte le corrispondenze. Migliorati anche i salti in profondità e **Aggiunti di recente**. La prima importazione e la sostituzione leggono ancora l’intera lista, e alcuni ordini preparano gli indici al primo uso.
+
+[Guida a Canali per TV e smartphone](https://github.com/pjor94/LumeTV/blob/v0.15.0-beta.7/docs/CANALI-0.15.0.md)
+
 ## 0.15.0-beta.4 · Canali in ordine su TV e smartphone — 2026-12-26
 
 Questa beta cumulativa riguarda **Canali**. Dalla 0.14.1 attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. Chi ha già la beta.1 può aggiornare direttamente.

@@ -60,6 +60,20 @@ object LiveNames {
 
 /** Preferences are local to live television, including the numeric and text search history. */
 class LivePreferences(context: Context) {
+    // Browser, picker and playback can use separate LivePreferences instances. Scope the
+    // temporary search override to this playback session. Never write it to preferences.
+    private val app=context.applicationContext
+    private companion object {
+        val unfiltered=java.util.WeakHashMap<Context,Pair<String,String?>>()
+    }
+    private fun skipZapFilters(source:String,group:String?)=synchronized(unfiltered) {
+        unfiltered[app]==(key(source,"zap_group") to group)
+    }
+    private fun clearZapOverride(source:String)=synchronized(unfiltered) {
+        if(unfiltered[app]?.first==key(source,"zap_group"))unfiltered.remove(app)
+        Unit
+    }
+
     val edits=LiveEdits(context)
     private val preferences by lazy {ChannelPersonalization.get(context.applicationContext)}
     private val favorites=context.applicationContext.getSharedPreferences("lume",Context.MODE_PRIVATE)
@@ -77,6 +91,7 @@ class LivePreferences(context: Context) {
     fun quality(source:String) = prefs.getInt(key(source,"quality"),-1).takeIf { it>=0 }
     fun market(source:String) = prefs.getString(key(source,"market"),null)
     fun setFilters(source:String,quality:Int?,market:String?) {
+        clearZapOverride(source)
         prefs.edit().putInt(key(source,"quality"),quality ?: -1).putString(key(source,"market"),market).apply()
     }
     fun setOrder(source: String, value: LiveOrder,group:String?=null) {
@@ -113,7 +128,11 @@ class LivePreferences(context: Context) {
         if (term.isNotEmpty()) save(source, "history", (listOf(term) + history(source)).distinctBy { it.lowercase(Locale.ROOT) }.take(12))
     }
     fun clearHistory(source: String) { prefs.edit().remove(key(source, "history")).apply() }
-    fun selectGroupForZap(source: String, group: String?) {
+    fun selectGroupForZap(source: String, group: String?, ignoreFilters:Boolean=false) {
+        synchronized(unfiltered) {
+            if(ignoreFilters)unfiltered[app]=key(source,"zap_group") to group
+            else unfiltered.remove(app)
+        }
         // Freeze dynamic orders for the lifetime of a zapping session. Recording a new
         // channel must not move it to the front and bounce CH+ between two neighbours.
         prefs.edit().putString(key(source,"zap_ranks"), JSONArray(ranks(source,order(source,group))).toString())
@@ -130,6 +149,7 @@ class LivePreferences(context: Context) {
     }
     fun zapGroup(source: String): String? = prefs.getString(key(source,"zap_group"),null)
     fun setZapGroupEnabled(source: String, enabled: Boolean) {
+        if(!enabled)clearZapOverride(source)
         prefs.edit().putBoolean(key(source,"zap_enabled"),enabled).apply()
     }
     fun activeZapGroup(source: String) = zapGroup(source)?.takeIf { prefs.getBoolean(key(source,"zap_enabled"),true) }
@@ -198,12 +218,16 @@ class LivePreferences(context: Context) {
         return list(source,"zap_ranks")
     }
     fun zapQuery(q:PersonalCatalogQuery):PersonalCatalogQuery {
-        val request=query(q)
-        val source=q.source ?: return request
+        val source=q.source ?: return query(q)
+        val request=searchRequest(q,skipZapFilters(source,q.group))
         if(request.order !in setOf(LiveOrder.RECENT,LiveOrder.POPULAR,LiveOrder.RECOMMENDED)) return request
         return request.copy(popular=sessionRanks(source,request.order))
     }
-    fun zapRows(rows:List<Channel>,source:String) = rows(rows,source,session=true,group=activeZapGroup(source))
+    fun zapRows(rows:List<Channel>,source:String):List<Channel> {
+        val group=activeZapGroup(source)
+        return if(skipZapFilters(source,group))rows(rows,source,session=true,group=group,quality=null,market=null)
+            else rows(rows,source,session=true,group=group)
+    }
     fun rows(rows: List<Channel>, source: String, text: String = "",session:Boolean=false,
              group:String?=null,exactNumeric:Boolean=true,quality:Int?=quality(source),
              market:String?=market(source),order:LiveOrder=order(source,group)): List<Channel> {

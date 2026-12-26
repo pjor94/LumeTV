@@ -48,18 +48,31 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         read(stored,signal){ Unit }
     }
 
+    internal fun attachGuideFilters(db:SQLiteDatabase,stored:PlaylistStored,signal:CancellationSignal) {
+        if(!legacy.available(db,stored))legacy.attach(db,stored,signal)
+        sorting.attach(db,stored,signal,false)
+    }
+
     fun page(stored:PlaylistStored,q:PersonalCatalogQuery,epoch:Long,signal:CancellationSignal,
              onLegacy:()->Unit):PersonalLibraryPage {
         if(stored.settings.contentOverride==PlaylistContentKind.VOD)return PersonalLibraryPage(emptyList(),0)
         val (raw,state)=edits.snapshot(stored.source.id)
         val plain=q.standard && state==LiveLayout.EMPTY
-        val seekable=q.text.isBlank() && q.order in setOf(LiveOrder.ORIGINAL,LiveOrder.NUMBER,LiveOrder.AZ,LiveOrder.ZA,LiveOrder.QUALITY)
+        val seekable=q.text.isBlank() && q.number==null && q.order in setOf(LiveOrder.ORIGINAL,LiveOrder.CUSTOM,
+            LiveOrder.NUMBER,LiveOrder.AZ,LiveOrder.ZA,LiveOrder.QUALITY,LiveOrder.NEWEST)
         val legacyText=if(q.standard || state!=LiveLayout.EMPTY || q.variantKey!=null || q.quality!=null || q.market!=null ||
                 q.order in setOf(LiveOrder.AZ,LiveOrder.ZA,LiveOrder.QUALITY))"" else q.text
         return read(stored,signal,if(plain)({store.catalog(stored,q).also {if(it.total>0)onLegacy()}}) else null,legacyText,onLegacy) {db->
             val listing=Listing(db,stored,q,signal,state,sorting)
             val limit=q.limit.coerceIn(1,200)
             val offset=q.offset.coerceAtLeast(0)
+            // The complete search renders a small slice and a "more" button. Avoid scanning all
+            // titles before showing the first five. Never cache a lower bound as an exact count.
+            if(q.boundedSearch && q.source!=null && q.text.isNotBlank()) {
+                val rows=listing.page(offset,limit,null)
+                val total=if(rows.isEmpty() && offset>0)listing.total() else offset+rows.size
+                return@read PersonalLibraryPage(rows,total)
+            }
             val cacheable=q.ids==null && q.excluded.size<=1000 && raw.length<=16384 && q.popular.size<=1000
             val key=if(cacheable)Key(epoch,q.copy(source=stored.source.id,limit=0,offset=0,editsKey=raw)) else null
             val total=key?.let {synchronized(counts){counts[it]}} ?: listing.total().also {n->
@@ -68,10 +81,11 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
             if(offset>=total)return@read PersonalLibraryPage(emptyList(),total)
             val seek=key?.takeIf {seekable}
             val anchor=if(seek!=null && offset>0)synchronized(anchors){anchors[Key(epoch,seek.query.copy(offset=offset))]} else null
-            val rows=listing.page(if(anchor==null)offset else 0,limit,anchor)
+            val rows=listing.page(offset,limit,anchor)
             if(seek!=null && rows.isNotEmpty()) {
-                val last=listing.anchor(rows.last(),fresh=true)
-                synchronized(anchors){anchors[Key(epoch,seek.query.copy(offset=offset+rows.size))]=last}
+                listing.pageEnd(rows)?.let {last->
+                    synchronized(anchors){anchors[Key(epoch,seek.query.copy(offset=offset+rows.size))]=last}
+                }
             }
             PersonalLibraryPage(rows,total)
         }
@@ -84,6 +98,14 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         if(q.standard && q.ids==null && state==LiveLayout.EMPTY)
             return store.nextChannel(stored,store.displayChannel(stored,current.id) ?: current,direction,null,q.excluded,q.group)
         return read(stored,signal){Listing(it,stored,q,signal,state,sorting).next(current,direction)}
+    }
+
+    fun movePositions(stored:PlaylistStored,rows:List<Channel>,q:PersonalCatalogQuery,signal:CancellationSignal):
+        Pair<Map<String,Int>,Map<String,Int>> {
+        require(rows.size<=100)
+        if(stored.settings.contentOverride==PlaylistContentKind.VOD)return emptyMap<String,Int>() to emptyMap()
+        val state=edits.layout(stored.source.id)
+        return read(stored,signal){Listing(it,stored,q,signal,state,sorting).movePositions(rows)}
     }
 
     fun position(stored:PlaylistStored,current:Channel,q:PersonalCatalogQuery,signal:CancellationSignal):Int {
@@ -142,8 +164,11 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         private val byQuality=q.order==LiveOrder.QUALITY
         private val labelsOnly=byName && q.quality==null && q.market==null && q.variantKey==null
         private val sorted=byName || byQuality || q.quality!=null || q.market!=null || q.variantKey!=null
-        private val newest=q.order==LiveOrder.NEWEST && db.rawQuery(
-            "SELECT 1 FROM sqlite_master WHERE name='live_added'",null,signal).use {it.moveToFirst()}
+        // Two-column beta.4 snapshots are still usable without migration. New imports
+        // store position as the tie-breaker in the addition-date index.
+        private val addedColumns=if(q.order==LiveOrder.NEWEST)
+            db.rawQuery("PRAGMA table_info(live_added)",null,signal).use {it.count} else 0
+        private val newest=addedColumns>0
         private val hasHistory=q.popular.isNotEmpty() && q.order in setOf(
             LiveOrder.POPULAR,LiveOrder.RECENT,LiveOrder.FAVORITES,LiveOrder.RECOMMENDED)
         private val history=hasHistory && terms.isEmpty()
@@ -175,14 +200,32 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         }
         private val desc=byQuality || newest || q.order==LiveOrder.ZA
         private val pos=if(byName || byQuality)"s.pos" else "c.pos"
-        private val sortFrom=when {
+        private val baseFrom=when {
             sorted && (byName || byQuality) -> "$alphabet s CROSS JOIN live_names c ON s.rid=c.rid"
             sorted -> "$source c JOIN sorting.details s ON s.rid=c.rid"
             else -> "$source c"
-        } + if(newest)" LEFT JOIN live_added a ON a.rid=c.rid" else ""
+        }
+        private val sortFrom=baseFrom + if(newest)" LEFT JOIN live_added a ON a.rid=c.rid" else ""
+        private val omitted=if(q.includeVariants || layout.hidden.isEmpty())q.excluded
+            else q.excluded+layout.hiddenOn(db,stored,signal,q.excluded)
+        private val onlyExclusions get()=filter.size==(if(omitted.isEmpty())0 else 1)
 
         private fun prepare(table:String,ids:Collection<String>) {
             db.execSQL("CREATE TEMP TABLE $table(rid INTEGER PRIMARY KEY,seq INTEGER)")
+            if(table!="recent" && ids.size>1) {
+                // Hide/move operations don't need the input sequence. Resolve many IDs with
+                // one call and leave room below the oldest Android SQLite parameter limit.
+                ids.asSequence().chunked(256).forEach {batch->
+                    signal.throwIfCanceled()
+                    val binds=batch.joinToString(","){"?"}
+                    // This is a covering primary-key lookup. Adding active=1 here makes
+                    // SQLite scan all 200k active rows for *each* batch of IDs. live_names
+                    // already excludes inactive rows; assigned also checks its records join.
+                    db.execSQL("INSERT OR IGNORE INTO $table(rid) SELECT rowid FROM records WHERE id IN ($binds)",
+                        batch.toTypedArray())
+                }
+                return
+            }
             db.compileStatement("INSERT OR IGNORE INTO $table SELECT rowid,? FROM records WHERE id=? AND active=1").use {insert->
                 ids.forEachIndexed {i,id->
                     if(i%256==0)signal.throwIfCanceled()
@@ -227,7 +270,6 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
                     CROSS JOIN live_names c ON c.rid=e.rid WHERE e.num IS NOT NULL""")
                 db.execSQL("CREATE INDEX corrected_numbers ON renumbered(num,pos)")
             }
-            val omitted=if(q.includeVariants || layout.hidden.isEmpty())q.excluded else q.excluded+layout.hiddenOn(db,stored,signal,q.excluded)
             if(omitted.isNotEmpty()) {
                 prepare("omitted",omitted)
                 filter+="c.rid NOT IN (SELECT rid FROM omitted)"
@@ -249,7 +291,7 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
                 }
                 if(custom.isNotEmpty()){
                     prepare("assigned",custom)
-                    parts+="SELECT r.position FROM assigned x CROSS JOIN records r ON r.rowid=x.rid"
+                    parts+="SELECT r.position FROM assigned x CROSS JOIN records r ON r.rowid=x.rid WHERE r.active=1"
                 }
                 filter+=if(parts.isEmpty())"0" else "c.pos IN (${parts.joinToString(" UNION ALL ")})"
             }
@@ -283,10 +325,20 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         }
 
         private val where get()=filter.joinToString(" AND ").ifBlank {"1"}
+        // An unqualified COUNT uses SQLite's fast count opcode. With a sparse set of
+        // exclusions, resolve only those keys, including IDs belonging to other sources.
+        private val allSize by lazy { scalar("SELECT COUNT(*) FROM live_names") }
+        private fun scalar(sql:String,values:List<String> = emptyList())=
+            db.rawQuery(sql,values.toTypedArray(),signal).use {it.moveToFirst();it.getInt(0)}
         private val count by lazy {
-            val table=if(q.quality==null && q.market==null && q.variantKey==null)"live_names c" else sortFrom
-            db.rawQuery("SELECT COUNT(*) FROM $table WHERE $where",args.toTypedArray(),signal)
-                .use {it.moveToFirst();it.getInt(0)}
+            when {
+                filter.isEmpty() -> allSize
+                onlyExclusions -> allSize-scalar("SELECT COUNT(*) FROM omitted o CROSS JOIN live_names c WHERE c.rid=o.rid")
+                else -> {
+                    val table=if(q.quality==null && q.market==null && q.variantKey==null)"live_names c" else baseFrom
+                    scalar("SELECT COUNT(*) FROM $table WHERE $where",args)
+                }
+            }
         }
         fun total():Int=count
 
@@ -331,7 +383,93 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
             return " AND $sortColumn$keyOp=$bind AND ($sortColumn$keyOp$bind OR ($sortColumn=$bind AND $pos$op?))"
         }
 
+        private fun channels(sql:String,values:List<String>):List<Channel> =
+            db.rawQuery("""SELECT r.id,r.name,r.number,r.kind,r.groups_json,r.position,r.content
+                FROM ($sql) page CROSS JOIN records r ON r.rowid=page.rid""",values.toTypedArray(),signal)
+                .use {c->buildList {while(c.moveToNext())add(layout.apply(catalogDisplay(c,stored.source.id,stored.settings.contentOverride)))}}
+
+        /** In provider order all exact titles precede all prefixes, including an exact
+         * match near the end of the playlist. Probe those two ranks only. If the bounded
+         * prefix probe cannot fill a page, use the general substring / reordered-word
+         * ranking. Never promote a partial match above an exact one. */
+        private fun leadingMatches(offset:Int,limit:Int):List<Channel>? {
+            if(terms.isEmpty() || terms.toIntOrNull()!=null || exact!=null || hasHistory ||
+                sortColumn!=null || q.group!=null || q.ids!=null || sorted || offset>=4096)return null
+            val term=terms.replace(" ","")
+            val visible=if(omitted.isEmpty())"" else " AND c.rid NOT IN (SELECT rid FROM omitted)"
+            val exactTitle=if(nameOverrides) {
+                """((c.title=? AND c.rid NOT IN (SELECT rid FROM changed WHERE label IS NOT NULL))
+                    OR c.rid IN (SELECT rid FROM changed WHERE label=?))"""
+            } else "c.title=?"
+            val binds=List(if(nameOverrides)4 else 3){term}
+            // Each branch can stream in provider order. Limit even a very rare query's
+            // extra work to a small position range before falling back to the full match.
+            val bound=((offset+limit)*16).coerceIn(1024,16384)
+            val end=offset+limit
+            val sql="""SELECT rid FROM (
+                    SELECT c.rid FROM live_names c WHERE $exactTitle$visible ORDER BY c.pos LIMIT $end)
+                UNION ALL SELECT rid FROM (
+                    SELECT c.rid FROM live_names c WHERE c.pos<$bound AND instr($matchTitle,?)=1
+                    AND $matchTitle<>?$visible ORDER BY c.pos LIMIT $end)
+                LIMIT $limit OFFSET $offset"""
+            val rows=channels(sql,binds)
+            if(rows.size==limit)return rows
+            if(nameOverrides || ' ' in terms || offset!=0 && rows.isEmpty())return null
+            // A common word may occur only in the middle of labels. If the title
+            // index proves no prefixes were skipped, all remaining hits tie at rank 3.
+            val unseen=db.rawQuery("""SELECT 1 FROM live_names WHERE title GLOB ?
+                AND title<>? AND pos>=$bound LIMIT 1""",arrayOf("$term*",term),signal).use {it.moveToFirst()}
+            if(unseen)return null
+            val rest=channels("""SELECT c.rid FROM live_names c WHERE c.pos<$bound
+                AND instr(c.title,?)>1$visible ORDER BY c.pos LIMIT ${limit-rows.size}""",listOf(term))
+            return if(rows.size+rest.size==limit)rows+rest else null
+        }
+
+        /** New entries form an indexed prefix. Stream that prefix, then older entries in
+         * provider order, with the opposite sequence for CH-. Avoid sorting the complete
+         * playlist by COALESCE(stamp,0) on every page and every channel change. */
+        private fun recentAdditions(offset:Int,limit:Int,back:Boolean,anchor:Anchor?):List<Channel> {
+            val dir=if(back)"DESC" else "ASC"
+            val dateDir=if(back)"ASC" else "DESC"
+            val op=if(back)"<" else ">"
+            val dateOp=if(back)">" else "<"
+            val stamp=anchor?.key?.toLongOrNull() ?: 0L
+            val position=if(addedColumns>=3)"a.pos" else "c.pos"
+            val end=offset.toLong()+limit
+            val added=when {
+                anchor==null || back && stamp==0L -> ""
+                stamp==0L -> " AND 0"
+                else -> " AND a.stamp$dateOp=$stamp AND (a.stamp$dateOp$stamp OR $position$op${anchor.position})"
+            }
+            val others=when {
+                anchor==null -> ""
+                stamp==0L -> " AND c.pos$op${anchor.position}"
+                back -> " AND 0"
+                else -> ""
+            }
+            val first="""SELECT rid FROM (SELECT c.rid FROM live_added a CROSS JOIN $baseFrom
+                WHERE a.rid=c.rid AND $where$added ORDER BY a.stamp $dateDir,$position $dir LIMIT $end)"""
+            val second="""SELECT rid FROM (SELECT c.rid FROM $baseFrom
+                WHERE c.rid NOT IN (SELECT rid FROM live_added) AND $where$others ORDER BY c.pos $dir LIMIT $end)"""
+            val union=if(back)"$second UNION ALL $first" else "$first UNION ALL $second"
+            return channels("$union LIMIT $limit OFFSET $offset",args+args)
+        }
+
+        private fun addedPosition(anchor:Anchor):Int {
+            val stamp=anchor.key.toLongOrNull() ?: 0L
+            val p=anchor.position
+            val pos=if(addedColumns>=3)"a.pos" else "c.pos"
+            val added="FROM live_added a CROSS JOIN $baseFrom WHERE a.rid=c.rid AND $where"
+            if(stamp>0L)return scalar("""SELECT COUNT(*) $added AND a.stamp>=$stamp
+                AND (a.stamp>$stamp OR $pos<$p)""",args)
+            // Older channels keep provider order except for additions originally
+            // below them. Count that sparse suffix instead of joining every row.
+            return scalar("SELECT COUNT(*) FROM $baseFrom WHERE $where AND c.pos<$p",args)+
+                scalar("SELECT COUNT(*) $added AND $pos>=$p",args)
+        }
+
         private fun section(prefix:Boolean,offset:Int,limit:Int,back:Boolean=false,anchor:Anchor?=null,rank:Int?=null):List<Channel> {
+            if(newest && terms.isEmpty() && q.number==null)return recentAdditions(offset,limit,back,anchor)
             val values=args.toMutableList()
             val relative=when {
                 rank!=null -> {values+=rank.toString();" AND h.seq${if(back)"<" else ">"}?"}
@@ -342,8 +480,7 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
             // projection includes every ORDER BY key. Returning only rid forces a sort.
             val columns=if(renamed || corrected)"c.rid,$sortColumn,$pos" else "c.rid"
             val sql="SELECT $columns FROM ${from(prefix)} WHERE ${scope(prefix)}$relative ORDER BY ${ordering(prefix,back)} LIMIT $limit OFFSET $offset"
-            return db.rawQuery("SELECT r.id,r.name,r.number,r.kind,r.groups_json,r.position,r.content FROM ($sql) page CROSS JOIN records r ON r.rowid=page.rid",values.toTypedArray(),signal)
-                .use {c->buildList {while(c.moveToNext())add(layout.apply(catalogDisplay(c,stored.source.id,stored.settings.contentOverride)))}}
+            return channels(sql,values)
         }
         private fun historySize():Int=if(!history)0 else db.rawQuery(
             "SELECT COUNT(*) FROM ${from(true)} WHERE h.rid=c.rid AND $where",args.toTypedArray(),signal).use {it.moveToFirst();it.getInt(0)}
@@ -357,29 +494,41 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         private val slots by lazy {
             if(moved.isEmpty())emptyMap() else customSlots(moved.filterKeys {it in moveRows},total())
         }
-        // A pure live list usually has contiguous provider positions. Seek by them directly
-        // instead of walking up to 200k rows on every CH+ after a custom move.
+        // A pure live list usually has contiguous provider positions. Even with hidden
+        // channels we can seek by position and account only for holes before the target.
         private val contiguousStart by lazy {
-            if(moved.isEmpty() || filter.isNotEmpty())null else db.rawQuery(
+            if(!onlyExclusions || omitted.size>16384 ||
+                q.order!=LiveOrder.CUSTOM && q.order!=LiveOrder.ORIGINAL)null else db.rawQuery(
                 "SELECT (SELECT MIN(pos) FROM live_names),(SELECT MAX(pos) FROM live_names)",null,signal).use {
                 it.moveToFirst()
-                it.getInt(0).takeIf {first->it.getInt(1)-first+1==total()}
+                it.getInt(0).takeIf {first->it.getInt(1)-first+1==allSize}
             }
         }
+        private val holes by lazy {
+            // moveRows has already excluded hidden entries. A hidden move contributes
+            // exactly one hole. Never retain one position for every visible channel.
+            val skipped=ArrayList<Int>(moveRows.size+omitted.size)
+            skipped.addAll(moveRows.values)
+            if(omitted.isNotEmpty())db.rawQuery(
+                "SELECT c.pos FROM omitted o CROSS JOIN live_names c WHERE c.rid=o.rid",null,signal).use {c->
+                while(c.moveToNext())skipped.add(c.getInt(0))
+            }
+            skipped.sort()
+            skipped
+        }
 
-        private fun customPage(offset:Int,limit:Int):List<Channel> {
+        private fun ordinary(offset:Int,limit:Int,anchor:Anchor?):List<Channel> {
+            if(anchor!=null || offset==0)return section(false,0,limit,anchor=anchor)
+            val start=contiguousStart ?: return section(false,offset,limit)
+            var first=start+offset
+            for(p in holes)if(p<=first)first++ else break
+            return section(false,0,limit,anchor=Anchor(first-1))
+        }
+
+        private fun customPage(offset:Int,limit:Int,anchor:Anchor?=null):List<Channel> {
             val before=slots.keys.count { it<offset }
             val fill=slots.filterKeys { it in offset until offset+limit }
-            val start=contiguousStart
-            val ordinary=when {
-                fill.size==limit -> emptyList()
-                start==null -> section(false,offset-before,limit-fill.size)
-                else -> {
-                    var first=start+offset-before
-                    for(p in moveRows.values.sorted())if(p<=first)first++ else break
-                    section(false,0,limit-fill.size,anchor=Anchor(first-1))
-                }
-            }
+            val ordinary=if(fill.size==limit)emptyList() else ordinary(offset-before,limit-fill.size,anchor)
             if(fill.isEmpty())return ordinary
             val inserted=mutableMapOf<String,Channel>()
             val placeholders=fill.values.joinToString(","){"?"}
@@ -397,11 +546,17 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
         }
 
         fun page(offset:Int,limit:Int,anchor:Anchor?):List<Channel> {
-            if(moved.isNotEmpty())return customPage(offset,limit)
+            if(moved.isNotEmpty())return customPage(offset,limit,anchor)
+            leadingMatches(offset,limit)?.let {return it}
+            if(!history)return ordinary(offset,limit,anchor)
             val size=historySize()
             val first=if(offset<size)section(true,offset,limit) else emptyList()
             return if(first.size==limit)first else first+section(false,(offset-size).coerceAtLeast(0),limit-first.size,anchor=anchor)
         }
+
+        // A page may end with a pinned channel whose provider position is unrelated
+        // to the next ordinary row. Only ordinary rows are valid seek boundaries.
+        fun pageEnd(rows:List<Channel>):Anchor?=rows.lastOrNull {it.id !in moved}?.let {anchor(it,fresh=!newest)}
 
         fun anchor(channel:Channel,fresh:Boolean=false):Anchor {
             if(fresh && sortColumn==null)return Anchor(channel.position)
@@ -435,7 +590,52 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
             return if(rank>=0)prefix(rank) ?: rest() ?: prefix()
                    else rest(anchor(current)) ?: prefix() ?: rest()
         }
+        /** Selected indices are zero-based, saved move targets are one-based. Re-resolve
+         * IDs in the current group, omitting stale / hidden items after a refresh. */
+        fun movePositions(rows:List<Channel>):Pair<Map<String,Int>,Map<String,Int>> {
+            prepare("targets",rows.map {it.id})
+            val saved=slots.entries.associate {(index,id)->id to index+1}
+            val result=mutableMapOf<String,Int>()
+            val pending=mutableMapOf<Int,String>()
+            val sql="""SELECT c.pos,r.id FROM targets t CROSS JOIN $sortFrom CROSS JOIN records r
+                ON r.rowid=t.rid WHERE c.rid=t.rid AND $where"""
+            db.rawQuery(sql,args.toTypedArray(),signal).use {c->while(c.moveToNext()) {
+                val id=c.getString(1)
+                val slot=saved[id]
+                if(slot!=null)result[id]=slot-1 else pending[c.getInt(0)]=id
+            }}
+            if(pending.isEmpty())return result to saved
+            val taken=slots.keys.sorted()
+            fun visible(index:Int):Int {
+                var at=index
+                for(slot in taken)if(slot<=at)at++ else break
+                return at
+            }
+            val start=contiguousStart
+            if(start!=null) {
+                pending.forEach {(p,id)->result[id]=visible(p-start-holes.count {it<p}) }
+            } else if(pending.size==1) {
+                val (p,id)=pending.entries.single()
+                result[id]=visible(scalar("SELECT COUNT(*) FROM $sortFrom WHERE ${scope(false)} AND c.pos<$p",args))
+            } else {
+                // Count consecutive ranges once instead of rescanning a large group for
+                // each selected item. Android 6 does not provide window functions.
+                db.execSQL("CREATE TEMP TABLE endpoints(pos INTEGER PRIMARY KEY)")
+                db.execSQL("INSERT INTO endpoints VALUES "+pending.keys.joinToString(","){"($it)"})
+                val ranges="""SELECT (SELECT MIN(pos) FROM endpoints WHERE pos>=c.pos) AS endpoint,COUNT(*)
+                    FROM $sortFrom WHERE ${scope(false)} AND c.pos<=${pending.keys.max()}
+                    GROUP BY endpoint ORDER BY endpoint"""
+                var count=0
+                db.rawQuery(ranges,args.toTypedArray(),signal).use {c->while(c.moveToNext()) {
+                    count+=c.getInt(1)
+                    result[pending.getValue(c.getInt(0))]=visible(count-1)
+                }}
+            }
+            return result to saved
+        }
+
         fun position(current:Channel):Int {
+            if(newest)return addedPosition(anchor(current))
             slots.entries.firstOrNull { it.value==current.id }?.let {return it.key}
             val rank=if(history)q.popular.indexOf(current.id) else -1
             val prefix=rank>=0
@@ -443,7 +643,7 @@ internal class LiveCatalogQueries(private val store:PersonalPlaylistStore,cache:
             val start=contiguousStart
             var result=if(start!=null) {
                 val physical=anchor(current).position
-                physical-start-moveRows.values.count { it<physical }
+                physical-start-holes.count { it<physical }
             }else{
                 val before=if(prefix)" AND h.seq<$rank" else boundary(anchor(current),true,values)
                 val n=db.rawQuery("SELECT COUNT(*) FROM ${from(prefix)} WHERE ${scope(prefix)}$before",values.toTypedArray(),signal)

@@ -13,6 +13,10 @@ import androidx.activity.ComponentActivity
 import it.lumetv.app.MobileActivity
 import it.lumetv.app.TvActivity
 import it.lumetv.app.data.PersonalPlaylistRepository
+import it.lumetv.app.data.ChannelRepository
+import it.lumetv.app.data.HttpClient
+import it.lumetv.app.data.liveGroupMatches
+import it.lumetv.app.data.searchableBuiltins
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +32,9 @@ object LiveSearchInspection {
         runBlocking(Dispatchers.IO){repo.local()}
         val source=repo.state.value.single {it.count==200000 && it.name=="Dirette sintetiche"}
         check(ctx.getSharedPreferences("lume",0).getString("catalog_source",null)==source.id)
+        val prefs=it.lumetv.app.data.LivePreferences(ctx)
+        val oldQuality=prefs.quality(source.id)
+        val oldMarket=prefs.market(source.id)
         val out=JSONObject().put("phone",phone)
         val intent=Intent(ctx,if(phone)MobileActivity::class.java else TvActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -82,6 +89,10 @@ object LiveSearchInspection {
             waitFor("exactNumber") { has("1 · Rai 1") && has("Cerca anche nel nome") }
             out.put("exactNumberMs",(System.nanoTime()-start)/1_000_000)
             capture("number")
+            val common=System.nanoTime()
+            type("canale")
+            waitFor("common") { has("2 · Canale nazionale 2") }
+            out.put("commonMs",(System.nanoTime()-common)/1_000_000)
             type("Canale nazionale")
             type("Sport Faro")
             waitFor("rareSearch") { has("200000 · Faro Sport") && !has("1 · Rai 1") }
@@ -91,10 +102,41 @@ object LiveSearchInspection {
             capture("groups")
             type("")
             waitFor("shortcuts") { has("Inizia entro 15 min") && has("Appena iniziati") }
+            // All fixture names have unknown quality. A temporary override must leave
+            // the permanent filter and typed number alone even on repeated searches.
+            prefs.setFilters(source.id,720,null)
+            type("01")
+            waitFor("filtered") { has("Cerca senza filtri") && has("HD") }
+            main { check(shown().filterIsInstance<TextView>().first { it.text=="Cerca senza filtri" }.performClick()) }
+            waitFor("bypassQuality") { has("Riapplica filtri") && has("1 · Rai 1") && edit()?.text.toString()=="01" }
+            check(prefs.quality(source.id)==720)
+            capture("filter")
+            prefs.setFilters(source.id,oldQuality,oldMarket)
             main { activity.onBackPressedDispatcher.onBackPressed() }
             waitFor("closed") { edit()==null && !activity.isFinishing }
+            // This check needs the actual bundled catalogue and radio assets.
+            runBlocking(Dispatchers.IO) {
+                val channels=ChannelRepository(ctx,HttpClient())
+                val before=channels.liveGroupMatches("builtin","",0,15).rows
+                val quality=channels.live.quality("builtin")
+                val market=channels.live.market("builtin")
+                try {
+                    check(before.isNotEmpty())
+                    channels.live.setFilters("builtin",720,"no-such-market")
+                    check(channels.searchableBuiltins(null).isEmpty())
+                    check(before==channels.liveGroupMatches("builtin","",0,15).rows)
+                    check(channels.searchableBuiltins(before.first().first,ignoreFilters=true).isNotEmpty())
+                    out.put("groupWhenFiltered",true)
+                } finally {
+                    channels.live.setFilters("builtin",quality,market)
+                }
+            }
         } finally {
+            prefs.setFilters(source.id,oldQuality,oldMarket)
             main { if(!activity.isFinishing)activity.finish() }
+            // Instrumentation terminates the process right after this call. Wait for
+            // the restored filter to reach disk before the next 200k test starts.
+            check(ctx.getSharedPreferences("live_channels",0).edit().commit())
         }
         return out
     }

@@ -89,7 +89,14 @@ class MobileActivity : ComponentActivity() {
     private lateinit var playbackOptions: it.lumetv.app.ui.PlaybackOptionsPanel
     private lateinit var options: MobileOptionsView
     private lateinit var playlists: it.lumetv.app.ui.PersonalPlaylistsScreen
-    private lateinit var channelManagement: it.lumetv.app.ui.ChannelManagementScreen
+    private var channelManagement: it.lumetv.app.ui.ChannelManagementScreen?=null
+
+    private fun favoritesManager():it.lumetv.app.ui.ChannelManagementScreen {
+        return channelManagement ?: it.lumetv.app.ui.ChannelManagementScreen(this,lifecycleScope,repository,true).also {
+            channelManagement=it
+            root.addView(it,FrameLayout.LayoutParams(-1,-1))
+        }
+    }
     private lateinit var backup:it.lumetv.app.ui.PersonalBackupScreen
     private lateinit var companion:it.lumetv.app.ui.CompanionPhoneScreen
     private lateinit var homeSettings: it.lumetv.app.home.HomeChannelSettings
@@ -148,7 +155,7 @@ class MobileActivity : ComponentActivity() {
             }
         }
         liveTools=it.lumetv.app.ui.LiveTools(this,repository,::trackDialog,
-            {if(catalogLoaded)browse.liveEdited()},{channel->selectChannel(channel)}) {source,quality,market->
+            {if(catalogLoaded)browse.liveEdited(liveTools.lastEditedChannel)},{channel->selectChannel(channel)}) {source,quality,market->
                 browse.applyLiveFilters(source,quality,market)
             }
         reminders = ProgrammeReminders(this)
@@ -188,8 +195,9 @@ class MobileActivity : ComponentActivity() {
         playlists = it.lumetv.app.ui.PersonalPlaylistsScreen(this, lifecycleScope, repository.personal, true,
             {}, ::openPlayback, ::stopPlayback)
         root.addView(playlists, FrameLayout.LayoutParams(-1, -1))
-        channelManagement=it.lumetv.app.ui.ChannelManagementScreen(this,lifecycleScope,repository,true)
-        root.addView(channelManagement,FrameLayout.LayoutParams(-1,-1))
+        // A direct launch into an indexed Canali list does not need a second RecyclerView,
+        // drag controller, search field and collectors for the separate favourites manager.
+        if(!openingSavedChannels)favoritesManager()
         backup=it.lumetv.app.ui.PersonalBackupScreen(this,lifecycleScope,repository.personal,true,
             {player.refreshPreferences();renderData();renderOptions()},::renderOptions)
         root.addView(backup,FrameLayout.LayoutParams(-1,-1))
@@ -198,8 +206,10 @@ class MobileActivity : ComponentActivity() {
         root.addView(companion,FrameLayout.LayoutParams(-1,-1))
         playback.onWatchOnTv={player.snapshot.channel?.let(::watchOnTv)}
         browse.openRemote={launchGeneration++;launchQueue.consume(true);companion.show()}
-        browse.manageChannels=channelManagement::show
+        browse.manageChannels={favoritesManager().show()}
         browse.manageLive=liveTools::show
+        liveTools.manageFavorites=browse.manageChannels
+        browse.chooseLiveFilters=liveTools::chooseFilters
         playbackOptions = it.lumetv.app.ui.PlaybackOptionsPanel(this, true, player) { playback.setControlsVisible(true) }
         root.addView(playbackOptions, FrameLayout.LayoutParams(-1, -1))
         playback.onPlaybackOptions = { playbackOptions.show() }
@@ -236,7 +246,7 @@ class MobileActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val position=try {repository.personal.catalogPosition(channel,null,query)}
                     catch(cancelled:CancellationException){throw cancelled}
-                    catch(_:Exception){0}
+                    catch(_:Exception){-1}
                 restore(position)
             }
         }
@@ -261,7 +271,7 @@ class MobileActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {repository.personalization.revision.collect {if(catalogLoaded){renderData();refreshPicker?.invoke()}}}
-        channelManagement.restoreState(savedInstanceState)
+        channelManagement?.restoreState(savedInstanceState)
         backup.restoreState(savedInstanceState)
         if (showingOptions) { browse.visibility = View.GONE; options.setMiniPlayer(miniPlayer) }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -293,7 +303,7 @@ class MobileActivity : ComponentActivity() {
         updates = UpdateController(this, savedInstanceState, {
             catalogLoaded && showingCatalog && !showingOptions && !companion.isShowing && programmeDialog?.isShowing != true &&
                 channelsDialog?.isShowing != true && reminderDialog?.isShowing != true &&
-                catalogDialogs.none { it.isShowing } && !channelManagement.isShowing && !backup.isShowing && !browse.isSearching && !browse.isFiltering && !catalogPanels.isShowing
+                catalogDialogs.none { it.isShowing } && channelManagement?.isShowing!=true && !backup.isShowing && !browse.isSearching && !browse.isFiltering && !catalogPanels.isShowing
         }, notice = { version -> browse.showUpdate(version); if (showingOptions) renderOptions() })
         if (!openingSavedChannels || showingOptions) renderOptions()
         applySystemBars()
@@ -320,7 +330,7 @@ class MobileActivity : ComponentActivity() {
                     playbackOptions.back() -> Unit
                     companion.handleBack() -> Unit
                     backup.handleBack() -> Unit
-                    channelManagement.handleBack() -> Unit
+                    channelManagement?.handleBack()==true -> Unit
                     catalogPanels.handleBack() -> Unit
                     playlists.handleBack() -> Unit
                     showingOptions -> closeOptions()
@@ -413,7 +423,7 @@ class MobileActivity : ComponentActivity() {
 
     override fun onStop() {
         playbackOptions.hide()
-        channelManagement.cancelPendingMove()
+        channelManagement?.cancelPendingMove()
         updates.onStop()
         programmeDialog?.dismiss(); programmeDialog = null
         channelsDialog?.dismiss(); channelsDialog = null; refreshPicker = null
@@ -455,7 +465,7 @@ class MobileActivity : ComponentActivity() {
         catalogPanels.saveState(outState)
         outState.putInt("personal_page_offset",browse.catalogPager?.offset ?: 0)
         playlists.saveState(outState)
-        channelManagement.saveState(outState)
+        channelManagement?.saveState(outState)
         backup.saveState(outState)
         outState.putString("mobile_channel", current?.id)
         outState.putBoolean("mobile_catalog", showingCatalog)
@@ -540,7 +550,9 @@ class MobileActivity : ComponentActivity() {
         }
         actions[if(repository.isFavorite(channel))"Rimuovi dai preferiti" else "Aggiungi ai preferiti"]={toggleFavorite(channel)}
         if(!channel.isRadio && !channel.isVod){
-            actions["Modifica canale"]={liveTools.edit(channel,repository.live.group(channel.sourceId))}
+            actions["Modifica canale"]={
+                liveTools.edit(channel,if(fromCatalog)browse.channelGroup(channel) else repository.live.group(channel.sourceId))
+            }
             actions["Altre versioni"]={liveTools.variants(channel)}
         }
         actions["Guarda sulla TV"]={watchOnTv(channel)}
@@ -592,6 +604,7 @@ class MobileActivity : ComponentActivity() {
         programmeDialog?.dismiss(); channelsDialog?.dismiss()
         browse.hideKeyboard()
         val same = !restart && archiveEvent==null && player.snapshot.mode!=it.lumetv.core.PlaybackMode.ARCHIVE && player.snapshot.channel?.id == channel.id && player.snapshot.error == null
+        if(showingCatalog && !channel.isRadio && !channel.isVod)browse.rememberPlaybackPosition()
         if (!restorePause && !channel.isRadio) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         current = channel; showingCatalog = false; failed = false
         playback.restoreVideo()
@@ -614,6 +627,7 @@ class MobileActivity : ComponentActivity() {
         dismissOptions()
         val state = player.snapshot
         if (state.channel == null) { current?.let { selectChannel(it) }; return }
+        if(showingCatalog && !state.channel.isRadio && !state.channel.isVod)browse.rememberPlaybackPosition()
         catalogPanels.parkVideo()
         if (!state.audioOnly) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         current = state.channel
@@ -663,6 +677,7 @@ class MobileActivity : ComponentActivity() {
     }
 
     private fun showCatalog(section: MobileSection? = null) {
+        val returning=!showingCatalog
         dismissOptions()
         programmeDialog?.dismiss(); channelsDialog?.dismiss()
         showingCatalog = true
@@ -671,7 +686,9 @@ class MobileActivity : ComponentActivity() {
         if (section != null) browse.navigate(section)
         miniPlayer.bind(player.snapshot, playback.video)
         browse.invalidateChannelWindow()
-        renderData(); applySystemBars(); updatePip()
+        renderData()
+        if(returning)browse.restorePlaybackPosition()
+        applySystemBars(); updatePip()
         root.post { updates.maybePrompt() }
     }
 
@@ -1104,7 +1121,7 @@ class MobileActivity : ComponentActivity() {
         when (option) {
             MobileOption.PLAYLISTS -> { playlists.bindPlayback(player.snapshot.channel != null); playlists.show() }
             MobileOption.METADATA -> it.lumetv.app.ui.VideoMetadataPanel(this,repository.personal,lifecycleScope,true).show()
-            MobileOption.CHANNELS -> channelManagement.show()
+            MobileOption.CHANNELS -> favoritesManager().show()
             MobileOption.BACKUP -> {launchGeneration++;launchQueue.consume(true);backup.show()}
             MobileOption.COMPANION -> {launchGeneration++;launchQueue.consume(true);companion.show()}
             MobileOption.INTERFACE -> trackDialog(InterfacePreferences.choose(this, ::changeInterface))

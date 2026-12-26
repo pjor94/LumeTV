@@ -19,6 +19,7 @@ import it.lumetv.app.data.DiscoveryProgramme
 import it.lumetv.app.data.GuideRepository
 import it.lumetv.app.data.Programme
 import it.lumetv.app.data.ProgrammeReminders
+import it.lumetv.app.data.LiveMatching
 import it.lumetv.app.data.LiveProgrammeHit
 import it.lumetv.app.data.LiveSearchSlice
 import it.lumetv.app.data.LiveTimeFilter
@@ -81,6 +82,22 @@ private class LiveSearchPanel(
     private val clear=button("Cancella"){ search.setText("");search.requestFocus() }
     private val scopeButton=button("Lista"){ changeScope() }
     private val typeButton=button("Tutto"){ chooseType() }
+    private var ignoreFilters=false
+    private var anyGuide=false
+    private val filterAction=button("Cerca senza filtri") {
+        ignoreFilters=!ignoreFilters
+        refresh()
+    }
+    private val filterSummary=TvStyle.text(activity,"",14f,TvStyle.muted).apply {
+        gravity=Gravity.CENTER_VERTICAL
+        maxLines=2
+        ellipsize=android.text.TextUtils.TruncateAt.END
+    }
+    private val filters=LinearLayout(activity).apply {
+        gravity=Gravity.CENTER_VERTICAL
+        addView(filterSummary,LayoutParams(0,-2,1f))
+        addView(filterAction,LayoutParams(-2,rowHeight))
+    }
     private val quick=mutableMapOf<Matches,TextView>()
     private val progress=TvStyle.text(activity,"",14f,TvStyle.muted).apply {
         minimumHeight=activity.dp(28)
@@ -161,6 +178,7 @@ private class LiveSearchPanel(
         options.addView(typeButton,LayoutParams(0,rowHeight,1f))
         options.addView(scopeButton,LayoutParams(0,rowHeight,1f))
         panel.addView(options)
+        panel.addView(filters)
         panel.addView(list,LayoutParams(-1,0,1f))
         panel.addView(progress)
         search.setOnEditorActionListener { _,action,_->
@@ -184,14 +202,15 @@ private class LiveSearchPanel(
 
     private fun selectChannel(channel:Channel) {
         repository.live.remember(origin,term())
-        repository.live.selectGroupForZap(channel.sourceId,selected.group)
+        repository.live.selectGroupForZap(channel.sourceId,selected.group,ignoreFilters)
         host.back()
         watch(channel)
     }
 
     private fun openGroup(source:String,name:String) {
         repository.live.remember(origin,term())
-        if(source==origin && !source.isBuiltinTv) {
+        if(source==origin && !source.isBuiltinTv && !ignoreFilters &&
+            repository.live.quality(source)==null && repository.live.market(source)==null) {
             host.back()
             applyToCatalog("",name)
         } else {
@@ -227,6 +246,31 @@ private class LiveSearchPanel(
         if(terms.isNotEmpty())results.append(LiveResult("Cancella cronologia") { repository.live.clearHistory(origin);refresh() })
     }
 
+    private fun showFilters(requested:List<String>) {
+        val active=requested.mapNotNull { id ->
+            val choices=listOfNotNull(repository.live.quality(id)?.let(LiveMatching::qualityLabel),
+                repository.live.market(id)?.uppercase(Locale.ROOT))
+            if(choices.isEmpty())null else
+                (if(selected.source==null)sourceName(id)+" · " else "")+choices.joinToString(" · ")
+        }
+        filters.visibility=if(active.isEmpty() || mode==Matches.GROUPS)View.GONE else View.VISIBLE
+        if(active.isEmpty())ignoreFilters=false
+        if(filters.visibility!=View.VISIBLE)return
+        val applied=active.joinToString("   /   ")
+        filterSummary.text=if(ignoreFilters)"Filtri sospesi" else applied
+        filterSummary.contentDescription=if(ignoreFilters)"Filtri sospesi · $applied" else "Filtri attivi · $applied"
+        filterAction.text=if(ignoreFilters)"Riapplica filtri" else "Cerca senza filtri"
+        filterAction.contentDescription="${filterAction.text} · $applied"
+        if(active.size>1)filterSummary.setOnClickListener {
+            dialog?.dismiss()
+            dialog=AlertDialog.Builder(activity).setTitle("Filtri per lista").setMessage(active.joinToString("\n"))
+                .setPositiveButton("Chiudi",null).show()
+        } else filterSummary.setOnClickListener(null)
+        filterSummary.isClickable=active.size>1
+        filterSummary.isFocusable=active.size>1
+        filterSummary.background=if(active.size>1)TvStyle.focusBackground(activity) else null
+    }
+
     private fun refresh(typing:Boolean=false,paging:Boolean=false) {
         job?.cancel()
         val version=++generation
@@ -251,10 +295,12 @@ private class LiveSearchPanel(
         results.clear()
         list.scrollToPosition(0)
         progress.visibility=View.GONE
-        if(mode==Matches.ALL && text.isBlank()) { history();return }
         progress.text="Cerco…"
         progress.visibility=View.VISIBLE
         val requested=selected.source?.let { listOf(it) } ?: sources.keys.sortedBy { it!=origin }
+        showFilters(requested)
+        anyGuide=false
+        if(mode==Matches.ALL && text.isBlank()) { progress.visibility=View.GONE;history();return }
         val sections=if(mode!=Matches.ALL)listOf(mode) else buildList {
             add(Matches.CHANNELS)
             if(!exact)add(Matches.GROUPS)
@@ -291,7 +337,7 @@ private class LiveSearchPanel(
                             catch(cancelled:CancellationException) { throw cancelled }
                             catch(_:Exception) { /* Optional local suggestions never replace a valid group or guide match. */ }
                         }
-                        if(selected.source==origin && mode!=Matches.GROUPS && text.isNotBlank() && any && byNumber) {
+                        if(selected.source==origin && mode!=Matches.GROUPS && text.isNotBlank() && any && byNumber && !ignoreFilters) {
                             results.append(LiveResult("Mostra in Canali","Mantieni ricerca e gruppo") {
                                 repository.live.remember(origin,text)
                                 host.back()
@@ -335,8 +381,8 @@ private class LiveSearchPanel(
         val suggestions=withContext(Dispatchers.IO) {
             val sample=when {
                 id==null -> emptyList()
-                id.isBuiltinTv -> repository.searchableBuiltins(group).map { it.name }
-                else -> repository.liveChannelMatches(id,group,"",false,0,32).rows.map { it.name }
+                id.isBuiltinTv -> repository.searchableBuiltins(group,ignoreFilters).map { it.name }
+                else -> repository.liveChannelMatches(id,group,"",false,0,32,ignoreFilters).rows.map { it.name }
             }
             liveSuggestions(text,history.asSequence()+sample.asSequence())
         }
@@ -344,9 +390,11 @@ private class LiveSearchPanel(
     }
 
     private fun guideMessage():String {
-        val status=guide.personal.state.value.firstOrNull { it.sourceId==selected.source }
+        val statuses=guide.personal.state.value.filter { selected.source==null || it.sourceId==selected.source }
+        val status=statuses.singleOrNull()?.takeIf { selected.source!=null }
         return when {
-            status?.refreshing==true -> "La guida si sta aggiornando. Riprova tra poco."
+            statuses.any { it.refreshing } -> "La guida si sta aggiornando. Riprova tra poco."
+            !anyGuide -> "Guida non disponibile. Controlla la guida della lista."
             status?.matched==0 -> "Nessun canale associato alla guida. Controlla la guida della lista."
             else -> "Nessun programma trovato nella guida disponibile."
         }
@@ -362,7 +410,7 @@ private class LiveSearchPanel(
         val rows=mutableListOf<LiveResult>()
         val page:LiveSearchSlice<*> = when(kind) {
             Matches.CHANNELS -> withContext(Dispatchers.IO) {
-                repository.liveChannelMatches(id,group,text,exact,skip,size)
+                repository.liveChannelMatches(id,group,text,exact,skip,size,ignoreFilters)
             }.also { page->
                 page.rows.forEach { channel->
                     val label=channelLabel(channel)
@@ -378,8 +426,9 @@ private class LiveSearchPanel(
                 }
             }
             else -> withContext(Dispatchers.IO) {
-                repository.liveSchedule(guide,id,group,text,requireNotNull(kind.time),instant,skip,size)
+                repository.liveSchedule(guide,id,group,text,requireNotNull(kind.time),instant,skip,size,ignoreFilters=ignoreFilters)
             }.also { page->
+                if(page.guideAvailable)anyGuide=true
                 page.rows.forEach { hit-> rows+=programme(hit,source,text) }
             }
         }

@@ -72,7 +72,7 @@ object ChannelPersonalizationInspection {
         }?.let {if(!mobile)it.requestFocus();it.performClick()}==true}}
         fun back()=main {activity.onBackPressedDispatcher.onBackPressed()}
         val repo=main {field("repository") as ChannelRepository}
-        var editor=main {field("channelManagement") as ChannelManagementScreen}
+        lateinit var editor:ChannelManagementScreen
         fun list()=all(editor).filterIsInstance<RecyclerView>().single()
         fun row(position:Int)=list().findViewHolderForAdapterPosition(position)?.itemView?.findViewWithTag<View>("channel_action")
         fun openRow(position:Int){await("row $position is loaded"){row(position)?.let {view->if(!mobile)view.requestFocus();view.performClick()}==true}}
@@ -92,7 +92,12 @@ object ChannelPersonalizationInspection {
             }
             capture("01-phone-navigation")
             click(content,"Gestisci canali e preferiti")
+            await("the quick shortcut opens the same live editor as Filtri") {
+                all(content).filterIsInstance<TextView>().any {it.isShown && it.text.toString()=="Strumenti"}
+            }
+            click(content,"Preferiti")
         } else {click(content,"Opzioni");click(content,"Canali e preferiti")}
+        editor=main {field("channelManagement") as ChannelManagementScreen}
         editorReady(3)
         verify("management rows occupy the full list width"){list().findViewHolderForAdapterPosition(0)?.itemView?.width==list().width-list().paddingLeft-list().paddingRight}
         capture("02-favorites")

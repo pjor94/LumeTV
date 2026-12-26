@@ -47,7 +47,10 @@ internal class TvChannelDetails(
     private var artworkId: String? = null
     private val detail = LinearLayout(context).apply { orientation = VERTICAL }
     private val identityLogo = ChannelLogoView(context, logos, compact = true, fallbackIcon = true)
-    private val identity = label(14f, TvStyle.white, bold = true)
+    private val identity = label(14f, TvStyle.white, bold = true).apply {
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val group = label(12f, TvStyle.accent).apply { tag = "tv_channel_group" }
     private val synopsis = label(if (narrow) 12f else 14f).apply {
         tag = "tv_channel_synopsis"

@@ -35,9 +35,9 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Canali nella 0.15.0-beta.4
+## Canali nella 0.15.0-beta.7
 
-La [beta.4](https://github.com/pjor94/LumeTV/releases/tag/v0.15.0-beta.4) aggiunge ordine personalizzato per lista e gruppo, numerazione, varianti e ricerca di canali e programmi. Su TV apri **Gestisci** sopra la griglia a tre colonne. Sul telefono scegli **Filtri → Gestisci canali**. La [guida a Canali](docs/CANALI-0.15.0.md) spiega come spostare una diretta, impostare un PIN e trasferire le modifiche su un altro dispositivo.
+Con la [beta.7](https://github.com/pjor94/LumeTV/releases/tag/v0.15.0-beta.7) puoi vedere i canali vicini prima di spostare una diretta. Su TV apri **Gestisci** e usa le frecce. Sul telefono tocca **Gestisci** accanto a Recenti per trascinare una diretta o selezionarne più di una. La [guida a Canali](docs/CANALI-0.15.0.md) spiega come annullare una modifica, sospendere i filtri durante la ricerca e organizzare liste grandi.
 
 ## Programma beta nella 0.14.1
 

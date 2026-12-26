@@ -9,6 +9,8 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.R
 import it.lumetv.app.data.ChannelLogoRepository
@@ -63,6 +65,10 @@ class MobileChannelAdapter(
             isClickable = true; isFocusable = true
             background = MobileStyle.ripple(context)
             TvStyle.buttonSemantics(this)
+            if(viewType==1){
+                ViewCompat.replaceAccessibilityAction(this,AccessibilityActionCompat.ACTION_LONG_CLICK,
+                    "Azioni del canale"){ view,_->view.isLongClickable && view.performLongClick() }
+            }
         }
         val logo = ChannelLogoView(context, logos, compact = true, fallbackIcon=viewType==1)
         val size=context.dp(if(viewType==1)40 else 48)
@@ -118,6 +124,7 @@ class MobileChannelAdapter(
             holder.row.setOnClickListener {if(failed)holder.bindingAdapterPosition.takeIf {it>=items.size}?.let {catalog?.retry(it-items.size)}}
             holder.row.isClickable=failed
             holder.row.setOnLongClickListener(null)
+            holder.row.isLongClickable=false
             return
         }
         holder.logo.visibility=View.VISIBLE;holder.favorite.visibility=View.VISIBLE

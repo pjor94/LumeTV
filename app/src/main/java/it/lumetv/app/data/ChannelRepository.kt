@@ -14,6 +14,7 @@ class ChannelRepository(context: Context, private val http: Transport) {
     private class BuiltinCache {
         val loading = Mutex()
         val refreshing = Mutex()
+        @Volatile var livePage:WarmLive?=null
         @Volatile var channels: List<Channel>? = null
     }
     companion object {
@@ -129,26 +130,46 @@ class ChannelRepository(context: Context, private val http: Transport) {
     internal suspend fun backupBuiltins():List<Channel> = builtins()
 
     private data class WarmLive(val request:PersonalCatalogQuery,val epoch:Long,val revision:Long,val page:PersonalLibraryPage)
-    @Volatile private var firstLive:WarmLive?=null
-    /** Start reading the active source while Android constructs the view hierarchy. One page,
-     * scoped to this activity. Never hold a second copy of the complete catalogue. */
+    private val firstPageLock=Mutex()
+
+    /** The activity prefetch and the visible pager can arrive in either order. Coalesce
+     * only their first page. Never serialize search, zapping, prefetch of later pages or VOD. */
     internal suspend fun warmLivePage(source:String){
         if(!PersonalPlaylistStore.validId(source) || personal.firstLivePage(source)==null)return
         val request=live.query(PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV,group=live.group(source)))
-        if(request.order !in setOf(LiveOrder.ORIGINAL,LiveOrder.NUMBER,LiveOrder.CUSTOM) ||
+        // Avoid starting a derived index for a speculative launch (e.g. resume playback).
+        if(request.order in setOf(LiveOrder.AZ,LiveOrder.ZA,LiveOrder.QUALITY) ||
             request.quality!=null || request.market!=null)return
-        val epoch=personal.version.value
-        val revision=personalization.revision.value
-        val page=try{personal.catalog(request)}
-            catch(e:CancellationException){throw e}
-            catch(_:Exception){return}
-        firstLive=WarmLive(request,epoch,revision,page)
+        try { firstLivePage(request) }
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){ /* The foreground pager can retry and show its own error. */ }
     }
-    internal fun takeFirstLive(query:PersonalCatalogQuery):Pair<List<Channel>,Int>? {
-        val warm=firstLive ?: return null
-        firstLive=null
-        if(query!=warm.request || warm.epoch!=personal.version.value || warm.revision!=personalization.revision.value)return null
-        return warm.page.rows to warm.page.total
+
+    private fun cachedLivePage(query:PersonalCatalogQuery):PersonalLibraryPage? {
+        val warm=shared.livePage ?: return null
+        if(query!=warm.request || warm.epoch!=personal.version.value || warm.revision!=personalization.revision.value ||
+            query.source==null || query.editsKey!=live.edits.export(query.source))return null
+        return warm.page
+    }
+
+    internal fun takeFirstLive(query:PersonalCatalogQuery):Pair<List<Channel>,Int>? =
+        cachedLivePage(query)?.let { it.rows to it.total }
+
+    /** At most one page of display rows per process. A change to the source, edits, age
+     * restrictions, filters or order must never resurrect the previous view. */
+    internal suspend fun firstLivePage(query:PersonalCatalogQuery):PersonalLibraryPage {
+        if(!query.liveTv || query.source==null || query.text.isNotBlank() || query.offset!=0 ||
+            query.ids!=null || query.includeHidden || query.includeBuiltin || query.favoriteOrder ||
+            query.number!=null || query.limit!=200)return catalog(query)
+        return firstPageLock.withLock {
+            cachedLivePage(query)?.let {return@withLock it}
+            val epoch=personal.version.value
+            val revision=personalization.revision.value
+            val page=personal.catalog(query)
+            if(epoch==personal.version.value && revision==personalization.revision.value &&
+                query.editsKey==live.edits.export(query.source))shared.livePage=WarmLive(query,epoch,revision,page)
+            page
+        }
     }
 
     /** Canali can bind its saved personal page before parsing unrelated built-in catalogues. */

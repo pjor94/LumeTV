@@ -3,9 +3,13 @@ package it.lumetv.app.playlists
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import it.lumetv.app.MobileActivity
@@ -27,6 +31,8 @@ object LiveEditorInspection {
         val source=repo.state.value.single {it.count==200000 && it.name=="Dirette sintetiche"}.id
         val prefs=LivePreferences(ctx)
         val store=ctx.getSharedPreferences("live_channels",0)
+        val shared=ctx.getSharedPreferences("lume",0)
+        val previousLayout=shared.getString("channel_layout",null)
         val original=store.all.filterKeys {it.startsWith("$source/")}
         val q=PersonalCatalogQuery(source=source,kind=MediaKind.TV)
         val result=JSONObject().put("phone",phone)
@@ -91,6 +97,22 @@ object LiveEditorInspection {
             runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             Thread.sleep(260)
         }
+        fun dragUp() {
+            val handle=nodes().single {it.contentDescription?.startsWith("Trascina per spostare")==true}
+            val bounds=Rect().also(handle::getBoundsInScreen)
+            val down=SystemClock.uptimeMillis()
+            fun send(action:Int,delta:Float) {
+                val event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,
+                    bounds.exactCenterX(),bounds.exactCenterY()-bounds.height()*delta,0)
+                event.source=InputDevice.SOURCE_TOUCHSCREEN
+                try {check(ui.injectInputEvent(event,true))} finally {event.recycle()}
+                Thread.sleep(60)
+            }
+            send(MotionEvent.ACTION_DOWN,0f)
+            send(MotionEvent.ACTION_MOVE,0.3f)
+            send(MotionEvent.ACTION_MOVE,1.25f)
+            send(MotionEvent.ACTION_UP,1.25f)
+        }
         fun editor(){
             wait("Catalogo"){visible("Canale nazion")}
             if(phone)click("Filtri")
@@ -123,13 +145,80 @@ object LiveEditorInspection {
             open()
             editor()
             capture("list")
+            if(phone){
+                val firstTwo=runBlocking(Dispatchers.IO){repo.catalog(q.copy(limit=2)).rows.map {it.id}}
+                check(firstTwo.size==2)
+                fun selection(){
+                    wait("Primi due"){visible("1 · Rai 1") && visible("2 · Canale nazionale 2")}
+                    click("Seleziona")
+                    click("2 · Canale nazionale 2",true)
+                    click("1 · Rai 1",true)
+                    wait("Selezione multipla"){visible("Azioni (2)")}
+                }
+                selection()
+                capture("multi")
+                click("Azioni (2)")
+                click("Nascondi")
+                click("Nascondi")
+                val layout=ChannelPersonalization.get(ctx)
+                wait("Nascosti"){layout.hiddenIds.containsAll(firstTwo) && visible("Annulla modifica")}
+                click("Annulla modifica")
+                wait("Ripristino visibilità"){firstTwo.none(layout.hiddenIds::contains)}
+                result.put("multiHide",true)
+                selection()
+                click("Azioni (2)")
+                click("Aggiungi a un gruppo")
+                click("Crea un gruppo")
+                enter("Campione")
+                click("Salva")
+                wait("Gruppo"){firstTwo.all {"Campione" in prefs.edits.entry(source,it).groups}}
+                click("Annulla modifica")
+                wait("Annulla gruppo"){"Campione" !in prefs.edits.groups(source)}
+                result.put("multiGroup",true)
+                selection()
+                click("Azioni (2)")
+                click("Sposta in ordine di selezione")
+                wait("Selezione"){visible("Posizione da")}
+                enter("10")
+                click("Salva")
+                wait("Blocco di due canali"){prefs.order(source)==LiveOrder.CUSTOM && visible("Annulla modifica")}
+                val moved=runBlocking(Dispatchers.IO){repo.catalog(prefs.query(q).copy(offset=9,limit=2)).rows}
+                check(moved.map {it.displayNumber}==listOf(2,1))
+                click("Annulla modifica")
+                wait("Annulla spostamento multiplo"){prefs.order(source)==LiveOrder.ORIGINAL}
+                result.put("multiMove",true)
+            }
             enter("Faro Sport")
             wait("Risultati"){visible("200000 · Faro Sport")}
             click("200000 · Faro Sport",true)
             click("Sposta canale")
             wait("Spostamento"){visible("Posizione da")}
             capture("move")
+            if(!phone){
+                runner.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
+                back()
+                wait("Spostamento annullato"){visible("200000 · Faro Sport") && !visible("Posizione da")}
+                check(prefs.edits.position(source,last.id)==null)
+                result.put("backCancels",true)
+                click("200000 · Faro Sport",true)
+                click("Sposta canale")
+                wait("Nuovo spostamento"){visible("Posizione da")}
+            }
+            if(phone)dragUp() else runner.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
+            wait("Un posto indietro"){nodes().any {it.isEditable && it.text?.toString()=="199999"}}
+            if(phone)click("Salva") else runner.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            wait("Posizione 199999"){prefs.edits.position(source,last.id)==199999 && visible("Annulla modifica")}
+            result.put(if(phone)"drag" else "dpad",true)
+            click("Annulla modifica")
+            wait("Annullamento"){prefs.order(source)==LiveOrder.ORIGINAL && prefs.edits.position(source,last.id)==null}
+            result.put("undo",true)
+            enter("Faro Sport")
+            click("200000 · Faro Sport",true)
+            click("Sposta canale")
+            wait("Spostamento diretto"){visible("Posizione da")}
             enter("2")
+            wait("Vicini"){visible("Rai 1") && visible("Posto 2 · n. 200000") && visible("Canale nazionale 2")}
+            capture("preview")
             click("Salva")
             wait("Posizione 2"){prefs.edits.position(source,last.id)==2 && visible("Faro Sport")}
             result.put("move",true)
@@ -176,6 +265,7 @@ object LiveEditorInspection {
             throw e
         }finally{
             finish()
+            if(phone)shared.edit().putString("channel_layout",previousLayout).commit()
             val writer=store.edit()
             store.all.keys.filter {it.startsWith("$source/")}.forEach(writer::remove)
             original.forEach {(key,value)->when(value){

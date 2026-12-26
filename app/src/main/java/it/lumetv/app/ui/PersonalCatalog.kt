@@ -29,7 +29,11 @@ class PersonalCatalog(scope:CoroutineScope,private val repository:PersonalPlayli
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<PersonalCatalogQuery,Int>?)=size>12
     }
     // Recording a play changes the ranking but should not erase the scroll anchor.
-    private fun positionKey(query:PersonalCatalogQuery)=query.copy(ids=query.ids?.let {emptySet()},popular=emptyList())
+    private fun positionKey(query:PersonalCatalogQuery)=query.copy(
+        ids=query.ids?.let {emptySet()},popular=emptyList(),
+        // Keep only the viewport here. bind() below still keys page data on every edit.
+        editsKey=if(query.liveTv)"" else query.editsKey
+    )
     val offset get()=data.anchor
     val total get()=data.size
     val rows get()=data.cached
@@ -39,10 +43,20 @@ class PersonalCatalog(scope:CoroutineScope,private val repository:PersonalPlayli
         if(query!=lastQuery)lastQuery?.let {positions[positionKey(it)]=data.anchor}
         val position=restoredPosition ?: if(query==lastQuery)data.anchor else positions[positionKey(query)] ?: 0
         val immediate = query.kind==it.lumetv.core.MediaKind.TV && query.content==it.lumetv.core.PlaylistContentKind.LIVE && query.text.isBlank()
+        val delay=when {
+            immediate -> 0L
+            query.liveTv && it.lumetv.app.data.liveNumber(query.text)!=null -> 55L
+            else -> 120L
+        }
         val reset=data.bind(Triple(query,repository.version.value,channels?.personalization?.revision?.value),
-            position,seed=if(immediate && position==0)channels?.takeFirstLive(query) else null,delayMs=if(immediate) 0 else 120) {offset->
+            position,seed=if(immediate && position==0)channels?.takeFirstLive(query) else null,delayMs=delay) {offset->
             val request=query.copy(offset=offset,limit=data.blockSize)
-            (channels?.catalog(request) ?: repository.catalog(request)).let {it.rows to it.total}
+            val page=when {
+                channels==null -> repository.catalog(request)
+                immediate && offset==0 -> channels.firstLivePage(request)
+                else -> channels.catalog(request)
+            }
+            page.rows to page.total
         }
         if(reset){restoredPosition=null;lastQuery=query}
         return reset

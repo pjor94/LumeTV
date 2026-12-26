@@ -14,6 +14,8 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
     constructor(context:Context,scope:CoroutineScope,mobile:Boolean,label:(T)->String,choose:(T)->Unit):
         this(context,scope,mobile,120L,label,choose)
     var onLongClick:((T)->Unit)?=null
+    var resultLabel:((Int)->String)?=null
+    var rowSummary:((T,Int)->String)?=null
     var description:((T)->String)?=null
     val view=LinearLayout(context).apply {orientation=LinearLayout.VERTICAL}
     private val count=TvStyle.text(context,"Carico…",14f,TvStyle.muted)
@@ -36,8 +38,11 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
             catalog.ensure(position)
             val item=catalog.peek(position)
             val failed=catalog.failedAt(position)
-            holder.row.bind(item?.let(label) ?: if(failed)"Riprova a caricare" else "Caricamento…")
-            holder.row.contentDescription=item?.let(description ?: label) ?: "${if(failed)"Riprova a caricare" else "Caricamento"}, elemento ${position+1}"
+            val secondary=item?.let {rowSummary?.invoke(it,position)}.orEmpty()
+            holder.row.bind(item?.let(label) ?: if(failed)"Riprova a caricare" else "Caricamento…",secondary)
+            holder.row.contentDescription=item?.let(description ?: label)?.let {title->
+                if(secondary.isEmpty())title else "$title · $secondary"
+            } ?: "${if(failed)"Riprova a caricare" else "Caricamento"}, elemento ${position+1}"
             holder.row.setOnClickListener {
                 val current=holder.bindingAdapterPosition
                 if(current!=RecyclerView.NO_POSITION) {
@@ -69,7 +74,11 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
         if(!closed) {
             if(change.sizeChanged)adapter.notifyDataSetChanged()
             else if(change.start<catalog.size)adapter.notifyItemRangeChanged(change.start,change.count.coerceAtMost(catalog.size-change.start))
-            count.text=when {catalog.size>0->"${catalog.size} risultati";catalog.hasError->"Impossibile caricare. Premi qui per riprovare.";else->"Nessun risultato"}
+            count.text=when {
+                catalog.size>0 -> resultLabel?.invoke(catalog.size) ?: "${catalog.size} risultati"
+                catalog.hasError -> "Impossibile caricare. Premi qui per riprovare."
+                else -> "Nessun risultato"
+            }
             count.isFocusable=catalog.hasError && catalog.size==0;count.isClickable=count.isFocusable
             count.minimumHeight=context.dp(if(count.isFocusable)48 else 32)
             count.background=if(count.isFocusable)TvStyle.focusBackground(context) else null
@@ -97,4 +106,5 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
         }
     }
     fun close(){closed=true;catalog.close()}
+    fun focusOnLoad(position:Int){if(!mobile)pendingFocus=position}
 }

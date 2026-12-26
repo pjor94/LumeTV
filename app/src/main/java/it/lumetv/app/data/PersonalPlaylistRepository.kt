@@ -438,7 +438,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         liveRead(q) { selected, request, _, signal ->
             val stored = selected.singleOrNull() ?: return@liveRead LiveSearchSlice(emptyList(),false,0)
             val guide = PersonalGuideStore(File(app.filesDir,"personal-guides")).file(stored.source.id)
-            store.searchGuide(stored,guide,request,text,now,time,count,liveEdits.layout(stored.source.id),signal)
+            store.searchGuide(stored,guide,request,text,now,time,count,liveEdits.layout(stored.source.id),signal,liveQueries)
         }
 
     suspend fun liveGroups(query:PersonalCatalogQuery,names:Set<String>?=null,hidden:Set<String> = emptySet(),
@@ -488,6 +488,13 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             }
         }}
     }
+    /** One consistent read for the editor, even when moving a whole selection. */
+    internal suspend fun liveMovePositions(rows:List<Channel>,query:PersonalCatalogQuery):Pair<Map<String,Int>,Map<String,Int>> =
+        liveRead(query.copy(text="",number=null,order=LiveOrder.CUSTOM)){selected,request,_,signal->
+            selected.singleOrNull()?.let {liveQueries.movePositions(it,rows,request,signal)}
+                ?: (emptyMap<String,Int>() to emptyMap<String,Int>())
+        }
+
     suspend fun catalogPosition(current:Channel,ids:Set<String>?=null,query:PersonalCatalogQuery?=null):Int {
         if(!current.isRadio && !current.isVod && ids==null) {
             val q=(query ?: PersonalCatalogQuery()).copy(source=current.sourceId,kind=MediaKind.TV,text="",number=null)

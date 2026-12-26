@@ -1,14 +1,14 @@
-# Canali su TV e smartphone · 0.15.0-beta.4
+# Canali su TV e smartphone · 0.15.0-beta.7
 
-Per ricevere le versioni di prova dalla 0.14.1 attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** su ciascun dispositivo. La beta.4 include anche le novità della beta.1. Le modifiche descritte qui riguardano le dirette di Canali.
+Per ricevere le versioni di prova dalla 0.14.1 attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** su ciascun dispositivo. Puoi aggiornare direttamente dalla beta.1 o dalla beta.4. Le modifiche descritte qui riguardano le dirette di Canali.
 
 ## Portare il canale 150.000 al decimo posto
 
 | Passaggio | TV | Smartphone |
 | --- | --- | --- |
-| Apri l’editor | Scegli **Gestisci** sopra la griglia. | Tocca **Filtri → Gestisci canali**. |
+| Apri l’editor | Scegli **Gestisci** sopra la griglia o **Altro → Gestisci canali** con poco spazio. | Tocca **Gestisci** accanto a Recenti o **Filtri → Gestisci canali**. |
 | Trova il canale | Cerca il nome o il numero, poi premi **OK** sul risultato. | Cerca il nome o il numero e tocca il risultato. |
-| Cambia posizione | Scegli **Sposta canale**. Inserisci `10` o usa **Su** e **Giù**, poi **Salva**. | Scegli **Sposta canale**, inserisci `10` e tocca **Salva**. |
+| Cambia posizione | Scegli **Sposta canale**. Tieni premuto **OK**, inserisci `10`, controlla i vicini e scegli **Salva**. | Scegli **Sposta canale**, inserisci `10` e tocca **Salva**. |
 | Verifica | Torna alla griglia. Anche **CH+** e **CH−** seguono l’ordine scelto. | Torna a Canali e verifica la decima riga. |
 
 Se è già visibile, tieni premuto **OK** sul canale o tieni premuta la riga sul telefono e scegli **Modifica canale**. Per metterlo per primo usa **Fissa in cima**.
@@ -16,6 +16,12 @@ Se è già visibile, tieni premuto **OK** sul canale o tieni premuta la riga sul
 **Posizione e numero sono indipendenti.** Lo spostamento attiva l’ordine **Personalizzato** e conserva il numero del telecomando. Con **Assegna numero** cambi la sintonia numerica. In caso di conflitto Lume chiede conferma e dà la precedenza all’assegnazione manuale. **Rinomina** cambia il nome locale.
 
 Per organizzare tutta la lista seleziona prima **Tutti i gruppi**. Se hai aperto un gruppo, lo spostamento riguarda il gruppo. Le posizioni si riferiscono alla selezione completa, anche quando usi la ricerca per trovare la diretta da spostare.
+
+## Anteprima e annullamento
+
+- **TV** · Per uno spostamento breve usa le frecce sulla griglia dell’anteprima. La scheda evidenziata mostra il nuovo posto. Conferma con **OK**, oppure premi **Indietro** per uscire senza salvare. Il numero sul telecomando rimane invariato.
+- **Smartphone** · Trascina la maniglia della riga evidenziata o scrivi il posto. Per muovere più canali scegli **Seleziona**, tocca fino a 100 dirette nell’ordine desiderato e apri **Azioni → Sposta in ordine di selezione**. Il posto scelto indica dove inizia il blocco. Puoi anche scegliere **Aggiungi a un gruppo** o **Nascondi**. Per gestire l’ordine dei soli preferiti apri **Gestisci → Preferiti**.
+- **Entrambi** · Nell’editor **Annulla modifica** agisce sull’ultima operazione compatibile nella sessione. Una nuova modifica sostituisce la precedente. Per una lista protetta serve il PIN. Se la configurazione è cambiata, riapri la lista e verifica l’ordine prima di intervenire.
 
 ## Ordinare e saltare avanti
 
@@ -40,6 +46,8 @@ In **Gestisci canali → Strumenti → Numerazione italiana** puoi scegliere l�
 Digita `01` per il numero 1, `Rai1` per Rai 1 o `Sport Faro` per Faro Sport. Lume riconosce le parole in ordine diverso. Togliere il testo conserva il gruppo. **Azzera filtri** permette di ripartire dalla lista completa.
 
 Su TV apri **Cerca → Ricerca completa** o **Altri filtri** sugli schermi più stretti. Sul telefono tocca la ricerca e poi **Ricerca completa**, oppure **Filtri → Cerca canali, gruppi e programmi**.
+
+Se vedi un filtro come **HD**, scegli **Cerca senza filtri** per includere anche le altre qualità e lingue. La ricerca mantiene il testo e rispetta canali nascosti e PIN. Con **Riapplica filtri** torni alle scelte salvate. Se avvii una diretta dalla ricerca senza filtri puoi continuare a cambiare canale nello stesso gruppo. La lista di partenza conserva i filtri. Sul telefono li puoi cambiare anche in **Filtri → Qualità e lingua**.
 
 - Scegli **Cerca anche nel nome** per cercare le cifre nel titolo. In caso di refusi i suggerimenti usano la cronologia e un campione limitato di nomi.
 - Seleziona un gruppo o una lista. Con più sorgenti puoi scegliere **Tutte le liste**. Le ricerche recenti sono cancellabili sul dispositivo.
@@ -72,4 +80,4 @@ Se apri una diretta da un gruppo, **CH+** e **CH−** seguono la selezione. Nell
 
 La prima importazione e la sostituzione di una lista leggono l’intero file. Alla riapertura Lume recupera le pagine necessarie dal catalogo salvato, con blocchi da 200 righe. La guida si aggiorna separatamente. L’ordine personalizzato memorizza le posizioni modificate. La corrispondenza dopo un aggiornamento dipende dalla possibilità di riconoscere i canali.
 
-Il primo uso di A–Z, qualità, paese o varianti può richiedere tempo per preparare gli indici locali. Lume li riutilizza fino all’aggiornamento della lista o alla pulizia della cache. Per aggiornare dalla beta.1 non occorre importare di nuovo.
+Il primo uso di A–Z, qualità, paese o varianti può richiedere tempo per preparare gli indici locali. Lume li riutilizza fino all’aggiornamento della lista o alla pulizia della cache. La ricerca completa mostra una prima selezione e permette di caricare altri risultati. Per aggiornare dalla beta.1 o dalla beta.4 non occorre importare di nuovo.

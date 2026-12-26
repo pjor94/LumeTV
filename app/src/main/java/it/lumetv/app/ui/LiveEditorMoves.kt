@@ -1,89 +1,67 @@
 package it.lumetv.app.ui
 
-import android.app.AlertDialog
-import android.text.InputFilter
-import android.text.InputType
-import android.view.Gravity
-import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import it.lumetv.app.data.*
-import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.BUILTIN_TV_SOURCE
 import it.lumetv.core.Channel
 import it.lumetv.core.MediaKind
 
-internal fun LiveEditor.move(channel:Channel,group:String?,top:Boolean) {
+internal fun LiveEditor.move(channel:Channel,group:String?,top:Boolean) =
+    moveSelection(listOf(channel),group,top) {}
+
+private data class MoveScope(
+    val total:Int,
+    val positions:Map<String,Int>,
+    val slots:Map<String,Int>,
+    val window:suspend (Int,Int)->List<Channel>
+)
+
+internal fun LiveEditor.moveSelection(rows:List<Channel>,group:String?,top:Boolean,finish:()->Unit) {
+    val channel=rows.first()
     val source=channel.sourceId
     val query=live.query(PersonalCatalogQuery(source=source,kind=MediaKind.TV,group=group,limit=1))
         .copy(order=LiveOrder.CUSTOM,quality=null,market=null)
+    fun revision()=repository.personal.state.value.firstOrNull { it.id==source && it.enabled }?.revision
+    val version=revision()
+    val hidden=repository.personalization.hiddenIds
     read("Cerco la posizione nella lista…",{
         if(channel.isPersonal){
-            val first=repository.personal.catalog(query)
-            val position=repository.personal.catalogPosition(channel,query=query)
-            // catalogPosition also returns zero for a stale selection after a refresh.
-            val missing=position==0 && first.rows.firstOrNull()?.id!=channel.id
-            (if(missing)-1 else position) to first.total
+            val total=repository.personal.catalog(query).total
+            val (positions,slots)=repository.personal.liveMovePositions(rows,query)
+            MoveScope(total,positions,slots) {offset,count->
+                repository.personal.catalog(query.copy(offset=offset,limit=count)).rows
+            }
         }else{
-            val rows=builtinChannels(query)
-            rows.indexOfFirst {it.id==channel.id} to rows.size
+            val all=builtinChannels(query)
+            val index=all.mapIndexed { i,row->row.id to i }.toMap()
+            val active=edits.layout(source).slots(group).filterKeys {it in index}
+            val slots=customSlots(active,all.size).entries.associate { (index,id)->id to index+1 }
+            MoveScope(all.size,index,slots) {offset,count->
+                all.subList(offset.coerceAtMost(all.size),(offset+count).coerceAtMost(all.size))
+            }
         }
-    }) { (index,count)->
-        if(index !in 0 until count){
-            notifyUser("Canale non presente nella selezione. Riprova in Tutti.")
+    }) { context->
+        val origins=rows.associate {it.id to ((context.positions[it.id] ?: -1)+1)}
+        if(origins.size!=rows.size || origins.values.distinct().size!=rows.size ||
+            origins.values.any {it !in 1..context.total}){
+            notifyUser("Selezione non più disponibile. Riprova in Tutti.")
             return@read
         }
-        val origin=index+1
-        val label=group ?: sourceName(source)
+        val label=if(rows.size==1)channel.name else "${rows.size} canali"
         fun apply(target:Int) {
-            save("${channel.name} · Posizione $target",target-1){
-                edits.move(source,channel.id,target,group,origin)
+            if(version!=revision() || (channel.isPersonal && version==null) ||
+                edits.export(source)!=query.editsKey || hidden!=repository.personalization.hiddenIds){
+                notifyUser("La lista è cambiata. Riapri lo spostamento.")
+                return
+            }
+            finish()
+            save("$label · Posizione $target",target-1){
+                edits.insert(source,group,LiveInsertion(origins,target),context.slots)
             }
         }
-        if(top){
-            apply(1)
-            return@read
-        }
-        val row=LinearLayout(activity).apply {
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(activity.dp(12),0,activity.dp(12),0)
-        }
-        val field=EditText(activity).apply {
-            contentDescription="Posizione"
-            inputType=InputType.TYPE_CLASS_NUMBER
-            filters=arrayOf(InputFilter.LengthFilter(7))
-            imeOptions=EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            gravity=Gravity.CENTER
-            setSingleLine()
-            setText(origin.toString())
-            minimumHeight=activity.dp(48)
-        }
-        fun step(amount:Int) {
-            val value=field.text.toString().toIntOrNull() ?: origin
-            field.setText((value+amount).coerceIn(1,count).toString())
-            field.selectAll()
-        }
-        row.addView(CatalogPanelStyle.button(activity,mobile,"Su"){step(-1)},LayoutParams(-2,-2))
-        row.addView(field,LayoutParams(0,-2,1f))
-        row.addView(CatalogPanelStyle.button(activity,mobile,"Giù"){step(1)},LayoutParams(-2,-2))
-        val window=AlertDialog.Builder(activity).setTitle("Sposta ${channel.name}")
-            .setMessage("$label · Ordine personalizzato\nPosizione da 1 a $count. Il numero sul telecomando rimane invariato.")
-            .setView(row).setPositiveButton("Salva",null).setNegativeButton("Annulla",null).show()
-        val ok=window.getButton(AlertDialog.BUTTON_POSITIVE)
-        ok.setOnClickListener {
-            val target=field.text.toString().toIntOrNull()
-            if(target==null || target !in 1..count) {
-                field.error="Scegli una posizione da 1 a $count"
-                field.requestFocus()
-            } else {
-                window.dismiss()
-                apply(target)
-            }
-        }
-        field.setOnEditorActionListener {_,action,_ ->if(action==EditorInfo.IME_ACTION_DONE)ok.performClick() else false}
-        field.requestFocus()
-        field.selectAll()
+        if(top)apply(1)
+        else LiveEditorMovePreview(this,rows,group,origins,context.total,context.window,::apply).show()
     }
 }
 
@@ -137,7 +115,9 @@ internal fun LiveEditor.hidden(source:String) {
     val picker=ContinuousPicker(activity,scope,mobile,label={it:HiddenChannel ->it.name}){row->
         confirm("Mostrare ${row.name}?", "Il canale tornerà nelle liste in cui è disponibile.","Mostra"){
             host.back()
-            save("Canale ripristinato"){repository.personalization.restore(row.id)}
+            save("Canale ripristinato",reverse={repository.personalization.changeLiveHidden(listOf(row),true)}){
+                repository.personalization.changeLiveHidden(listOf(row),false)
+            }
         }
     }
     fun reload(text:String) {
@@ -149,6 +129,7 @@ internal fun LiveEditor.hidden(source:String) {
     lateinit var search:EditText
     search=CatalogPanelStyle.search(activity,"Cerca nei nascosti"){reload(search.text.toString())}
     panel.addView(search,LayoutParams(-1,-2))
+    picker.resultLabel=::resultCount
     panel.addView(picker.view,LayoutParams(-1,0,1f))
     host.push(panel,picker::close)
     reload("")

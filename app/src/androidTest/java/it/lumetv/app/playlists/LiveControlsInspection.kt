@@ -69,9 +69,18 @@ object LiveControlsInspection {
             if(phone){
                 val browse=main{field(activity,"browse")}!!
                 val filters=main{field(browse,"filterButton") as View}
+                val manage=main{field(browse,"liveManage") as TextView}
+                check(main {manage.isShown && manage.text=="Gestisci" && manage.isClickable})
+                o.put("manageShortcut",true)
                 o.put("button",main{filters.isShown && filters.performClick()})
                 Thread.sleep(500)
                 o.put("expanded",main{field(browse,"filtersExpanded")})
+                check(main {
+                    val quality=field(browse,"qualityButton") as TextView
+                    quality.isShown && quality.text.startsWith("Qualità e lingua") &&
+                        (field(browse,"navigation") as View).importantForAccessibility==View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                })
+                o.put("qualityShortcut",true)
                 capture("filters")
                 main {activity.onBackPressedDispatcher.onBackPressed()}
                 Thread.sleep(450)
@@ -120,6 +129,50 @@ object LiveControlsInspection {
             fun modal()=(field(activity,"catalogDialogs") as Set<*>)
                 .filterIsInstance<android.app.AlertDialog>().single {it.isShowing}
             try {
+                if(phone) {
+                    // Exercise the real async editor callback, including pages that have left the
+                    // three-block window. Keep this independent of live streams and network I/O.
+                    val browse=owner as it.lumetv.app.ui.mobile.MobileBrowseView
+                    val rows=main {field(owner,"list") as androidx.recyclerview.widget.RecyclerView}
+                    val layout=main {rows.layoutManager as androidx.recyclerview.widget.LinearLayoutManager}
+                    val adapter=main {rows.adapter as it.lumetv.app.ui.mobile.MobileChannelAdapter}
+                    val index=149999
+                    val offset=-17
+                    fun atAnchor(name:String):Boolean {
+                        val row=layout.findViewByPosition(index) ?: return false
+                        return row.contentDescription?.contains(name)==true &&
+                            layout.getDecoratedTop(row)-rows.paddingTop==offset
+                    }
+                    main {layout.scrollToPositionWithOffset(index,offset)}
+                    waitFor("phoneDeepAnchor"){atAnchor("Canale nazionale 150000")}
+                    val channel=main {checkNotNull(adapter.itemAt(index)).channel}
+                    val previous=prefs.edits.export(source)
+                    try {
+                        main {
+                            prefs.edits.set(source,channel.id,it.lumetv.app.data.LiveEdit(name="Sport locale"))
+                            browse.liveEdited(channel)
+                        }
+                        waitFor("phoneRenamedAnchor"){atAnchor("Sport locale")}
+                        main {
+                            browse.rememberPlaybackPosition()
+                            layout.scrollToPositionWithOffset(0,0)
+                        }
+                        waitFor("phoneAnchorEvicted"){layout.findFirstVisibleItemPosition()==0 && adapter.itemAt(index)==null}
+                        main {browse.restorePlaybackPosition()}
+                        waitFor("phoneReturnsToSameOffset"){atAnchor("Sport locale")}
+                        main {
+                            prefs.edits.set(source,channel.id,it.lumetv.app.data.LiveEdit(hiddenVariant=true))
+                            browse.liveEdited(channel)
+                        }
+                        waitFor("phoneHiddenFallsBackToNeighbour"){
+                            adapter.itemCount==199999 && atAnchor("Canale nazionale 150001")
+                        }
+                    }finally {
+                        main {prefs.edits.restore(source,previous);browse.liveEdited(channel)}
+                    }
+                    waitFor("phoneRestoredAfterEdit"){adapter.itemCount==200000 && adapter.itemAt(index)?.channel?.id==channel.id}
+                    check(main {(adapter.catalog?.cachedRows ?: Int.MAX_VALUE)<=600})
+                }
                 showFilters()
                 clickField(if(phone)"orderButton" else "sortButton")
                 main { check(modal().getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick()) }
@@ -157,6 +210,23 @@ object LiveControlsInspection {
                 waitFor("normalizedSearch") {hasCount(1) && shown().filterIsInstance<TextView>().any {it.text.contains("Rai 1")}}
                 Thread.sleep(250)
                 capture("search")
+                if(phone){
+                    val browse=owner as it.lumetv.app.ui.mobile.MobileBrowseView
+                    val label=main {field(owner,"scopeLabel") as TextView}
+                    val oldQuality=prefs.quality(source)
+                    val oldMarket=prefs.market(source)
+                    try {
+                        main {browse.applyLiveFilters(source,0,null)}
+                        waitFor("phoneUnknownQuality"){hasCount(1) && "Non indicata" in label.text && search.text.toString()=="Rai1"}
+                        main {browse.applyLiveFilters(source,576,null)}
+                        waitFor("phoneSDQuality"){
+                            val action=field(owner,"emptyAction") as TextView
+                            "SD" in label.text && "576p" !in label.text && action.isShown && action.text=="Ricerca completa"
+                        }
+                    }finally {
+                        main {browse.applyLiveFilters(source,oldQuality,oldMarket)}
+                    }
+                }
                 main {search.setText("")}
                 waitFor("groupPreserved") {hasCount(200) && prefs.group(source)=="Gruppo 1"}
             } finally {

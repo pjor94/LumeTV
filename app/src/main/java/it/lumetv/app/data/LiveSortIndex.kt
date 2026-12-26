@@ -98,23 +98,32 @@ internal class LiveSortIndex(private val directory:File) {
     private fun build(source:SQLiteDatabase,dest:SQLiteDatabase,signal:CancellationSignal) {
         dest.execSQL("""CREATE TABLE details(rid INTEGER PRIMARY KEY,pos INTEGER NOT NULL,
             natural_key TEXT NOT NULL,quality INTEGER NOT NULL,market TEXT,base TEXT NOT NULL)""")
-        val sql="SELECT c.rid,c.pos,c.title,r.name FROM live_names c CROSS JOIN records r ON r.rowid=c.rid"
+        // Android can replay the query from the first row when refilling a CursorWindow.
+        // Bound each read and resume at the next rowid instead, even for long names.
+        val sql="""SELECT c.rid,c.pos,c.title,r.name FROM live_names c CROSS JOIN records r
+            ON r.rowid=c.rid WHERE c.rid>? ORDER BY c.rid LIMIT 512"""
         dest.compileStatement("INSERT INTO details VALUES(?,?,?,?,?,?)").use {insert->
-            source.rawQuery(sql,null,signal).use {cur->
-                while(cur.moveToNext()){
-                    if(cur.position%256==0)signal.throwIfCanceled()
-                    val title=cur.getString(2)
-                    val name=cur.getString(3)
-                    val market=LiveMatching.market(name)
-                    insert.bindLong(1,cur.getLong(0))
-                    insert.bindLong(2,cur.getLong(1))
-                    insert.bindString(3,LiveNames.natural(title))
-                    insert.bindLong(4,LiveMatching.quality(name).toLong())
-                    if(market==null)insert.bindNull(5) else insert.bindString(5,market)
-                    insert.bindString(6,LiveMatching.base(name))
-                    insert.executeInsert()
+            var last=0L
+            do {
+                signal.throwIfCanceled()
+                val count=source.rawQuery(sql,arrayOf(last.toString()),signal).use {cur->
+                    while(cur.moveToNext()){
+                        if(cur.position%256==0)signal.throwIfCanceled()
+                        last=cur.getLong(0)
+                        val title=cur.getString(2)
+                        val name=cur.getString(3)
+                        val market=LiveMatching.market(name)
+                        insert.bindLong(1,last)
+                        insert.bindLong(2,cur.getLong(1))
+                        insert.bindString(3,LiveNames.natural(title))
+                        insert.bindLong(4,LiveMatching.quality(name).toLong())
+                        if(market==null)insert.bindNull(5) else insert.bindString(5,market)
+                        insert.bindString(6,LiveMatching.base(name))
+                        insert.executeInsert()
+                    }
+                    cur.count
                 }
-            }
+            }while(count==512)
         }
         signal.throwIfCanceled()
         dest.execSQL("CREATE INDEX alphabetical ON details(natural_key,pos)")

@@ -71,6 +71,51 @@ internal fun LiveEditor.membership(channel:Channel) {
     options("Gruppi di ${channel.name}",items)
 }
 
+internal fun LiveEditor.hideChannels(rows:List<Channel>) {
+    require(rows.none {it.isRadio || it.isVod})
+    val hidden=rows.map {HiddenChannel(it.id,it.sourceId,it.name.take(160),it.kind)}
+    save(if(rows.size==1)"Canale nascosto" else "${rows.size} canali nascosti",
+        reverse={repository.personalization.changeLiveHidden(hidden,false)}) {
+        repository.personalization.changeLiveHidden(hidden,true)
+    }
+}
+
+internal fun LiveEditor.batchActions(rows:List<Channel>,source:String,group:String?,finish:()->Unit) {
+    if(rows.isEmpty() || rows.any {it.isRadio || it.isVod ||
+            it.sourceId!=source && !(isBuiltin(source) && isBuiltin(it.sourceId))})return
+    val label=if(rows.size==1)"1 canale" else "${rows.size} canali"
+    fun add(name:String,create:Boolean) {
+        if(locks.groupLocked(source,name) || rows.any(locks::locked)){
+            notifyUser("Prima disattiva il blocco con PIN del canale o del gruppo.")
+            return
+        }
+        finish()
+        save("Gruppo aggiornato · $name") {
+            val entries=edits.entries(source)
+            val updates=rows.associate { row->
+                val old=entries[row.id] ?: LiveEdit()
+                row.id to old.copy(groups=old.groups+name)
+            }
+            edits.setAll(source,updates,newGroup=name.takeIf {create})
+        }
+    }
+    val actions=mutableListOf<Pair<String,()->Unit>>()
+    actions+="Sposta in ordine di selezione" to {moveSelection(rows,group,false,finish)}
+    actions+="Aggiungi a un gruppo" to {
+        val names=edits.layout(source).merged.keys.sorted()
+        select("Aggiungi $label",listOf("Crea un gruppo")+names,-1) {index->
+            if(index==0)groupName(source){add(it,true)} else add(names[index-1],false)
+        }
+    }
+    actions+="Nascondi" to {
+        confirm("Nascondere $label?","I canali saranno nascosti in tutti i gruppi di questa lista.","Nascondi") {
+            finish()
+            hideChannels(rows)
+        }
+    }
+    options("$label · ${group ?: sourceName(source)}",actions)
+}
+
 internal fun LiveEditor.chooseGroup(source:String,choose:(String?)->Unit) {
     if(isBuiltin(source)){
         read("Carico i gruppi…",{

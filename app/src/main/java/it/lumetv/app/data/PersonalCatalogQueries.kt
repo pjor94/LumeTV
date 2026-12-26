@@ -16,7 +16,9 @@ data class PersonalCatalogQuery(val source: String? = null, val kind: MediaKind?
     internal val excluded: Set<String> = emptySet(), internal val ranks: List<String> = emptyList(),
     val order: LiveOrder = LiveOrder.ORIGINAL, val popular: List<String> = emptyList(),
     val variantKey:String?=null, val quality:Int?=null, val market:String?=null,
-    val includeVariants:Boolean=false, val exactNumeric:Boolean=true, internal val editsKey:String="") {
+    val includeVariants:Boolean=false, val exactNumeric:Boolean=true, internal val editsKey:String="",
+    /** A single-source Canali search may ask for one extra result instead of an exact total. */
+    internal val boundedSearch:Boolean=false) {
     internal val liveTv get()=kind==MediaKind.TV && content==PlaylistContentKind.LIVE
 }
 

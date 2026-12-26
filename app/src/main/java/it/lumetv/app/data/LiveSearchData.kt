@@ -7,9 +7,17 @@ import it.lumetv.core.MediaKind
 internal val String.isBuiltinTv get() = this == "builtin" || this == BUILTIN_TV_SOURCE
 
 /** The bundled catalogue is small. Never use this path for playlist records. */
-internal suspend fun ChannelRepository.searchableBuiltins(group:String?):List<Channel> {
+internal suspend fun ChannelRepository.searchableBuiltins(group:String?, ignoreFilters:Boolean=false):List<Channel> {
     val rows = personalization.visible(backupBuiltins()).filter { !it.isRadio && !it.isVod }
-    return live.rows(rows,"builtin",group=group)
+    return if(ignoreFilters) live.rows(rows,"builtin",group=group,quality=null,market=null)
+        else live.rows(rows,"builtin",group=group)
+}
+
+/** A search override is scoped to the current panel. Preserve hidden channels,
+ * manual numbering, variant choices, group membership and parental controls. */
+internal fun LivePreferences.searchRequest(input:PersonalCatalogQuery,ignoreFilters:Boolean):PersonalCatalogQuery {
+    val request=query(input)
+    return if(ignoreFilters) request.copy(quality=null,market=null) else request
 }
 
 internal fun liveNumber(query:String):Int? =
@@ -19,15 +27,17 @@ internal fun liveNumber(query:String):Int? =
  * text search is always available as a separate user action (e.g. 01 in a channel name). */
 internal suspend fun ChannelRepository.liveChannelMatches(
     source:String, group:String?, query:String, byNumber:Boolean, offset:Int, size:Int,
+    ignoreFilters:Boolean=false,
 ):LiveSearchSlice<Channel> {
     val number = liveNumber(query).takeIf { byNumber }
     if (!source.isBuiltinTv) {
-        val q = live.query(PersonalCatalogQuery(source=source,kind=MediaKind.TV,group=group,offset=offset,
-            text=if(number==null)query else "",number=number,limit=size,exactNumeric=byNumber))
+        val q = live.searchRequest(PersonalCatalogQuery(source=source,kind=MediaKind.TV,group=group,offset=offset,
+            text=if(number==null)query else "",number=number,limit=size+1,exactNumeric=byNumber,
+            boundedSearch=true),ignoreFilters)
         val page = catalog(q)
-        return LiveSearchSlice(page.rows,offset+page.rows.size<page.total,page.total)
+        return LiveSearchSlice(page.rows.take(size),page.rows.size>size,page.total.takeIf { page.rows.size<=size })
     }
-    val rows = searchableBuiltins(group)
+    val rows = searchableBuiltins(group,ignoreFilters)
     val matched = when {
         number!=null -> rows.filter { it.displayNumber == number }
         query.isBlank() -> rows
@@ -46,7 +56,9 @@ internal suspend fun ChannelRepository.liveGroupMatches(
         val (rows,total)=personal.liveGroups(q,hidden=hidden)
         return LiveSearchSlice(rows,offset+rows.size<total,total)
     }
-    val groups=searchableBuiltins(null)
+    // A group is a navigation destination, just like personal.liveGroups above.
+    // Show it even when its channels are currently excluded by a quality filter.
+    val groups=searchableBuiltins(null,ignoreFilters=true)
         .flatMap { (listOf(it.family)+it.groups).distinct() }
         .filter { it !in hidden && LiveNames.rank(it,null,query)>=0 }
         .groupingBy { it }.eachCount().toList()

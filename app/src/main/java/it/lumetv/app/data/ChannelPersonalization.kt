@@ -96,6 +96,17 @@ class ChannelPersonalization private constructor(private val app: Context) {
     fun restore(id: String) = synchronized(IntegrationStore.cacheLock) {
         val old = layout(); save(old.copy(hidden = old.hidden.filterNot { it.id == id }))
     }
+    /** One write for a selection in the TV editor, retaining all other kinds and playlists. */
+    internal fun changeLiveHidden(rows:List<HiddenChannel>,hide:Boolean) = synchronized(IntegrationStore.cacheLock) {
+        require(rows.isNotEmpty() && rows.all { it.kind==MediaKind.TV && it.source==rows.first().source })
+        val selected=rows.mapTo(hashSetOf()) { it.id }
+        val old=layout()
+        require(selected.size==rows.size && selected.all { (it in old.hiddenIds)!=hide })
+        if(!hide)require(old.hidden.filter {it.id in selected}.toSet()==rows.toSet())
+        val updated=if(hide)old.hidden+rows else old.hidden.filterNot {it.id in selected}
+        val owners=if(hide)old.owners+rows.filter {it.id in old.ranks}.associate {it.id to it.source} else old.owners
+        save(old.copy(hidden=updated,owners=owners))
+    }
     /** Replace only the active subset's slots, retaining hidden, disabled and other-kind positions. */
     fun reorder(ids: List<String>, baseline: List<String>, expectedRevision: Long,owners:Map<String,String> = emptyMap()): Boolean = synchronized(IntegrationStore.cacheLock) {
         if (revision.value != expectedRevision || ids.size != ids.distinct().size) return@synchronized false

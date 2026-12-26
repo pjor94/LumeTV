@@ -65,6 +65,126 @@ class LiveCatalogTest {
         assertEquals(listOf("Rai 1"),repo.catalog(q.copy(ids=favorites,favoriteOrder=true,text="rai1")).rows.map {it.name})
     }
 
+    @Test fun searchPreviewsKeepExactBeforePrefixesAndNeverCacheLowerBounds()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val q=seed(repo)
+        val source=requireNotNull(q.source)
+        val query=q.copy(text="Sport",limit=2,boundedSearch=true)
+        assertEquals(listOf("Sport","Sport locale"),repo.catalog(query).rows.map {it.name})
+        assertEquals(2,repo.catalog(query).total)
+        assertEquals(3,repo.catalog(query.copy(boundedSearch=false)).total)
+        assertEquals("Sport locale",repo.catalog(query.copy(offset=1,limit=1)).rows.single().name)
+        assertEquals("Fàro Sport",repo.catalog(query.copy(offset=2)).rows.single().name)
+        assertEquals("Fàro Sport",repo.catalog(query.copy(text="sport faro")).rows.single().name)
+        val all=repo.catalog(q).rows
+        val edits=LiveEdits(app)
+        edits.set(source,all[2].id,LiveEdit(name="Altra emittente"))
+        edits.set(source,all[4].id,LiveEdit(name="Sport"))
+        assertEquals(listOf(all[4].id,all[1].id),repo.catalog(query).rows.map {it.id})
+        layout.hide(all[4])
+        assertEquals(listOf(all[1].id,all[0].id),repo.catalog(query).rows.map {it.id})
+        assertEquals(2,repo.catalog(query.copy(boundedSearch=false)).total)
+    }
+
+    @Test fun latePrefixesOutrankCommonSubstringsAcrossMixedQualityIndexBatches()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val sample=buildString {
+            appendLine("#EXTM3U")
+            for(n in 1..1100) {
+                val type=if(n%10==0)"movie" else "live"
+                val title=when(n) {
+                    1099 -> "Locale HD"
+                    1098 -> "Locale"
+                    else -> "Rete locale $n"
+                }
+                appendLine("#EXTINF:-1 type=\"$type\",$title")
+                appendLine("https://example.org/$type/$n")
+            }
+        }
+        val source=repo.save("Canali",repo.prepareFile(sample.toByteArray()))
+        val q=PersonalCatalogQuery(source=source,kind=MediaKind.TV,limit=4)
+        val search=q.copy(text="Locale",boundedSearch=true)
+        assertEquals(listOf("Locale","Locale HD","Rete locale 1","Rete locale 2"),repo.catalog(search).rows.map {it.name})
+        assertEquals(listOf("Rete locale 1","Rete locale 2","Rete locale 3","Rete locale 4"),
+            repo.catalog(search.copy(text="ocal")).rows.map {it.name})
+        assertEquals("Locale HD",repo.catalog(q.copy(quality=720)).rows.single().name)
+        assertEquals(990,repo.catalog(q.copy(order=LiveOrder.QUALITY)).total)
+    }
+
+    @Test fun deepJumpsAccountForHiddenMovesAndRefreshThePageBoundary()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val q=seed(repo)
+        val source=requireNotNull(q.source)
+        val rows=repo.catalog(q).rows
+        val edits=LiveEdits(app)
+        edits.move(source,rows.last().id,2)
+        edits.move(source,rows[2].id,1)
+        layout.hide(rows[2])
+        layout.hide(rows[3])
+        val custom=q.copy(order=LiveOrder.CUSTOM)
+        val expected=listOf(rows[0],rows[1],rows[4])
+        assertEquals(expected.last(),repo.catalog(custom.copy(offset=2,limit=1)).rows.single())
+        assertEquals(expected,repo.catalog(custom).rows)
+        assertEquals(3,repo.catalog(q).total)
+        assertEquals(rows[4],repo.catalog(q.copy(offset=2)).rows.single())
+        layout.restore(rows[3].id)
+        val visible=listOf(rows[0],rows[1],rows[4],rows[3])
+        assertEquals(rows[3],repo.catalog(custom.copy(offset=3)).rows.single())
+        assertEquals(visible.take(3),repo.catalog(custom.copy(limit=3)).rows)
+        assertEquals(rows[3],repo.catalog(custom.copy(offset=3)).rows.single())
+        for((i,row) in visible.withIndex()) {
+            assertEquals(i,repo.catalogPosition(row,query=custom))
+            assertEquals(visible[(i+1)%visible.size],repo.next(row,1,query=custom))
+            assertEquals(visible[(i+visible.size-1)%visible.size],repo.next(row,-1,query=custom))
+        }
+        val (indexes,moves)=repo.liveMovePositions(rows+rows.first().copy(id="removed"),q)
+        assertEquals(visible.withIndex().associate { it.value.id to it.index },indexes)
+        assertEquals(mapOf(rows[4].id to 3),moves)
+        edits.move(source,rows[3].id,1,group="Sport")
+        val group=custom.copy(group="Sport")
+        val (inGroup,groupMoves)=repo.liveMovePositions(rows,group)
+        assertEquals(repo.catalog(group).rows.withIndex().associate {it.value.id to it.index},inGroup)
+        assertEquals(mapOf(rows[3].id to 1),groupMoves)
+        assertFalse(rows[4].id in inGroup)
+    }
+
+    @Test fun newestPagesAndBothZapDirectionsWorkAcrossStampAndLegacyBoundaries()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val q=seed(repo)
+        val source=requireNotNull(q.source)
+        val extra=(6..9).joinToString("") {
+            "\n#EXTINF:-1 type=\"live\" group-title=\"Sport\",Nuovo $it\nhttps://example.org/live/new$it"
+        }
+        repo.save("Canali",repo.prepareFile(fixture+extra.toByteArray()),source)
+        val path=File(directory,"$source.sqlite")
+        SQLiteDatabase.openDatabase(path.path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
+            db.execSQL("UPDATE live_added SET stamp=CASE WHEN rid=(SELECT rowid FROM records WHERE name='Nuovo 8') THEN 20 ELSE 10 END")
+        }
+        val all=repo.catalog(q).rows
+        layout.hide(all.last())
+        suspend fun verify() {
+            val request=q.copy(order=LiveOrder.NEWEST,group="Sport")
+            val expected=listOf(all[7],all[5],all[6])+all.take(4)
+            assertEquals(expected,repo.catalog(request).rows)
+            assertEquals(expected.drop(2).take(2),repo.catalog(request.copy(offset=2,limit=2)).rows)
+            expected.forEachIndexed {i,row->
+                assertEquals(row,repo.catalog(request.copy(offset=i,limit=1)).rows.single())
+                assertEquals(i,repo.catalogPosition(row,query=request))
+                assertEquals(expected[(i+1)%expected.size],repo.next(row,1,query=request))
+                assertEquals(expected[(i+expected.size-1)%expected.size],repo.next(row,-1,query=request))
+            }
+        }
+        verify()
+        SQLiteDatabase.openDatabase(path.path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
+            db.execSQL("ALTER TABLE live_added RENAME TO old_added")
+            db.execSQL("CREATE TABLE live_added(rid INTEGER PRIMARY KEY,stamp INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO live_added SELECT rid,stamp FROM old_added")
+            db.execSQL("DROP TABLE old_added")
+            db.execSQL("CREATE INDEX live_added_stamp ON live_added(stamp DESC,rid)")
+        }
+        verify()
+    }
+
     @Test fun changingTheOrderAndTheSelectedGroupKeepsFocusAndZapInSync()=runBlocking {
         val repo=PersonalPlaylistRepository(app)
         val q=seed(repo)

@@ -163,15 +163,15 @@ internal class PersonalPlaylistStore(val directory: File) {
                     // Store only new live entries, keyed by the new SQLite rowid. Carry their
                     // original addition time across reorders using the reconciled public IDs.
                     if(previous!=null && stored.settings.contentOverride!=PlaylistContentKind.VOD) {
-                        db.execSQL("CREATE TABLE live_added(rid INTEGER PRIMARY KEY,stamp INTEGER NOT NULL)")
+                        db.execSQL("CREATE TABLE live_added(rid INTEGER PRIMARY KEY,stamp INTEGER NOT NULL,pos INTEGER NOT NULL)")
                         val live=if(stored.settings.contentOverride==PlaylistContentKind.LIVE)"" else " AND r.content='LIVE'"
-                        db.execSQL("""INSERT INTO live_added SELECT r.rowid,? FROM records r
+                        db.execSQL("""INSERT INTO live_added SELECT r.rowid,?,r.position FROM records r
                             WHERE r.active=1 AND r.kind='TV'$live AND r.rowid NOT IN (SELECT row_id FROM work.matches)""",arrayOf(now))
                         if(db.rawQuery("SELECT 1 FROM prior.sqlite_master WHERE type='table' AND name='live_added'",null).use {it.moveToFirst()})
-                            db.execSQL("""INSERT OR IGNORE INTO live_added SELECT r.rowid,a.stamp
+                            db.execSQL("""INSERT OR IGNORE INTO live_added SELECT r.rowid,a.stamp,r.position
                                 FROM prior.live_added a JOIN prior.records p ON p.rowid=a.rid
                                 JOIN records r ON r.id=p.id WHERE r.active=1 AND r.kind='TV'$live""")
-                        db.execSQL("CREATE INDEX live_added_stamp ON live_added(stamp DESC,rid)")
+                        db.execSQL("CREATE INDEX live_added_stamp ON live_added(stamp DESC,pos)")
                     }
                     VideoCatalogIndex.recordAdded(db,previous!=null,now)
                     writeMetadata(db, stored)

@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -34,6 +35,7 @@ internal class LiveEditor(
     internal val lockGroup: (String,String) -> Unit,
     internal val play: (Channel) -> Unit,
     private val filter: (String,Int?,String?) -> Unit,
+    private val authorizeUndo: (()->Unit) -> Unit,
 ) {
     internal val mobile=activity is MobileActivity
     internal val live get()=repository.live
@@ -41,10 +43,55 @@ internal class LiveEditor(
     internal val locks=LiveLocks(activity)
     private var page:Page?=null
     private var pending:Job?=null
+    internal var manageFavorites:(()->Unit)?=null
+    internal var lastEditedChannel:Channel?=null
+        private set
+    private var editing:Channel?=null
+    private data class Undo(
+        val source:String,val before:LiveEditCheckpoint,val after:LiveEditCheckpoint,
+        val group:String?,val previousGroup:String?,val channel:Channel?,
+        val reverse:(()->Unit)?,val message:String
+    )
+    private var undo:Undo?=null
+    internal fun clearUndo() {
+        undo=null
+        page?.updateUndo()
+    }
+
+    private fun undoLast() {
+        val saved=undo ?: return
+        fun applyUndo() {
+            if(undo!==saved)return
+            clearUndo()
+            try {
+                if(!edits.undo(saved.source,saved.before,saved.after)){
+                    notifyUser("La lista è cambiata. Modifica conservata.")
+                    return
+                }
+                saved.reverse?.invoke()
+            } catch(_:Exception) {
+                notifyUser("Impossibile annullare la modifica.")
+                return
+            }
+            page?.let {
+                if(it.group==saved.group)it.group=saved.previousGroup
+                it.refresh(null)
+            }
+            refreshHost(saved.channel)
+            notifyUser("Modifica annullata")
+        }
+        if(locks.hasLocks(saved.source))authorizeUndo(::applyUndo) else applyUndo()
+    }
+
+    private fun refreshHost(channel:Channel?) {
+        lastEditedChannel=channel
+        try {changed()}finally {lastEditedChannel=null}
+    }
 
     fun show(source:String,group:String?=null) {
         val key=if(source==BUILTIN_TV_SOURCE)"builtin" else source
         if(key!="builtin" && !key.startsWith("user_"))return
+        editing=null
         page=Page(key,group)
     }
 
@@ -56,16 +103,64 @@ internal class LiveEditor(
         val panel=CatalogPanelStyle.column(activity,mobile,"Gestisci canali") { host.back() }
         val controls=LinearLayout(activity).apply { gravity=Gravity.CENTER_VERTICAL }
         val summary=TvStyle.text(activity,"",14f,TvStyle.muted)
+        private val undoButton=CatalogPanelStyle.button(activity,mobile,"Annulla modifica",::undoLast)
+        private val selected=linkedMapOf<String,Channel>()
+        private var selecting=false
+        private val selectButton=CatalogPanelStyle.button(activity,mobile,"Seleziona") {
+            if(!selecting || selected.isEmpty())setSelection(!selecting)
+            else batchActions(selected.values.toList(),source,group) {setSelection(false)}
+        }
+        private val stopButton=CatalogPanelStyle.button(activity,mobile,"Fine"){setSelection(false)}
+        private val favorites=CatalogPanelStyle.button(activity,mobile,"Preferiti"){
+            host.back()
+            manageFavorites?.invoke()
+        }
         val picker=ContinuousPicker<Channel>(activity,scope,mobile,90L,{row->
-            val no=row.displayNumber?.let {"$it · "}.orEmpty()
+            val no=row.displayNumber?.let {"n. $it · "}.orEmpty()
             val flag=if(repository.isFavorite(row))" · Preferito" else ""
-            no+row.name+flag
-        }) {edit(it,group)}
-        val search=CatalogPanelStyle.search(activity,"Cerca per nome o numero"){reload()}
+            val marker=if(selecting)selected.keys.indexOf(row.id).let {if(it<0)"□  " else "✓ ${it+1}   "} else ""
+            marker+no+row.name+flag
+        }) {if(selecting)toggle(it) else edit(it,group)}
+        private var changingText=false
+        val search=CatalogPanelStyle.search(activity,"Cerca per nome o numero"){if(!changingText)reload()}
         var quality=live.quality(source)
         var market=live.market(source)
         var revision=0L
         var closed=false
+
+        fun updateUndo(){
+            val saved=undo?.takeIf {it.source==source}
+            undoButton.visibility=if(saved!=null && !selecting)View.VISIBLE else View.GONE
+            undoButton.contentDescription=saved?.let {"Annulla modifica · ${it.message}"}
+        }
+
+        fun setSelection(enable:Boolean) {
+            selecting=enable
+            selected.clear()
+            editing=null
+            controls.visibility=if(enable)View.GONE else View.VISIBLE
+            stopButton.visibility=if(enable)View.VISIBLE else View.GONE
+            favorites.visibility=if(enable || manageFavorites==null)View.GONE else View.VISIBLE
+            updateUndo()
+            renderSelection()
+        }
+
+        private fun toggle(row:Channel) {
+            if(selected.remove(row.id)==null) {
+                if(selected.size>=100){notifyUser("Seleziona fino a 100 canali alla volta.");return}
+                selected[row.id]=row
+            }
+            renderSelection()
+        }
+
+        private fun renderSelection(){
+            selectButton.text=when {
+                !selecting -> "Seleziona"
+                selected.isEmpty() -> "Tocca i canali"
+                else -> "Azioni (${selected.size})"
+            }
+            picker.catalog.forEachLoadedRange {start,count->picker.list.adapter?.notifyItemRangeChanged(start,count)}
+        }
 
         private fun control(label:String,action:()->Unit) {
             val button=CatalogPanelStyle.button(activity,mobile,label,action)
@@ -79,13 +174,30 @@ internal class LiveEditor(
             control("Filtri",::filterOptions)
             control("Strumenti",::tools)
             panel.addView(controls,LayoutParams(-1,-2))
+            if(mobile){
+                val actions=LinearLayout(activity)
+                actions.addView(selectButton,LayoutParams(0,-2,1f))
+                actions.addView(favorites,LayoutParams(0,-2,1f))
+                actions.addView(stopButton,LayoutParams(0,-2,1f))
+                panel.addView(actions,LayoutParams(-1,-2))
+                setSelection(false)
+                selectButton.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
             panel.addView(search,LayoutParams(-1,activity.dp(48)))
             summary.maxLines=2
             summary.ellipsize=android.text.TextUtils.TruncateAt.END
             summary.gravity=Gravity.CENTER_VERTICAL
             summary.minimumHeight=activity.dp(32)
-            panel.addView(summary,LayoutParams(-1,-2))
-            picker.onLongClick={edit(it,group)}
+            val status=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL}
+            status.addView(summary,LayoutParams(0,-2,1f))
+            status.addView(undoButton,LayoutParams(-2,-2))
+            panel.addView(status,LayoutParams(-1,-2))
+            picker.description={row->
+                val state=if(!selecting)"" else if(row.id in selected)"Selezionato · " else "Non selezionato · "
+                state+row.displayNumber?.let {"Numero $it · "}.orEmpty()+row.name+
+                    (if(repository.isFavorite(row))" · Preferito" else "")
+            }
+            picker.onLongClick={if(selecting)toggle(it) else edit(it,group)}
             panel.addView(picker.view,LayoutParams(-1,0,1f))
             host.push(panel){
                 closed=true
@@ -105,18 +217,33 @@ internal class LiveEditor(
 
         fun reload(position:Int=0) {
             if(closed)return
+            updateUndo()
             val label=sourceName(source)
             val chosen=live.order(source,group)
             summary.text=listOfNotNull(label,group,chosen.label,quality?.let {LiveMatching.qualityLabel(it)},market?.let {markets[it]})
                 .joinToString(" · ")
             val q=live.query(PersonalCatalogQuery(source=source,kind=MediaKind.TV,group=group,
                 text=search.text.toString().trim(),limit=50)).copy(quality=quality,market=market)
+            picker.rowSummary=if(q.text.isBlank() && quality==null && market==null && chosen==LiveOrder.CUSTOM) {
+                { _,index->"Posto ${index+1}" }
+            }else null
+            // Return the first page before the full COUNT. The picker's normal neighbour
+            // prefetch gets an exact total, and cancellation stops both reads on new input.
+            var firstSearch=position<=0 && q.source!="builtin" && q.text.isNotBlank()
+            var provisional=false
+            picker.resultLabel={if(provisional)"Più di 50 risultati" else resultCount(it)}
             picker.bind(++revision,position.coerceAtLeast(0)) {offset->
                 if(q.source=="builtin") {
                     val results=builtinChannels(q)
                     results.drop(offset).take(50) to results.size
+                } else if(firstSearch && offset==0){
+                    val result=repository.personal.catalog(q.copy(limit=51,boundedSearch=true))
+                    firstSearch=false
+                    provisional=result.rows.size>50
+                    result.rows.take(50) to result.total
                 } else {
                     val result=repository.personal.catalog(q.copy(offset=offset))
+                    provisional=false
                     result.rows to result.total
                 }
             }
@@ -127,10 +254,17 @@ internal class LiveEditor(
             if(target!=null){
                 quality=null
                 market=null
-                if(search.text.isNotEmpty())search.setText("")
+                resetSearch()
             }
             val saved=(picker.list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
             reload(target ?: saved)
+            if(target!=null)picker.focusOnLoad(target)
+        }
+
+        private fun resetSearch(){
+            if(search.text.isEmpty())return
+            changingText=true
+            try {search.setText("")}finally {changingText=false}
         }
 
         private fun sources() {
@@ -145,33 +279,25 @@ internal class LiveEditor(
                 group=null
                 quality=live.quality(source)
                 market=live.market(source)
-                search.setText("")
+                resetSearch()
                 reload()
             }
         }
 
         private fun filterOptions() {
-            val qualities=listOf(null,2160,1080,720,576,0)
-            val languages=listOf<String?>(null)+markets.keys
-            val items=mutableListOf<Pair<String,()->Unit>>()
-            items+="Qualità · ${quality?.let {LiveMatching.qualityLabel(it)} ?: "Tutte"}" to {
-                select("Qualità indicata nel nome",qualities.map {it?.let(LiveMatching::qualityLabel) ?: "Tutte"},
-                    qualities.indexOf(quality)){quality=qualities[it];reload()}
-            }
-            items+="Paese o lingua · ${markets[market] ?: "Tutti"}" to {
-                select("Etichetta nel nome del canale",languages.map {markets[it] ?: "Tutti"},
-                    languages.indexOf(market)){market=languages[it];reload()}
-            }
-            items+="Azzera filtri" to {quality=null;market=null;reload()}
-            items+="Applica alla lista" to {
+            filterChoices(quality,market,{
                 val key=source
                 host.back()
                 filter(key,quality,market)
+            }){ nextQuality,nextMarket->
+                quality=nextQuality
+                market=nextMarket
+                reload()
             }
-            options("Filtri canali",items)
         }
 
         private fun tools() {
+            editing=null
             val items=mutableListOf<Pair<String,()->Unit>>()
             items+="Ordina canali" to {order(source,group)}
             items+="Crea gruppo" to {createGroup(source)}
@@ -192,6 +318,7 @@ internal class LiveEditor(
     }
 
     internal fun sourceName(source:String)=repository.personal.state.value.firstOrNull {it.id==source}?.name ?: "Catalogo Lume"
+    internal fun resultCount(total:Int)=if(total==1)"1 risultato" else "$total risultati"
 
     internal suspend fun builtinChannels(q:PersonalCatalogQuery):List<Channel> {
         val visible=repository.personalization.visible(repository.backupBuiltins()).filter { !it.isRadio && !it.isVod }
@@ -201,6 +328,7 @@ internal class LiveEditor(
 
     fun edit(channel:Channel,group:String?=null) {
         if(channel.isVod || channel.isRadio)return
+        editing=channel
         val source=channel.sourceId
         val id=channel.id
         val current=edits.entry(source,id)
@@ -209,7 +337,17 @@ internal class LiveEditor(
         val scopeGroup=group?.takeIf {it in edits.apply(channel).groups || !channel.isPersonal && channel.family==it}
         val items=mutableListOf<Pair<String,()->Unit>>()
         items+=(if(repository.isFavorite(channel))"Rimuovi dai preferiti" else "Aggiungi ai preferiti") to {
-            save(if(repository.isFavorite(channel))"Rimosso dai preferiti" else "Aggiunto ai preferiti"){repository.toggleFavorite(channel)}
+            val wasFavorite=repository.isFavorite(channel)
+            val personalization=repository.personalization
+            val oldOrder=personalization.order
+            save(if(wasFavorite)"Rimosso dai preferiti" else "Aggiunto ai preferiti",reverse={
+                if(repository.isFavorite(channel)!=wasFavorite){
+                    val restoreOrder=wasFavorite && channel.id in oldOrder && personalization.order==oldOrder-channel.id
+                    repository.toggleFavorite(channel)
+                    if(restoreOrder)personalization.reorder(oldOrder,oldOrder,personalization.revision.value,
+                        mapOf(channel.id to channel.sourceId))
+                }
+            }){repository.toggleFavorite(channel)}
         }
         items+="Sposta canale" to {move(channel,scopeGroup,false)}
         items+="Assegna numero" to {assign(channel)}
@@ -224,7 +362,7 @@ internal class LiveEditor(
         items+=(if(locks.channelLocked(channel))"Rimuovi blocco con PIN" else "Blocca con PIN") to {lock(channel)}
         items+="Nascondi canale" to {
             confirm("Nascondere ${channel.name}?","Puoi ripristinarlo da Gestisci canali → Strumenti → Canali nascosti.","Nascondi"){
-                save("Canale nascosto"){repository.personalization.hide(channel)}
+                hideChannels(listOf(channel))
             }
         }
         items+="Ripristina canale" to {
@@ -233,6 +371,7 @@ internal class LiveEditor(
                 save("Canale ripristinato"){edits.reset(source,id)}
             }
         }
+        if(undo?.source==editorKey(source))items+="Annulla ultima modifica" to ::undoLast
         options(channel.name,items)
     }
 
@@ -242,15 +381,23 @@ internal class LiveEditor(
 
     internal fun notifyUser(message:String)=Toast.makeText(activity,message,Toast.LENGTH_SHORT).show()
 
-    internal fun save(message:String,target:Int?=null,operation:()->Unit) {
+    private fun editorKey(id:String)=if(id==BUILTIN_TV_SOURCE)"builtin" else id
+
+    internal fun save(message:String,target:Int?=null,reverse:(()->Unit)?=null,operation:()->Unit) {
+        val source=editorKey(page?.source ?: editing?.sourceId ?: return)
+        val before=edits.checkpoint(source)
+        val oldGroup=page?.group
         try {
             operation()
         }catch(_:Exception) {
             notifyUser("Modifica non salvata. Controlla la lista e riprova.")
             return
         }
+        val after=edits.checkpoint(source)
+        undo=if(before!=after || reverse!=null)Undo(source,before,after,page?.group,oldGroup,editing,reverse,message) else null
         page?.refresh(target)
-        changed()
+        refreshHost(editing)
+        editing=null
         notifyUser(message)
     }
 
@@ -329,6 +476,26 @@ internal class LiveEditor(
         }
         field.setOnEditorActionListener {_,action,_ ->if(action==EditorInfo.IME_ACTION_DONE)ok.performClick() else false}
         field.requestFocus()
+    }
+
+    internal fun chooseFilters(source:String,apply:(Int?,String?)->Unit) =
+        filterChoices(live.quality(source),live.market(source),null,apply)
+
+    private fun filterChoices(quality:Int?,market:String?,commit:(()->Unit)?,apply:(Int?,String?)->Unit) {
+        val qualities=listOf(null,2160,1080,720,576,0)
+        val languages=listOf<String?>(null)+markets.keys
+        val items=mutableListOf<Pair<String,()->Unit>>()
+        items+="Qualità · ${quality?.let {LiveMatching.qualityLabel(it)} ?: "Tutte"}" to {
+            select("Qualità indicata nel nome",qualities.map {it?.let(LiveMatching::qualityLabel) ?: "Tutte"},
+                qualities.indexOf(quality)){apply(qualities[it],market)}
+        }
+        items+="Paese o lingua · ${markets[market] ?: "Tutti"}" to {
+            select("Etichetta nel nome del canale",languages.map {markets[it] ?: "Tutti"},
+                languages.indexOf(market)){apply(quality,languages[it])}
+        }
+        items+="Azzera filtri" to {apply(null,null)}
+        if(commit!=null)items+="Applica alla lista" to commit
+        options("Filtri canali",items)
     }
 
     private val markets=linkedMapOf(

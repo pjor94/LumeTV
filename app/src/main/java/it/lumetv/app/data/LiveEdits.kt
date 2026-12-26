@@ -96,6 +96,35 @@ internal data class LiveLayout(
     }
 }
 
+/** A one-based block insertion. Work only on changed slots, never build the provider sequence. */
+internal class LiveInsertion(val origins:Map<String,Int>,val first:Int) {
+    private val removed=origins.values.sorted()
+    init {
+        require(first>=1 && first+origins.size-1<=1_000_000 && origins.isNotEmpty())
+        require(removed.first()>=1 && removed.toSet().size==origins.size)
+    }
+
+    /** Index to read in the old sequence for a neighbour, or null inside the selected block. */
+    fun previousPosition(position:Int):Int? {
+        if(position in first until first+origins.size)return null
+        var index=if(position<first)position else position-origins.size
+        for(slot in removed)if(slot<=index)index++ else break
+        return index
+    }
+
+    fun slots(previous:Map<String,Int>):Map<String,Int> = buildMap {
+        for((id,old) in previous)if(id !in origins) {
+            val rank=removed.binarySearch(old)
+            val unshifted=old-(if(rank<0)-rank-1 else rank)
+            put(id,(if(unshifted>=first)unshifted+origins.size else unshifted).coerceIn(1,1_000_000))
+        }
+        origins.keys.forEachIndexed { index,id->put(id,first+index) }
+    }
+}
+
+/** Only editor fields are undoable. Viewing history, PIN grants and other sections stay untouched. */
+internal data class LiveEditCheckpoint(val values:Map<String,Any?>)
+
 /** Sparse changes only. A 200k-entry playlist with three moved channels stores three positions. */
 class LiveEdits(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("live_channels",Context.MODE_PRIVATE)
@@ -113,6 +142,7 @@ class LiveEdits(context:Context) {
     private fun write(source:String,layout:LiveLayout,order:LiveOrder?=null,reset:Boolean=false) {
         val k=key(source)
         val raw=layout.write()
+        require(raw.length<=16*1024*1024) // Keep every saved layout within the reader's limit.
         val editor=prefs.edit().putString("$k/edits",raw.ifBlank { null })
         if(order!=null)editor.putString("$k/order",order.name)
         if(reset)listOf("group","zap_group","zap_ranks","zap_enabled","pins","groups","hidden","market","quality").forEach {editor.remove("$k/$it")}
@@ -120,6 +150,31 @@ class LiveEdits(context:Context) {
         cached[k]=raw to layout
     }
     fun restore(source:String,value:String)=synchronized(lock) { write(source,LiveLayout.read(value)) }
+    internal fun checkpoint(source:String):LiveEditCheckpoint = synchronized(lock) {
+        val prefix=key(source)+"/"
+        val fields=listOf("edits","order","group","zap_group","zap_ranks","pins","groups","hidden","market")
+        val rows=fields.associateWithTo(mutableMapOf<String,Any?>()) {prefs.getString(prefix+it,null)}
+        rows["quality"]=prefs.getInt(prefix+"quality",-1)
+        rows["zap_enabled"]=prefs.getBoolean(prefix+"zap_enabled",true)
+        LiveEditCheckpoint(rows)
+    }
+    internal fun undo(source:String,before:LiveEditCheckpoint,after:LiveEditCheckpoint)=synchronized(lock) {
+        val current=checkpoint(source)
+        val changed=after.values.filter { (k,value)->value!=before.values[k] }
+        if(changed.any { (k,value)->current.values[k]!=value })return@synchronized false
+        val editor=prefs.edit()
+        for(field in changed.keys) {
+            val name=key(source)+"/"+field
+            when(val value=before.values[field]) {
+                is Boolean -> editor.putBoolean(name,value)
+                is Int -> editor.putInt(name,value)
+                else -> editor.putString(name,value as String?)
+            }
+        }
+        editor.apply()
+        cached.remove(key(source))
+        true
+    }
     fun apply(channel:Channel):Channel=if(channel.isRadio || channel.isVod)channel else layout(channel.sourceId).apply(channel)
     fun entries(source:String)=layout(source).entries
     fun entry(source:String,id:String)=entries(source)[id] ?: LiveEdit()
@@ -127,7 +182,7 @@ class LiveEdits(context:Context) {
     fun aliases(source:String)=layout(source).aliases
     fun position(source:String,id:String,group:String?=null)=layout(source).slots(group)[id]
     fun set(source:String,id:String,entry:LiveEdit)=setAll(source,mapOf(id to entry))
-    fun setAll(source:String,entries:Map<String,LiveEdit>)=synchronized(lock) {
+    fun setAll(source:String,entries:Map<String,LiveEdit>,newGroup:String?=null)=synchronized(lock) {
         val current=layout(source)
         val values=current.entries.toMutableMap()
         for((id,e) in entries){
@@ -135,7 +190,11 @@ class LiveEdits(context:Context) {
             val clean=e.copy(name=e.name?.trim()?.take(160)?.takeIf(String::isNotEmpty))
             if(clean==LiveEdit())values.remove(id) else values[id]=clean
         }
-        write(source,current.copy(entries=values))
+        val groups=if(newGroup==null)current.merged else {
+            require(newGroup.isNotBlank() && newGroup !in current.groups)
+            current.merged+(newGroup to emptySet<String>())
+        }
+        write(source,current.copy(entries=values,merged=groups))
     }
     fun move(source:String,id:String,position:Int,group:String?=null,previous:Int?=null)=synchronized(lock) {
         val current=layout(source)
@@ -150,6 +209,16 @@ class LiveEdits(context:Context) {
             }
         }+(id to target)
         write(source,current.copy(moves=current.moves+(group.orEmpty() to shifted),
+            orders=if(group==null)current.orders else current.orders+(group to LiveOrder.CUSTOM)),
+            if(group==null)LiveOrder.CUSTOM else null)
+    }
+    internal fun insert(source:String,group:String?,plan:LiveInsertion,visibleSlots:Map<String,Int>)=synchronized(lock) {
+        val current=layout(source)
+        // Keep unavailable variants' old positions, but move only the visible subset.
+        // A group inheriting the global order gets its own, group-relative subset.
+        val saved=current.moves[group.orEmpty()].orEmpty()
+        val slots=(saved-visibleSlots.keys)+plan.slots(visibleSlots)
+        write(source,current.copy(moves=current.moves+(group.orEmpty() to slots),
             orders=if(group==null)current.orders else current.orders+(group to LiveOrder.CUSTOM)),
             if(group==null)LiveOrder.CUSTOM else null)
     }

@@ -31,8 +31,11 @@ internal class LiveTools(
 ) {
     private val scope=activity.lifecycleScope
     private val locks=LiveLocks(activity)
-    private val editor by lazy { LiveEditor(activity,scope,CatalogPanelHost.get(activity),repository,
-        changed,::lock,::transfer,::lockGroup,play,filter) }
+    var manageFavorites:(()->Unit)?=null
+    private val editor:LiveEditor by lazy { LiveEditor(activity,scope,CatalogPanelHost.get(activity),repository,
+        changed,::lock,::transfer,::lockGroup,play,filter,{ask(ok=it)}) }
+    val lastEditedChannel:Channel? get()=editor.lastEditedChannel
+    fun chooseFilters(source:String,apply:(Int?,String?)->Unit)=editor.chooseFilters(source,apply)
     private var pinDialog:AlertDialog?=null
     private var pending:String?=activity.savedStateRegistry.consumeRestoredStateForKey("live_transfer")?.getString("source")
     init {
@@ -65,6 +68,7 @@ internal class LiveTools(
                 .setMessage("Canali riconosciuti · ${preview.count}\nNon associati · ${preview.skipped}\n\nSostituire le personalizzazioni della lista? Le dirette originali restano invariate.")
                 .setPositiveButton("Importa"){_,_->task{
                     withContext(Dispatchers.IO){transfer.save(id,row,preview.layout)}
+                    editor.clearUndo()
                     changed();toast("Ordine dei canali importato.")
                 }}.setNegativeButton("Annulla",null).show())
         }
@@ -78,6 +82,7 @@ internal class LiveTools(
         }
     }
     fun show(source:String,group:String?) {
+        editor.manageFavorites=manageFavorites
         if(locks.hasLocks(source))ask {editor.show(source,group)} else editor.show(source,group)
     }
     fun edit(channel:Channel,group:String?) {
@@ -93,11 +98,13 @@ internal class LiveTools(
     }
     private fun lock(channel:Channel)=ask {
         val added=locks.toggle(channel.sourceId,channel.id,false)
+        editor.clearUndo()
         toast(if(added)"Canale protetto dal PIN." else "Blocco del canale rimosso.")
         changed()
     }
     private fun lockGroup(source:String,group:String)=ask {
         val added=locks.toggle(source,group,true)
+        editor.clearUndo()
         toast(if(added)"Gruppo protetto dal PIN." else "Blocco del gruppo rimosso.")
         changed()
     }

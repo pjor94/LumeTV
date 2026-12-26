@@ -25,44 +25,53 @@ enum class LiveTimeFilter(val label:String) {
 }
 
 internal data class LiveProgrammeHit(val channel:Channel, val title:String, val start:Long, val end:Long)
-internal data class LiveSearchSlice<T>(val rows:List<T>, val more:Boolean, val total:Int?=null)
+internal data class LiveSearchSlice<T>(val rows:List<T>, val more:Boolean, val total:Int?=null, val guideAvailable:Boolean=true)
 
 internal suspend fun ChannelRepository.liveSchedule(
     guide:GuideRepository, source:String, group:String?, text:String, time:LiveTimeFilter,
-    now:Long, offset:Int, limit:Int, count:Boolean=false,
+    now:Long, offset:Int, limit:Int, count:Boolean=false, ignoreFilters:Boolean=false,
 ):LiveSearchSlice<LiveProgrammeHit> {
     val pageSize = limit.coerceIn(1,50)
     val skip = offset.coerceAtLeast(0)
     if (source != "builtin" && source != BUILTIN_TV_SOURCE) {
         val q = PersonalCatalogQuery(source=source, kind=MediaKind.TV, group=group, offset=skip, limit=pageSize)
-        return personal.liveSchedule(q,text,now,time,count)
+        return personal.liveSchedule(live.searchRequest(q,ignoreFilters),text,now,time,count)
     }
     val guideRows = guide.window(emptyList(), now, time.until(now) + 1)
-    val candidates = searchableBuiltins(group).mapNotNull { channel ->
+    val candidates = searchableBuiltins(group,ignoreFilters).mapNotNull { channel ->
         val event = time.pick(guideRows[channel.epgId].orEmpty(), now) ?: return@mapNotNull null
         val rank = LiveNames.rank(event.title,null,text)
         if (rank < 0) null else rank to LiveProgrammeHit(channel,event.title,event.start,event.end)
     }.sortedWith(compareBy<Pair<Int,LiveProgrammeHit>> { it.first }
         .thenBy { if(time.future) it.second.start else -it.second.start })
-    return LiveSearchSlice(candidates.drop(skip).take(pageSize).map { it.second }, skip + pageSize < candidates.size, candidates.size)
+    return LiveSearchSlice(candidates.drop(skip).take(pageSize).map { it.second }, skip + pageSize < candidates.size, candidates.size,guideRows.isNotEmpty())
 }
 
 /** Personal guides stay in SQLite. Overview queries fetch one extra row instead of counting or
  * materializing every programme. A separate cancellable read lets channel results appear first. */
 internal fun PersonalPlaylistStore.searchGuide(
     stored:PlaylistStored, guide:File, q:PersonalCatalogQuery, text:String, now:Long,
-    time:LiveTimeFilter, count:Boolean, edits:LiveLayout, signal:CancellationSignal,
+    time:LiveTimeFilter, count:Boolean, edits:LiveLayout, signal:CancellationSignal, queries:LiveCatalogQueries,
 ):LiveSearchSlice<LiveProgrammeHit> {
     val source=stored.source.id
-    if (!guide.exists() || !stored.settings.guide.enabled) return LiveSearchSlice(emptyList(),false,0)
+    if (!guide.exists() || !stored.settings.guide.enabled) return LiveSearchSlice(emptyList(),false,0,guideAvailable=false)
     return SQLiteDatabase.openDatabase(file(source).path,null,SQLiteDatabase.OPEN_READWRITE).use { db ->
         db.execSQL("ATTACH DATABASE ? AS epg",arrayOf(guide.path))
         val entries=edits.entries
-        val excluded=q.excluded + edits.hidden
+        val excluded=q.excluded + edits.hiddenOn(db,stored,signal,q.excluded)
         prepareHidden(db,excluded)
         val (filter,filters)=catalogWhere(stored,q.copy(excluded=excluded,group=null))
         val clauses=mutableListOf(filter)
         val args=filters.toMutableList()
+        // Filter using the same persisted keys as the grid, before limiting the page.
+        // No sort index is opened or generated for unfiltered guide lookups.
+        if (q.quality!=null || q.market!=null) {
+            queries.attachGuideFilters(db,stored,signal)
+            val match=mutableListOf("s.rid=r.rowid")
+            q.quality?.let {match+="s.quality=?";args+=it.toString()}
+            q.market?.let {match+="s.market=?";args+=it}
+            clauses+="EXISTS (SELECT 1 FROM sorting.details s WHERE ${match.joinToString(" AND ")})"
+        }
         if (q.group != null) {
             val names=edits.groups[q.group] ?: setOf(q.group)
             val added=entries.filterValues { q.group in it.groups }.keys

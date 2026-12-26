@@ -24,12 +24,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.view.ViewCompat
 import it.lumetv.app.R
 import it.lumetv.app.data.ChannelLogoRepository
 import it.lumetv.app.data.ChannelPersonalization
 import it.lumetv.app.data.DiscoveryEngine
 import it.lumetv.app.data.DiscoveryPeriod
 import it.lumetv.app.data.GuideSchedule
+import it.lumetv.app.data.LiveMatching
 import it.lumetv.app.data.LiveOrder
 import it.lumetv.app.data.LivePreferences
 import it.lumetv.app.data.PersonalCatalogQuery
@@ -39,6 +41,7 @@ import it.lumetv.app.data.RadioCatalog
 import it.lumetv.app.ui.TvStyle
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.Channel
+import kotlinx.coroutines.Job
 
 enum class MobileSection(val label: String, val icon: Int) {
     CHANNELS("Canali", R.drawable.ic_mobile_channels),
@@ -74,7 +77,6 @@ class MobileBrowseView(
     private var videoSelected=false
     private var filtersExpanded=false
     private var restoringControls=false
-    private var boundOrder:LiveOrder?=null
     private val channelCount=java.text.NumberFormat.getIntegerInstance(java.util.Locale.ITALY)
     private var hasActiveFilters=false
     private val sectionStates=linkedMapOf<MobileSection,Bundle>()
@@ -82,13 +84,14 @@ class MobileBrowseView(
     var openVideoLibrary:()->Unit={}
     var manageChannels:()->Unit={}
     var manageLive:(String,String?)->Unit={_,_->}
+    var chooseLiveFilters:(String,(Int?,String?)->Unit)->Unit={_,_->}
     var openRemote:()->Unit={}
     var catalogPager:it.lumetv.app.ui.PersonalCatalog?=null
     var favoriteIds:()->Set<String> = {emptySet()}
     var choosePersonalGroup:((String,it.lumetv.core.MediaKind,(String)->Unit)->Unit)?=null
     var chooseLiveGroup:((String,(String)->Unit)->Unit)?=null
     var liveSearch:((String,String?,String,(String,String?)->Unit)->Unit)?=null
-    var locateChannel:((Channel,PersonalCatalogQuery,(Int)->Unit)->Unit)?=null
+    var locateChannel:((Channel,PersonalCatalogQuery,(Int)->Unit)->Job)?=null
     var channelActions:(MobileBrowseItem)->Unit={}
     var choosePersonalChannel:((String,(Channel)->Unit)->Unit)?=null
     private var selectedPersonalGuide:Channel?=null
@@ -103,6 +106,7 @@ class MobileBrowseView(
     private val filterSheet=FrameLayout(context).apply {
         visibility=GONE
         setBackgroundColor(0x88000000.toInt())
+        importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
         setOnClickListener { closeFilters() }
     }
     private val sheetHeader=LinearLayout(context).apply {gravity=Gravity.CENTER_VERTICAL}
@@ -113,7 +117,7 @@ class MobileBrowseView(
             sourceId = selected; sourceGroup = null; family = "Tutti"; guideChannelId = null;filtersExpanded=false
             if(section==MobileSection.CHANNELS){
                 channelMode="Tutti"
-                if(selected!="builtin")sourceGroup=live.group(selected)
+                sourceGroup=live.group(selected)
             }
             context.getSharedPreferences("lume", Context.MODE_PRIVATE).edit().putString("catalog_source", selected).apply()
             buildFilters(); renderRows(true)
@@ -122,7 +126,8 @@ class MobileBrowseView(
     private val groupButton = MobileStyle.button(context, "Tutti i gruppi") {
         if(section==MobileSection.CHANNELS && sourceId=="builtin"){
             closeFilters()
-            val items=(listOf("Rai","Mediaset")+live.edits.groups(sourceId).keys).distinct()
+            val hidden=live.hidden(sourceId).toSet()
+            val items=(listOf("Rai","Mediaset")+live.edits.groups(sourceId).keys).distinct().filterNot {it in hidden}
             AlertDialog.Builder(context).setTitle("Gruppi di Canali")
                 .setSingleChoiceItems((listOf("Tutti i gruppi")+items).toTypedArray(),items.indexOf(sourceGroup ?: family)+1){dialog,n->
                     dialog.dismiss();selectGroup(items.getOrNull(n-1))
@@ -162,6 +167,11 @@ class MobileBrowseView(
     private var pendingScroll: Parcelable? = null
     private var pendingPosition:Int?=null
     private var pendingTop=0
+    private data class LiveAnchor(val channel:Channel,val position:Int,val top:Int)
+    private var pendingId:String?=null
+    private var playbackAnchor:LiveAnchor?=null
+    private var editingAnchor:LiveAnchor?=null
+    private var locating:Job?=null
     private val heading = TvStyle.text(context, "Canali", 28f, bold = true)
     private val summary = TvStyle.text(context, "Carico i tuoi canali…", 13f, TvStyle.muted)
     private val search = EditText(context)
@@ -169,31 +179,57 @@ class MobileBrowseView(
     private var headingCollapsed = false
     private val headingRow=LinearLayout(context).apply {gravity=Gravity.CENTER_VERTICAL}
     private val filterButton=MobileStyle.button(context,"Filtri") {
-        if(section==MobileSection.CHANNELS)hideKeyboard()
-        filtersExpanded=!filtersExpanded
-        renderRows()
-        if(filtersExpanded && section==MobileSection.CHANNELS)detailsScroll.scrollTo(0,0)
+        if(section==MobileSection.CHANNELS){
+            hideKeyboard()
+            filtersExpanded=true
+            adaptHeight()
+            detailsScroll.scrollTo(0,0)
+        }else{
+            filtersExpanded=!filtersExpanded
+            renderRows()
+        }
     }
     private val clearButton=MobileStyle.icon(context,R.drawable.ic_mobile_close,"Azzera filtri"){
         if(section==MobileSection.CHANNELS)search.setText("") else clearFilters()
     }
     private val orderButton=MobileStyle.button(context,"Ordine") {chooseOrder()}
+    private val qualityButton=MobileStyle.button(context,"Qualità e lingua") {
+        closeFilters()
+        val source=sourceId
+        chooseLiveFilters(source){quality,market->
+            if(section==MobileSection.CHANNELS && !videoSelected && sourceId==source) {
+                live.setFilters(source,quality,market)
+                renderRows(true)
+            }
+        }
+    }
+    private val sheetReset=MobileStyle.button(context,"Azzera filtri"){closeFilters();clearFilters()}
+    private val refreshButton=MobileStyle.button(context,"Aggiorna catalogo",action=refresh)
     private val compactButton=MobileStyle.button(context,"Vista compatta") {
         compactRows=!compactRows
         liveUi.edit().putBoolean("compact",compactRows).apply()
         filtersExpanded=false
         renderRows()
     }
-    private val searchOptions=MobileStyle.button(context,"Ricerca completa"){openLiveSearch()}
-    private val allGroups=MobileStyle.button(context,"Cerca in tutti i gruppi"){selectGroup(null)}
-    private val resetSearch=MobileStyle.button(context,"Azzera filtri"){clearFilters()}
+    private val searchOptions=MobileStyle.button(context,"Ricerca completa"){openLiveSearch()}.quickStyle()
+    private val allGroups=MobileStyle.button(context,"Cerca in tutti i gruppi"){selectGroup(null)}.quickStyle()
+    private val resetSearch=MobileStyle.button(context,"Azzera filtri"){clearFilters()}.quickStyle()
     private val scopeLabel=TvStyle.text(context,"",13f,TvStyle.muted).apply {maxLines=2;ellipsize=TextUtils.TruncateAt.END}
     private val brandToolbar:LinearLayout
     private val compactOptions=MobileStyle.icon(context,R.drawable.ic_mobile_more,"Opzioni",options).apply {visibility=GONE}
     private val compactRemote=MobileStyle.icon(context,R.drawable.ic_remote_controller,"Telecomando") {openRemote()}.apply {visibility=GONE}
     private val filters = LinearLayout(context)
     private val quickFilters = LinearLayout(context)
+    private val quickScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled=false
+        addView(quickFilters)
+    }
     private val quickRow = LinearLayout(context).apply {gravity=Gravity.CENTER_VERTICAL}
+    private val quickManage = MobileStyle.icon(context,R.drawable.ic_channel_manage,"Gestisci canali e preferiti"){manageChannels()}
+    private val liveManage = MobileStyle.button(context,"Gestisci"){openManagement()}.quickStyle().apply {
+        contentDescription="Gestisci canali e preferiti"
+        setTextColor(TvStyle.accent)
+    }
     private val guideSelector = LinearLayout(context)
     private val guideChannel = MobileStyle.button(context, "Scegli un canale") { chooseGuideChannel() }
     private val navigation = LinearLayout(context).apply {tag="mobile_navigation"}
@@ -216,7 +252,14 @@ class MobileBrowseView(
         itemAnimator = null
         clipToPadding = false
         setPadding(0, 0, 0, context.dp(12))
-        addOnScrollListener(object:RecyclerView.OnScrollListener(){override fun onScrolled(view:RecyclerView,dx:Int,dy:Int){
+        addOnScrollListener(object:RecyclerView.OnScrollListener(){
+        override fun onScrollStateChanged(view:RecyclerView, newState:Int) {
+            if(newState==RecyclerView.SCROLL_STATE_DRAGGING && section==MobileSection.CHANNELS){
+                locating?.cancel()
+                editingAnchor=null
+            }
+        }
+        override fun onScrolled(view:RecyclerView,dx:Int,dy:Int){
             val manager=layoutManager as LinearLayoutManager
             if (section == MobileSection.CHANNELS && !videoSelected && resources.configuration.screenHeightDp >= 480) {
                 val collapse = when {
@@ -291,7 +334,10 @@ class MobileBrowseView(
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {if(!restoringControls)renderRows(true)}
                 override fun afterTextChanged(s: Editable?) = Unit
             })
-            setOnFocusChangeListener { _,_ -> updateSearchActions() }
+            setOnFocusChangeListener { _,focused ->
+                updateSearchActions()
+                if(focused && section==MobileSection.CHANNELS)quickScroll.scrollTo(0,0)
+            }
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                     if(section==MobileSection.CHANNELS)rememberQuery()
@@ -307,16 +353,18 @@ class MobileBrowseView(
         searchRow.addView(compactOptions,LayoutParams(context.dp(48),context.dp(48)))
         content.addView(searchRow, LayoutParams(-1, -2).apply { topMargin = context.dp(8); bottomMargin = context.dp(4) })
         content.addView(scopeLabel,LayoutParams(-1,-2))
-        quickRow.addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled=false;addView(quickFilters)
-        },LayoutParams(0,-2,1f))
-        quickRow.addView(MobileStyle.icon(context,R.drawable.ic_channel_manage,"Gestisci canali e preferiti"){manageChannels()},LayoutParams(context.dp(48),context.dp(48)))
+        quickRow.addView(quickScroll,LayoutParams(0,-2,1f))
+        quickRow.addView(quickManage,LayoutParams(context.dp(48),context.dp(48)))
+        quickRow.addView(liveManage,LayoutParams(-2,-2))
         content.addView(quickRow,LayoutParams(-1,-2))
         val filterScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(this@MobileBrowseView.filters)
         }
-        sheetHeader.addView(TvStyle.text(context,"Filtri e visualizzazione",19f,bold=true),LayoutParams(0,-2,1f).apply {leftMargin=context.dp(16)})
+        sheetHeader.addView(TvStyle.text(context,"Filtri e vista",19f,bold=true).apply {
+            ViewCompat.setAccessibilityHeading(this,true)
+        },LayoutParams(0,-2,1f).apply {leftMargin=context.dp(16)})
+        ViewCompat.setAccessibilityPaneTitle(filterSheet,"Filtri e vista")
         sheetHeader.addView(MobileStyle.icon(context,R.drawable.ic_mobile_close,"Chiudi filtri"){closeFilters()},LayoutParams(context.dp(48),context.dp(48)))
         details.addView(sheetHeader,LayoutParams(-1,-2))
         details.addView(filterScroll, LayoutParams(-1, -2))
@@ -324,15 +372,25 @@ class MobileBrowseView(
         sourceControls.addView(sourceButton, LayoutParams(-1,-2))
         sourceControls.addView(groupButton, LayoutParams(-1,-2))
         details.addView(sourceControls, LayoutParams(-1, -2))
-        channelControls.addView(orderButton,LayoutParams(-1,-2))
-        channelControls.addView(MobileStyle.button(context,"Gestisci canali"){
-            closeFilters();hideKeyboard();manageLive(sourceId,sourceGroup)
-        },LayoutParams(-1,-2))
-        channelControls.addView(compactButton,LayoutParams(-1,-2))
-        channelControls.addView(MobileStyle.button(context,"Cerca canali, gruppi e programmi"){openLiveSearch()},LayoutParams(-1,-2))
-        channelControls.addView(MobileStyle.button(context,"Azzera filtri"){closeFilters();clearFilters()},LayoutParams(-1,-2))
+        fun divider() {
+            channelControls.addView(View(context).apply {setBackgroundColor(TvStyle.raised)},
+                LayoutParams(-1,context.dp(1)).apply {marginStart=context.dp(16);marginEnd=marginStart})
+        }
+        fun entry(button:TextView){
+            button.sheetStyle(true)
+            channelControls.addView(button,LayoutParams(-1,-2))
+        }
+        entry(qualityButton)
+        entry(MobileStyle.button(context,"Cerca canali, gruppi e programmi"){openLiveSearch()})
+        divider()
+        entry(orderButton)
+        entry(compactButton)
+        divider()
+        entry(MobileStyle.button(context,"Gestisci canali"){openManagement()})
+        sheetReset.setTextColor(TvStyle.accent)
+        channelControls.addView(sheetReset,LayoutParams(-1,-2))
         details.addView(channelControls,LayoutParams(-1,-2))
-        details.addView(MobileStyle.button(context,"Aggiorna catalogo",action=refresh),LayoutParams(-1,context.dp(48)))
+        details.addView(refreshButton,LayoutParams(-1,context.dp(48)))
         content.addView(detailsScroll, LayoutParams(-1, -2))
         guideSelector.gravity = Gravity.CENTER_VERTICAL
         guideChannel.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -369,6 +427,23 @@ class MobileBrowseView(
         requestFocus()
     }
 
+    private fun TextView.sheetStyle(enabled:Boolean) {
+        gravity=if(enabled)Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+        compoundDrawablePadding=if(enabled)context.dp(12) else 0
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,if(enabled)R.drawable.ic_mobile_chevron else 0,0)
+    }
+
+    private fun TextView.quickStyle()=apply {
+        setPaddingRelative(context.dp(10),paddingTop,context.dp(10),paddingBottom)
+    }
+
+    private fun openManagement(){
+        closeFilters()
+        hideKeyboard()
+        editingAnchor=visibleAnchor()
+        manageLive(sourceId,sourceGroup.takeUnless {channelMode=="Preferiti"})
+    }
+
     fun submit(channels: List<Channel>, programmes: Map<String, List<Programme>>, currentId: String?, loaded: Boolean = true, recentIds: List<String> = emptyList()) {
         this.channels = ChannelPersonalization.get(context).visible(channels); this.programmes = programmes; this.currentId = currentId; this.loaded = loaded
         if(selectedPersonalGuide?.let {ChannelPersonalization.get(context).isHidden(it)}==true)selectedPersonalGuide=null
@@ -386,6 +461,7 @@ class MobileBrowseView(
         hideKeyboard()
         closeFilters()
         if(value==section)return
+        cancelLiveRestore()
         val previous=Bundle();writeState(previous);sectionStates[section]=previous
         sectionStates[value]?.let {restoreState(it);return}
         if(section==MobileSection.CHANNELS)sourceGroup=null
@@ -397,7 +473,11 @@ class MobileBrowseView(
     }
 
     fun setGuideStatus(message: String) {
-        if (message != guideStatus) { guideStatus = message; renderRows() }
+        if (message != guideStatus) {
+            guideStatus=message
+            // This status is displayed by Guide and Discover. A first Canali page is already bound.
+            if(section!=MobileSection.CHANNELS)renderRows()
+        }
     }
     fun setVideoAvailable(value:Boolean){
         if(videoAvailable==value)return
@@ -407,7 +487,12 @@ class MobileBrowseView(
         buildNavigation()
     }
     fun setCatalogLoadingMessage(message:String?){if(catalogLoadingMessage!=message){catalogLoadingMessage=message;if(!loaded)renderRows()}}
-    fun setPersonalGuideMessages(messages:Map<String,String>){if(personalGuideMessages!=messages){personalGuideMessages=messages;renderRows()}}
+    fun setPersonalGuideMessages(messages:Map<String,String>){
+        if(personalGuideMessages!=messages){
+            personalGuideMessages=messages
+            if(section!=MobileSection.CHANNELS)renderRows()
+        }
+    }
     private fun clearFilters() {
         if(section==MobileSection.CHANNELS){live.setGroup(sourceId,null);live.setFilters(sourceId,null,null)}
         family="Tutti";channelMode="Tutti";radioFilter="Tutte";sourceGroup=null;guideDay=0;guideEvening=false;discoveryFavorites=false
@@ -430,10 +515,11 @@ class MobileBrowseView(
     fun preparePlayback(channel:Channel){
         if(section!=MobileSection.CHANNELS || channel.isRadio || channel.isVod)return
         rememberQuery()
-        val group=if(channelMode=="Preferiti")null
-            else if(channel.isPersonal)sourceGroup?.takeIf {it in channel.groups}
-            else sourceGroup?.takeIf {it in channel.groups} ?: family.takeIf {it!="Tutti" && it==channel.family}
-        live.selectGroupForZap(channel.sourceId,group)
+        live.selectGroupForZap(channel.sourceId,channelGroup(channel))
+    }
+
+    fun channelGroup(channel:Channel)=sourceGroup?.takeIf {
+        channelMode!="Preferiti" && (it in channel.groups || !channel.isPersonal && it==channel.family)
     }
 
     private fun rememberQuery(){
@@ -457,9 +543,9 @@ class MobileBrowseView(
     }
 
     private fun selectGroup(group:String?){
-        sourceGroup=group.takeUnless {sourceId=="builtin" && it in listOf("Rai","Mediaset")}
+        sourceGroup=group
         channelMode="Tutti"
-        family=if(sourceId=="builtin")group?.takeIf {it=="Rai" || it=="Mediaset"} ?: "Tutti" else "Tutti"
+        family="Tutti"
         live.setGroup(sourceId,sourceGroup)
         filtersExpanded=false
         buildFilters()
@@ -468,19 +554,91 @@ class MobileBrowseView(
 
     fun applyLiveFilters(source:String,quality:Int?,market:String?) {
         live.setFilters(source,quality,market)
+        val switching=sourceId!=source
         sourceId=source
         context.getSharedPreferences("lume",Context.MODE_PRIVATE).edit().putString("catalog_source",source).apply()
+        sourceGroup=live.group(source)
         channelMode="Tutti";family="Tutti"
-        restoringControls=true;search.setText("");restoringControls=false
-        liveEdited()
+        if(switching) {
+            restoringControls=true;search.setText("");restoringControls=false
+        }
+        buildFilters();renderRows(true)
     }
 
-    fun liveEdited(){
+    /** Look at visible holders only. A 200k playlist should cost no more here than a short one. */
+    private fun visibleAnchor(preferred:Channel?=null):LiveAnchor? {
+        if(section!=MobileSection.CHANNELS || videoSelected)return null
+        val manager=list.layoutManager as LinearLayoutManager
+        val first=manager.findFirstVisibleItemPosition()
+        if(first<0)return null
+        var fallback:LiveAnchor?=null
+        for(index in first..manager.findLastVisibleItemPosition()){
+            val row=manager.findViewByPosition(index) ?: continue
+            val item=adapter.itemAt(index)?.channel ?: continue
+            val anchor=LiveAnchor(item,index,manager.getDecoratedTop(row)-list.paddingTop)
+            if(preferred==null || preferred.id==item.id)return anchor
+            if(fallback==null)fallback=anchor
+        }
+        return fallback
+    }
+
+    fun rememberPlaybackPosition() {
+        playbackAnchor=visibleAnchor()
+    }
+
+    fun restorePlaybackPosition() {
+        val anchor=playbackAnchor ?: return
+        playbackAnchor=null
+        if(section==MobileSection.CHANNELS && !videoSelected)restoreAnchor(anchor,reload=false)
+    }
+
+    private fun cancelLiveRestore(){
+        locating?.cancel()
+        if(pendingId!=null){pendingId=null;pendingPosition=null}
+        editingAnchor=null
+    }
+
+    private fun cachedPosition(id:String):Int? =
+        adapter.catalog?.indexOf {it.id==id} ?: adapter.items.indexOfFirst {it.channel.id==id}.takeIf {it>=0}
+
+    private fun restoreAnchor(anchor:LiveAnchor,reload:Boolean) {
+        locating?.cancel()
+        val source=sourceId
+        val group=sourceGroup
+        val mode=channelMode
+        val term=search.text.toString().trim()
+        fun apply(index:Int) {
+            if(section!=MobileSection.CHANNELS || videoSelected || sourceId!=source || sourceGroup!=group ||
+                channelMode!=mode || term!=search.text.toString().trim())return
+            val target=if(index<0)anchor.position else index
+            if(reload && (source!="builtin" || mode=="Preferiti")){
+                // Invalidate only the active page. Keep positions for other groups and searches.
+                catalogPager?.data?.close()
+                catalogPager?.restore(target)
+            }
+            pendingId=anchor.channel.id
+            pendingPosition=target
+            pendingTop=anchor.top
+            if(reload)renderRows()
+            restorePendingScroll()
+        }
+        val locate=locateChannel
+        val cached=if(reload)null else cachedPosition(anchor.channel.id)
+        if(cached!=null)apply(cached)
+        else if(anchor.channel.isPersonal && source==anchor.channel.sourceId && mode=="Tutti" && term.isBlank() && locate!=null) {
+            val query=live.query(PersonalCatalogQuery(source=source,group=group,kind=anchor.channel.kind))
+            locating=locate(anchor.channel,query,::apply)
+        }else apply(anchor.position)
+    }
+
+    fun liveEdited(channel:Channel?=null){
         if(section!=MobileSection.CHANNELS || videoSelected)return
+        val anchor=visibleAnchor(channel) ?: editingAnchor
+        editingAnchor=anchor
         sourceGroup=live.group(sourceId)
-        catalogPager?.resetPosition()
-        pendingTop=0;pendingPosition=0
-        buildFilters();renderRows(true)
+        buildFilters()
+        if(anchor!=null)restoreAnchor(anchor,reload=true)
+        else renderRows()
     }
 
     fun refreshPinned(){
@@ -513,29 +671,12 @@ class MobileBrowseView(
     /** Preserve the first visible channel by ID without walking preceding pages.
      * At the top the user wants to see the beginning of the new order. */
     private fun reorder(order:LiveOrder) {
-        val source=sourceId
-        val group=sourceGroup
-        val manager=list.layoutManager as LinearLayoutManager
-        val first=manager.findFirstVisibleItemPosition()
-        val anchor=if(first>0 && search.text.isNullOrBlank())adapter.itemAt(first)?.channel else null
-        live.setOrder(source,order,group)
-        val locate=locateChannel
-        if(anchor?.isPersonal==true && locate!=null) {
-            val query=live.query(PersonalCatalogQuery(source=source,group=group,kind=anchor.kind))
-            locate(anchor,query){position->
-                if(section==MobileSection.CHANNELS && channelMode=="Tutti" && sourceId==source && sourceGroup==group &&
-                    live.order(source,group)==order && search.text.isNullOrBlank()){
-                    pendingPosition=position.coerceAtLeast(0)
-                    pendingTop=0
-                    if(boundOrder!=order)catalogPager?.restore(position.coerceAtLeast(0))
-                    renderRows()
-                    restorePendingScroll()
-                }
-            }
-        }else{
-            if(source!="builtin")catalogPager?.restore(0)
+        val anchor=visibleAnchor()?.takeIf {it.position>0 && search.text.isNullOrBlank()}
+        live.setOrder(sourceId,order,sourceGroup)
+        if(anchor!=null)restoreAnchor(anchor,reload=true)
+        else {
+            if(sourceId!="builtin")catalogPager?.restore(0)
             renderRows(true)
-            if(anchor!=null && !anchor.isPersonal)manager.scrollToPositionWithOffset(adapter.items.indexOfFirst {it.channel.id==anchor.id}.coerceAtLeast(0),0)
         }
     }
 
@@ -551,12 +692,29 @@ class MobileBrowseView(
     }
     fun refreshLogos() { adapter.refresh() }
     fun reloadCatalog(){renderRows(true)}
-    fun catalogChanged(change:it.lumetv.app.ui.ContinuousCatalog.Change){post {renderRows(catalogChange=change);restorePendingScroll()}}
+    fun catalogChanged(change:it.lumetv.app.ui.ContinuousCatalog.Change){post {
+        val pages=adapter.catalog
+        if(!change.sizeChanged && pages!=null && pages.size>0 && section==MobileSection.CHANNELS && !videoSelected) {
+            // Filling a prefetched block must not rebuild filters or re-issue the current query.
+            val count=minOf(change.count,pages.size-change.start)
+            if(count>0)adapter.notifyItemRangeChanged(change.start,count)
+            requestVisibleGuide()
+        }else renderRows(catalogChange=change)
+        restorePendingScroll()
+    }}
     private fun restorePendingScroll(){
-        if(!loaded || adapter.itemCount==0 || adapter.catalog?.let {it.loading && it.size==0}==true)return
+        if(!loaded || adapter.catalog?.let {it.loading && it.size==0}==true)return
+        if(section==MobileSection.CHANNELS && channelMode=="Recenti" && sourceId!="builtin" && catalogPager?.loading==true)return
+        if(adapter.itemCount==0){
+            if(pendingId!=null){pendingId=null;pendingPosition=null;pendingScroll=null}
+            return
+        }
         pendingPosition?.let {position->
-            (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position.coerceIn(0,adapter.itemCount-1),pendingTop)
-            pendingPosition=null;pendingScroll=null;return
+            // If hidden or no longer a match, keep its neighbour in the same visual slot.
+            val target=(pendingId?.let(::cachedPosition) ?: position).coerceIn(0,adapter.itemCount-1)
+            adapter.catalog?.ensure(target)
+            (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(target,pendingTop)
+            pendingId=null;pendingPosition=null;pendingScroll=null;return
         }
         pendingScroll?.let {list.layoutManager?.onRestoreInstanceState(it);pendingScroll=null}
     }
@@ -597,7 +755,10 @@ class MobileBrowseView(
         family = state.getString("mobile_family")?.takeIf { it in listOf("Tutti", "TV", "Radio", "Rai", "Mediaset", "Recenti") } ?: "Tutti"
         channelMode=state.getString("mobile_channel_mode")?.takeIf {it in listOf("Tutti","Preferiti","Recenti")} ?: if(family=="Recenti")"Recenti" else "Tutti"
         if(family=="Recenti")family="Tutti"
-        if (section == MobileSection.CHANNELS && family in listOf("TV", "Radio")) family = "Tutti"
+        if (section == MobileSection.CHANNELS) {
+            if(sourceId=="builtin" && family in listOf("Rai","Mediaset") && sourceGroup==null)sourceGroup=family
+            family="Tutti"
+        }
         if (section == MobileSection.FAVORITES && family !in listOf("Tutti", "TV", "Radio")) family = "Tutti"
         radioFilter = state.getString("mobile_radio_filter")?.takeIf { it in listOf("Tutte", "Preferite", "Recenti") } ?: "Tutte"
         guideChannelId = state.getString("mobile_guide_channel")
@@ -668,11 +829,17 @@ class MobileBrowseView(
     private fun buildFilters() {
         filters.removeAllViews()
         quickFilters.removeAllViews()
+        val liveSection=section==MobileSection.CHANNELS
+        quickManage.visibility=if(liveSection)GONE else VISIBLE
+        liveManage.visibility=if(liveSection)VISIBLE else GONE
+        if(liveSection && sourceGroup?.let {it in live.hidden(sourceId)}==true)sourceGroup=null
+        sourceButton.sheetStyle(liveSection)
+        groupButton.sheetStyle(liveSection)
         quickRow.visibility=if(section in listOf(MobileSection.CHANNELS,MobileSection.RADIO,MobileSection.FAVORITES))VISIBLE else GONE
         if(section==MobileSection.CHANNELS){
             for(action in listOf(searchOptions,allGroups,resetSearch))quickFilters.addView(action,LayoutParams(-2,-2))
             updateSearchActions()
-            quickFilters.addView(MobileStyle.button(context,"Gruppi",sourceGroup!=null){groupButton.performClick()},
+            quickFilters.addView(MobileStyle.button(context,"Gruppi",sourceGroup!=null && channelMode=="Tutti"){groupButton.performClick()}.quickStyle(),
                 LayoutParams(-2,-2).apply {rightMargin=context.dp(4)})
         }
         if(section in listOf(MobileSection.CHANNELS,MobileSection.RADIO))listOf("Tutti","Preferiti","Recenti").forEach {label->
@@ -683,10 +850,11 @@ class MobileBrowseView(
                 else if(label=="Tutti"){selectGroup(null);return@button}
                 else {channelMode=label;family="Tutti"}
                 filtersExpanded=false;buildFilters();renderRows(true)
-            },LayoutParams(-2,-2).apply {rightMargin=context.dp(4)})
+            }.apply {if(liveSection)quickStyle()},LayoutParams(-2,-2).apply {rightMargin=context.dp(4)})
         }
         if(section==MobileSection.CHANNELS && sourceId!="builtin"){
-            (listOfNotNull(sourceGroup)+live.pinned(sourceId)).distinct().forEach { name->
+            val hidden=live.hidden(sourceId).toSet()
+            (listOfNotNull(sourceGroup)+live.pinned(sourceId)).distinct().filterNot {it in hidden}.forEach { name->
                 quickFilters.addView(MobileStyle.button(context,name,sourceGroup==name && channelMode=="Tutti"){selectGroup(name)}.apply {
                     maxWidth=context.dp(200);maxLines=1;ellipsize=TextUtils.TruncateAt.END
                     contentDescription="Gruppo $name"
@@ -701,10 +869,7 @@ class MobileBrowseView(
                 LayoutParams(-2, -2).apply { rightMargin = context.dp(6) })
         }
         when (section) {
-            MobileSection.CHANNELS -> (if (sourceId == "builtin" && channelMode=="Tutti") listOf("Tutti", "Rai", "Mediaset") else emptyList()).forEach { name ->
-                chip(name, family == name) { family = name }
-            }
-            MobileSection.RADIO, MobileSection.FAVORITES -> Unit
+            MobileSection.CHANNELS, MobileSection.RADIO, MobileSection.FAVORITES -> Unit
             MobileSection.GUIDE -> {
                 chip("Da adesso", !guideEvening && guideDay==0) { guideEvening = false;guideDay=0 }
                 chip("Stasera", guideEvening) { guideEvening = true;guideDay=0 }
@@ -724,6 +889,7 @@ class MobileBrowseView(
     }
 
     private fun renderRows(resetScroll: Boolean = false,catalogChange:it.lumetv.app.ui.ContinuousCatalog.Change?=null) {
+        if(resetScroll && section==MobileSection.CHANNELS)cancelLiveRestore()
         if (loaded && sourceId != "builtin" && sourceId !in sourceNames) {
             sourceId = "builtin"; sourceGroup = null
             context.getSharedPreferences("lume", Context.MODE_PRIVATE).edit().putString("catalog_source", sourceId).apply()
@@ -750,36 +916,46 @@ class MobileBrowseView(
         val catalog = if(continuous && channelsView)emptyList() else if(paged && catalogPager!=null) {
             catalogPager!!.rows
         } else if(section==MobileSection.FAVORITES)channels else it.lumetv.core.CatalogSelection.channels(channels,sourceId,sourceGroup.takeUnless {channelsView}).filterNot {it.isVod}
-        sourceControls.visibility = if (sourceNames.isEmpty() || favoritesMode) GONE else VISIBLE
+        sourceControls.visibility = if (favoritesMode || !channelsView && sourceNames.isEmpty()) GONE else VISIBLE
+        sourceButton.visibility = if(channelsView && sourceNames.isEmpty())GONE else VISIBLE
         sourceButton.text = "Lista: " + (sourceNames[sourceId] ?: "Catalogo Lume")
         sourceButton.maxLines = 2; sourceButton.ellipsize = TextUtils.TruncateAt.END
         groupButton.maxLines = 2; groupButton.ellipsize = TextUtils.TruncateAt.END
-        groupButton.text = sourceGroup ?: "Tutti i gruppi"
-        groupButton.visibility = if (sourceId == "builtin") GONE else VISIBLE
+        groupButton.text = sourceGroup?.let {if(channelsView)"Gruppo · $it" else it} ?: "Tutti i gruppi"
+        groupButton.visibility = if (!channelsView && sourceId == "builtin") GONE else VISIBLE
         val channelQuality=if(channelsView && !favoritesMode && !recentMode)live.quality(sourceId) else null
         val channelMarket=if(channelsView && !favoritesMode && !recentMode)live.market(sourceId) else null
         val activeFilters=listOfNotNull(channelQuality,channelMarket).size+(if(queryText.isNotEmpty())1 else 0)+(if(sourceGroup!=null && !favoritesMode)1 else 0)+
             (if(section==MobileSection.RADIO && radioFilter!="Tutte" || section==MobileSection.CHANNELS && (family!="Tutti" || channelMode!="Tutti") || section==MobileSection.FAVORITES && family!="Tutti")1 else 0)
         hasActiveFilters=activeFilters>0
         filterButton.text=if(activeFilters==0)"Filtri" else "Filtri ($activeFilters)"
-        filterButton.isSelected=filtersExpanded || activeFilters>0
-        filterButton.background=MobileStyle.ripple(context,filterButton.isSelected)
+        val selected=filtersExpanded || activeFilters>0
+        if(!channelsView || filterButton.isSelected!=selected){
+            filterButton.isSelected=selected
+            filterButton.background=MobileStyle.ripple(context,selected)
+        }
         clearButton.contentDescription=if(channelsView)"Cancella ricerca" else "Azzera filtri"
         clearButton.visibility=if(if(channelsView)search.length()>0 else activeFilters>0)VISIBLE else GONE
         val order=if(channelsView && !favoritesMode && !recentMode)live.order(sourceId,sourceGroup) else null
-        boundOrder=order
         if(channelsView){
             updateSearchActions()
+            sheetReset.visibility=if(hasActiveFilters)VISIBLE else GONE
+            qualityButton.visibility=if(order!=null)VISIBLE else GONE
+            qualityButton.text=listOfNotNull("Qualità e lingua",channelQuality?.let(LiveMatching::qualityLabel),
+                channelMarket?.uppercase()).joinToString(" · ")
             orderButton.visibility=if(order!=null)VISIBLE else GONE
             orderButton.text=if(order==LiveOrder.ORIGINAL)"Ordina · Originale" else "Ordina · ${order?.label.orEmpty()}"
             orderButton.contentDescription="Ordine dei canali · ${order?.label.orEmpty()}"
             compactButton.text=if(compactRows)"Passa alla vista estesa" else "Passa alla vista compatta"
         }
         val scope=if(favoritesMode)"Preferiti · Tutte le liste attive" else sourceNames[sourceId] ?: "Catalogo Lume"
-        scopeLabel.text=listOfNotNull(scope,sourceGroup.takeUnless {favoritesMode},channelQuality?.let {if(it==0)"SD" else "${it}p"},channelMarket?.uppercase(),queryText.takeIf {it.isNotEmpty()}?.let {"Ricerca: $it"},
-            channelMode.takeIf {section==MobileSection.CHANNELS && it=="Recenti"},
-            order?.takeUnless {it==LiveOrder.ORIGINAL}?.label,
-            family.takeIf {section in listOf(MobileSection.CHANNELS,MobileSection.FAVORITES) && it!="Tutti"},radioFilter.takeIf {section==MobileSection.RADIO && it=="Recenti"}).joinToString(" · ")
+        scopeLabel.text=if(channelsView){
+            // The search field already shows the query. Prioritize filters and order over long list names.
+            listOfNotNull(channelQuality?.let(LiveMatching::qualityLabel),channelMarket?.uppercase(),
+                channelMode.takeIf {it=="Recenti"},order?.takeUnless {it==LiveOrder.ORIGINAL}?.label,
+                sourceGroup.takeUnless {favoritesMode},scope).joinToString(" · ")
+        }else listOfNotNull(scope,sourceGroup.takeUnless {favoritesMode},queryText.takeIf {it.isNotEmpty()}?.let {"Ricerca: $it"},
+            family.takeIf {section==MobileSection.FAVORITES && it!="Tutti"},radioFilter.takeIf {section==MobileSection.RADIO && it=="Recenti"}).joinToString(" · ")
         scopeLabel.contentDescription=scopeLabel.text
         adaptHeight()
         if (!(continuous && channelsView) && (guideChannelId==null || selectedPersonalGuide?.id!=guideChannelId && catalog.none { !it.isRadio && it.id == guideChannelId })) guideChannelId = catalog.firstOrNull { !it.isRadio }?.id
@@ -817,7 +993,10 @@ class MobileBrowseView(
         adapter.catalog=if(continuous)catalogPager?.data else null
         adapter.windowFor={channel->ProgrammeWindow.at(programmes[channel.epgId].orEmpty(),System.currentTimeMillis())}
         adapter.compact=channelsView && compactRows
-        adapter.channelActions=if(channelsView)channelActions else null
+        adapter.channelActions=if(channelsView){ item->
+            editingAnchor=visibleAnchor(item.channel)
+            channelActions(item)
+        }else null
         val rowCount=fixedRows.size+(adapter.catalog?.size ?: 0)
         guideChannel.text = selectedChannel?.name?.let { "$it · Cambia" } ?: "Scegli un canale"
         val count = when (section) {
@@ -870,12 +1049,17 @@ class MobileBrowseView(
             val scoped=sourceGroup!=null || family!="Tutti" || favoritesMode || recentMode
             emptyAction.visibility=VISIBLE
             emptyAction.text=when {
-                channelQuality!=null || channelMarket!=null->"Azzera filtri"
+                channelQuality!=null || channelMarket!=null->if(query.isEmpty())"Rimuovi filtri qualità e lingua" else "Ricerca completa"
                 !scoped->"Cancella ricerca"
                 query.isBlank()->"Mostra tutti i canali"
                 else->"Cerca in tutti i gruppi"
             }
-            emptyAction.setOnClickListener { if(channelQuality!=null || channelMarket!=null)clearFilters() else if(scoped)selectGroup(null) else search.setText("") }
+            emptyAction.setOnClickListener {
+                if(channelQuality!=null || channelMarket!=null) {
+                    if(query.isNotEmpty())openLiveSearch()
+                    else {live.setFilters(sourceId,null,null);renderRows(true)}
+                }else if(scoped)selectGroup(null) else search.setText("")
+            }
         }
         if(section!=MobileSection.GUIDE){list.post {requestVisibleGuide()};return}
         val requested=listOfNotNull(selectedChannel)
@@ -898,7 +1082,10 @@ class MobileBrowseView(
         if(key!=requestedGuide){requestedGuide=key;onGuideWindow(requested,from,from+GuideSchedule.WINDOW)}
     }
     fun invalidateChannelWindow(){if(section==MobileSection.CHANNELS)requestedGuide=""}
-    fun reloadGuideWindow(){requestedGuide="";renderRows()}
+    fun reloadGuideWindow(){
+        requestedGuide=""
+        if(section==MobileSection.CHANNELS)list.post {requestVisibleGuide()} else renderRows()
+    }
     private fun guideStart(now:Long):Long=if(guideEvening)GuideSchedule.evening(now) else if(guideDay==0 || sourceId=="builtin")now/1_800_000*1_800_000 else
         java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate().plusDays(guideDay.toLong()).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     private fun dayLabel(offset:Int)=java.time.LocalDate.now().plusDays(offset.toLong()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM",java.util.Locale.ITALY))
@@ -944,6 +1131,13 @@ class MobileBrowseView(
         compactRemote.visibility=if(compact)VISIBLE else GONE
         scopeLabel.maxLines=if(compact)1 else 2
         val liveSheet=section==MobileSection.CHANNELS
+        val controlHeight=if(liveSheet)LayoutParams.WRAP_CONTENT else context.dp(48)
+        if(search.layoutParams.height!=controlHeight){
+            search.layoutParams=search.layoutParams.apply {height=controlHeight}
+            filterButton.layoutParams=filterButton.layoutParams.apply {height=controlHeight}
+        }
+        // The portrait toolbar already exposes refresh. Keep a way to reach it in landscape.
+        refreshButton.visibility=if(liveSheet && !compact)GONE else VISIBLE
         if(liveSheet && detailsScroll.parent!==filterSheet){
             content.removeView(detailsScroll)
             detailsScroll.background=TvStyle.rounded(TvStyle.surface,context.dp(20).toFloat())
@@ -959,6 +1153,8 @@ class MobileBrowseView(
         channelControls.visibility=sheetHeader.visibility
         filterSheet.visibility=if(isFiltering)VISIBLE else GONE
         content.importantForAccessibility=if(isFiltering)IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        brandToolbar.importantForAccessibility=content.importantForAccessibility
+        navigation.importantForAccessibility=content.importantForAccessibility
         details.visibility=if(filtersExpanded)VISIBLE else GONE
         detailsScroll.visibility=details.visibility
         detailsScroll.layoutParams?.let {val height=if(compact && !liveSheet)context.dp(minOf(160,resources.configuration.screenHeightDp/2)) else LayoutParams.WRAP_CONTENT;if(it.height!=height){it.height=height;detailsScroll.layoutParams=it}}

@@ -171,6 +171,7 @@ class TvActivity : ComponentActivity() {
     private lateinit var liveTools:it.lumetv.app.ui.LiveTools
     private lateinit var editChannels:TextView
     private lateinit var sortButton:TextView
+    private lateinit var moreChannels:TextView
     private lateinit var viewButton:TextView
     private lateinit var searchTools:TextView
     private lateinit var voiceButton:TextView
@@ -218,7 +219,7 @@ class TvActivity : ComponentActivity() {
     private fun cancelChannelNumber() {
         handler.removeCallbacks(numberAction)
         digits = ""
-        if (showingCatalog) status.text = liveChannelCount(adapter.itemCount)
+        if (showingCatalog) status.text = if (currentFilter in channelSections) liveStatus(adapter.itemCount) else liveChannelCount(adapter.itemCount)
         else dismissBanner()
     }
 
@@ -855,6 +856,9 @@ class TvActivity : ComponentActivity() {
             liveTools.show(catalogSource,catalogGroup)
         }.apply {contentDescription="Gestisci canali"}
         viewButton = liveTool("Elenco", ::toggleLiveView)
+        moreChannels = liveTool("Altro", ::moreLiveActions).apply {
+            contentDescription = "Altre azioni per i canali"
+        }
         resetFilters=TvStyle.button(this,"Azzera filtri",action=::clearCatalogFilters).apply { minimumHeight = toolbarHeight }
         controls.addView(resetFilters,LinearLayout.LayoutParams(-2,toolbarHeight))
         catalogControls=HorizontalScrollView(this).apply {
@@ -1392,32 +1396,37 @@ class TvActivity : ComponentActivity() {
         channelFilters.visibility = if (programmeMode || showingOptions) View.GONE else View.VISIBLE
         catalogControls.visibility=if(showingOptions)View.GONE else View.VISIBLE
         videoContainer.visibility=if(showingOptions)View.GONE else View.VISIBLE
-        val localGroups=channelPage && catalogSource=="builtin" && repository.live.edits.groups(catalogSource).isNotEmpty()
+        val localGroups=channelPage && catalogSource=="builtin" && visibleLocalGroups().isNotEmpty()
+        val condensed=channelPage && (resources.configuration.screenWidthDp < 900 ||
+            resources.configuration.fontScale > 1.15f)
         sourceButton.isVisible=repository.personal.state.value.isNotEmpty()
         sourceRow.visibility = if ((!sourceButton.isVisible && !localGroups) || favorites) View.GONE else View.VISIBLE
-        sourceButton.text = "Lista: " + (repository.personal.state.value.firstOrNull { it.id == catalogSource }?.name ?: "Catalogo Lume")
-        sourceButton.contentDescription=sourceButton.text
+        val sourceName = repository.personal.state.value.firstOrNull { it.id == catalogSource }?.name ?: "Catalogo Lume"
+        sourceButton.text = if(channelPage) "Lista" else "Lista: $sourceName"
+        sourceButton.contentDescription="Lista: $sourceName"
         sortButton.isVisible = channelPage && !favorites && currentFilter != "Recenti"
         if (sortButton.isVisible) {
             val order = repository.live.order(catalogSource,catalogGroup)
             sortButton.contentDescription = "Ordina canali · ${order.label}"
             TvStyle.setButtonSelected(sortButton, order != LiveOrder.ORIGINAL)
         }
-        editChannels.isVisible=channelPage
+        editChannels.isVisible=channelPage && !condensed
+        moreChannels.isVisible=condensed
         val quality=repository.live.quality(catalogSource)
         val market=repository.live.market(catalogSource)
         val filtered=channelPage && (quality!=null || market!=null)
-        editChannels.text=if(filtered)listOfNotNull("Gestisci",quality?.let {if(it==0)"SD" else "${it}p"},market?.uppercase()).joinToString(" · ") else "Gestisci"
-        viewButton.isVisible = channelPage
+        viewButton.isVisible = channelPage && !condensed
         viewButton.text = if (liveList) "Griglia" else "Elenco"
         viewButton.contentDescription = if (liveList) "Mostra la griglia" else "Mostra elenco Ora e Dopo"
         val activeQuery=if(currentFilter=="Radio")radioQuery else personalQuery
-        personalSearch.text=if(activeQuery.isBlank())"Cerca" else "Cerca: $activeQuery"
+        personalSearch.text=if(channelPage || activeQuery.isBlank())"Cerca" else "Cerca: $activeQuery"
         personalSearch.contentDescription=if(activeQuery.isBlank())"Cerca nella lista" else "Ricerca attiva: $activeQuery"
         personalSearch.visibility=if(!programmeMode)View.VISIBLE else View.GONE
         resetFilters.visibility=if(!programmeMode && (filtered || activeQuery.isNotBlank() || catalogGroup!=null || currentFilter in setOf("Rai","Mediaset") || currentFilter=="Radio" && radioFilter!="Tutte"))View.VISIBLE else View.GONE
-        groupButton.text = catalogGroup ?: "Tutti i gruppi"
-        groupButton.contentDescription="Gruppo: ${groupButton.text}"
+        groupButton.text = if(channelPage) "Gruppi" else catalogGroup ?: "Tutti i gruppi"
+        groupButton.contentDescription="Gruppo: ${catalogGroup ?: "Tutti i gruppi"}"
+        TvStyle.setButtonSelected(personalSearch,channelPage && activeQuery.isNotBlank())
+        TvStyle.setButtonSelected(groupButton,channelPage && catalogGroup!=null)
         groupButton.visibility = if (catalogSource == "builtin" && !localGroups) View.GONE else View.VISIBLE
         catalogFooter.isVisible = !programmeMode && !showingOptions &&
             !(channelPage && resources.configuration.screenHeightDp < 400)
@@ -1432,7 +1441,7 @@ class TvActivity : ComponentActivity() {
         val count=adapter.itemCount
         status.text = when {
             paged && personalPager.loading && count == 0 -> "Carico i canali…"
-            channelPage -> liveChannelCount(count)
+            channelPage -> liveStatus(count)
             else -> listOfNotNull("$count radio", repository.personal.state.value.firstOrNull { it.id == catalogSource }?.name,
                 catalogGroup, activeQuery.takeIf { it.isNotBlank() }?.let { "Ricerca: $it" }).joinToString(" · ")
         }
@@ -1652,7 +1661,13 @@ class TvActivity : ComponentActivity() {
                 buildTabs()
                 repository.live.remember(catalogSource, text)
                 setLiveQuery(text, focus = true)
-            }, ::selectChannel)
+            }, { channel ->
+                // The search panel has selected the playback group, possibly in a different
+                // list. Keep the browsing selection untouched for the return from playback.
+                cancelLiveRestore()
+                launchGeneration++
+                selectTarget(channel,null)
+            })
     }
 
     private fun closeCatalogSearch() {
@@ -1706,6 +1721,34 @@ class TvActivity : ComponentActivity() {
         catalogFocusPosition = 0
         focusResultOnLoad = true
         updateCatalog(false)
+    }
+
+    private fun visibleLocalGroups():List<String> {
+        val groups=repository.live.edits.groups(catalogSource).keys
+        if(groups.isEmpty())return emptyList()
+        val hidden=repository.live.hidden(catalogSource).toSet()
+        return groups.filterNot(hidden::contains)
+    }
+
+    private fun liveStatus(count:Int):String {
+        val all = currentFilter == "Tutti"
+        val order = repository.live.order(catalogSource,catalogGroup)
+        return listOfNotNull(
+            liveChannelCount(count),
+            personalQuery.takeIf { it.isNotBlank() }?.let { "«$it»" },
+            catalogGroup.takeIf { all },
+            order.label.takeIf { sortButton.isVisible },
+            repository.live.quality(catalogSource)?.takeIf { all }?.let(it.lumetv.app.data.LiveMatching::qualityLabel),
+            repository.live.market(catalogSource)?.takeIf { all }?.uppercase(),
+            repository.personal.state.value.firstOrNull { it.id==catalogSource && sourceRow.isVisible }?.name
+        ).joinToString(" · ")
+    }
+
+    private fun moreLiveActions() {
+        val labels=arrayOf("Gestisci canali", if(liveList)"Mostra griglia" else "Mostra elenco")
+        trackDialog(android.app.AlertDialog.Builder(this).setTitle("Canali")
+            .setItems(labels) { _,which->if(which==0)editChannels.performClick() else viewButton.performClick() }
+            .setNegativeButton("Annulla",null).show())
     }
 
     private fun toggleLiveView() {
@@ -1845,7 +1888,7 @@ class TvActivity : ComponentActivity() {
             return
         }
         if(currentFilter in channelSections) {
-            val groups=repository.live.edits.groups(catalogSource).keys.sorted()
+            val groups=visibleLocalGroups().sorted()
             trackDialog(android.app.AlertDialog.Builder(this).setTitle("Gruppi di Canali")
                 .setSingleChoiceItems((listOf("Tutti i gruppi")+groups).toTypedArray(),groups.indexOf(catalogGroup)+1) { dialog,index->
                     dialog.dismiss();selectLiveGroup(groups.getOrNull(index-1))
@@ -2433,8 +2476,12 @@ class TvActivity : ComponentActivity() {
             val columns = (grid.layoutManager as GridLayoutManager).spanCount
             if(event.keyCode==KeyEvent.KEYCODE_DPAD_LEFT && position>=0 && position%columns==0) {
                 catalogFocusPosition=position
-                (if(sourceRow.visibility==View.VISIBLE)sourceButton else channelFilters.getChildAt(0) ?: tabs.getChildAt(0)).requestFocus()
-                return true
+                val target = when {
+                    sourceButton.isShown -> sourceButton
+                    groupButton.isShown -> groupButton
+                    else -> channelFilters.getChildAt(0) ?: tabs.getChildAt(0)
+                }
+                return target?.requestFocus()==true
             }
             if (channelDetails.isShown) {
                 if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && position >= 0 &&
