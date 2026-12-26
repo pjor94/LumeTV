@@ -14,8 +14,8 @@ class PersonalCatalog(scope:CoroutineScope,private val repository:PersonalPlayli
     private val positions=object:LinkedHashMap<PersonalCatalogQuery,Int>(16,.75f,true) {
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<PersonalCatalogQuery,Int>?)=size>12
     }
-    // Retain the filter's identity, without keeping old copies of the favorites ID set.
-    private fun positionKey(query:PersonalCatalogQuery)=query.copy(ids=query.ids?.let {emptySet()})
+    // Recording a play changes the ranking but should not erase the scroll anchor.
+    private fun positionKey(query:PersonalCatalogQuery)=query.copy(ids=query.ids?.let {emptySet()},popular=emptyList())
     val offset get()=data.anchor
     val total get()=data.size
     val rows get()=data.cached
@@ -24,7 +24,8 @@ class PersonalCatalog(scope:CoroutineScope,private val repository:PersonalPlayli
     fun bind(query:PersonalCatalogQuery):Boolean {
         if(query!=lastQuery)lastQuery?.let {positions[positionKey(it)]=data.anchor}
         val position=restoredPosition ?: if(query==lastQuery)data.anchor else positions[positionKey(query)] ?: 0
-        val reset=data.bind(Triple(query,repository.version.value,channels?.personalization?.revision?.value),position) {offset->
+        val immediate = query.kind==it.lumetv.core.MediaKind.TV && query.content==it.lumetv.core.PlaylistContentKind.LIVE && query.text.isBlank()
+        val reset=data.bind(Triple(query,repository.version.value,channels?.personalization?.revision?.value),position,delayMs=if(immediate) 0 else 120) {offset->
             val request=query.copy(offset=offset,limit=data.blockSize)
             (channels?.catalog(request) ?: repository.catalog(request)).let {it.rows to it.total}
         }

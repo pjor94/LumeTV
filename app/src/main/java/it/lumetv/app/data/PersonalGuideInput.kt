@@ -9,7 +9,9 @@ internal class GuideCandidate(val id:String,val epgKey:String,val tvgId:String,v
     override fun toString()="GuideCandidate()"
 }
 internal class PersonalGuideInput(val source:PersonalPlaylistSource,val settings:PlaylistSettings,val context:PersonalRequestContext,
-    val descriptor:PlaylistDescriptor,val candidates:List<GuideCandidate>,val error:String?=null) {
+    val descriptor:PlaylistDescriptor,val candidates:List<GuideCandidate>,val error:String?=null,
+    val urls:List<String> = candidates.asSequence().flatMap {it.feeds.asSequence()}.distinct().take(16).toList(),
+    val stream:((String,()->Unit,(GuideCandidate)->Unit)->Unit)?=null) {
     override fun toString()="PersonalGuideInput(channels=${candidates.size})"
 }
 object PersonalGuideKeys {

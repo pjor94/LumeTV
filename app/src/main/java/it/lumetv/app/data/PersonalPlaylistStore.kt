@@ -80,13 +80,14 @@ internal class PersonalPlaylistStore(val directory: File) {
                             try {
                                 val drmSpec = PersonalPlaybackConfig.validate(entry, allowHttp, settings)
                                 bindEntry(insert, entry, PlaylistIdentity.newId(), 0)
-                                insert.executeInsert()
+                                indexEntryGuide(db,entry,insert.executeInsert())
                                 entry.groups.forEach { name -> group.bindString(1,name);group.bindLong(2,entry.position.toLong());group.executeInsert() }
                                 if (sample.size < 5) sample += entry.name
                                 if (drmSpec != null) drm++
                                 null
                             } catch (error: PlaylistFormatException) { error.message ?: "La configurazione del canale non è supportata." }
                         }
+                        LiveCatalogIndex.populate(db,checkActive,settings.contentOverride)
                         db.setTransactionSuccessful(); result
                     } } }
                 } finally { db.endTransaction() }
@@ -218,6 +219,8 @@ internal class PersonalPlaylistStore(val directory: File) {
         db.beginTransaction()
         try {
             val next=if(reclassify)classify(db,stored,checkActive,progress) else stored
+            if (reclassify) LiveCatalogIndex.populate(db,checkActive,next.settings.contentOverride)
+            else LiveCatalogIndex.verifyOverride(db,next.settings.contentOverride)
             checkActive();writeMetadata(db,next)
             if(reclassify) {
                 db.execSQL("DELETE FROM metadata WHERE key IN ('video-index','video-progress')")
@@ -296,8 +299,10 @@ internal class PersonalPlaylistStore(val directory: File) {
         if (ids.isEmpty() || stored.settings.contentOverride == PlaylistContentKind.VOD) return emptyMap()
         return readDb(file(stored.source.id)).use { db ->
             val placeholders = ids.joinToString(",") { "?" }
-            val live = if (stored.settings.contentOverride == PlaylistContentKind.LIVE) "" else " AND content='LIVE'"
-            db.rawQuery("SELECT id,payload FROM records WHERE active=1 AND id IN ($placeholders)$live", ids.toTypedArray()).use { cursor ->
+            // Only id should drive this small lookup. SQLite otherwise sometimes walks
+            // the entire active/content index to fetch a handful of visible channels.
+            val live = if (stored.settings.contentOverride == PlaylistContentKind.LIVE) "" else " AND +content='LIVE'"
+            db.rawQuery("SELECT id,payload FROM records WHERE +active=1 AND id IN ($placeholders)$live", ids.toTypedArray()).use { cursor ->
                 buildMap {
                     while (cursor.moveToNext()) {
                         put(cursor.getString(0), decodeEntry(JSONObject(cursor.getString(1)), stored.descriptor))
@@ -347,7 +352,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                                             val key = record.getString("id"); require(Regex("[a-f0-9]{24}").matches(key))
                                             val active = record.optBoolean("active")
                                             bindEntry(insert, entry, key, record.getLong("seen"), active)
-                                            insert.executeInsert()
+                                            indexEntryGuide(db,entry,insert.executeInsert())
                                             if (active) { count++; if (java.net.URI(entry.url).scheme.equals("http", true)) insecure = true }
                                         }
                                         reader.endArray()
@@ -359,6 +364,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                     }
                     require(recordsRead && root.getInt("version") == 1 && root.getString("id") == id && count <= 5_000)
                     PlaylistCatalogIndex.populate(db)
+                    LiveCatalogIndex.populate(db)
                     val source = PersonalPlaylistSource(id, root.getString("name").take(100), PlaylistLocation.valueOf(root.getString("location")),
                         root.getBoolean("enabled") && !insecure, count, root.getLong("updated"), root.getLong("checked"), root.getLong("revision"),
                         MediaKind.valueOf(root.getString("kind")), root.optString("error"), metadataComplete = false)
@@ -404,6 +410,7 @@ internal class PersonalPlaylistStore(val directory: File) {
             db.execSQL("CREATE INDEX active_position ON records(active,position)")
             db.execSQL("CREATE INDEX content_position ON records(active,content,position)")
             PlaylistCatalogIndex.create(db)
+            db.execSQL("CREATE TABLE entry_guides(rid INTEGER PRIMARY KEY)")
             for (i in 1..3) db.execSQL("CREATE INDEX match$i ON records(identity$i)")
             return db
         } catch (error: Exception) { db.close(); throw error }
@@ -448,13 +455,15 @@ internal class PersonalPlaylistStore(val directory: File) {
                             require(entry.name.isNotBlank() && entry.position in 0..PersonalM3uParser.MAX_ENTRIES && entry.metadata.contentKind!=PlaylistContentKind.PLAYLIST)
                             if(PersonalPlaybackConfig.validate(entry,true,stored.settings)!=null)drm++
                             if(entry.url.startsWith("http://",true))http++
-                            bindEntry(insert,entry,PlaylistIdentity.newId(),0);insert.executeInsert()
+                            bindEntry(insert,entry,PlaylistIdentity.newId(),0);indexEntryGuide(db,entry,insert.executeInsert())
                             if(sample.size<5)sample+=entry.name
                             if(count%256==0)checkSpace(8L*1024*1024)
                         }
                     }
                     require(count==stored.source.count)
-                    PlaylistCatalogIndex.populate(db);db.setTransactionSuccessful()
+                    PlaylistCatalogIndex.populate(db)
+                    LiveCatalogIndex.populate(db,check,stored.settings.contentOverride)
+                    db.setTransactionSuccessful()
                 }finally {db.endTransaction()}
             }
             return PlaylistDraft(stored.source.location,stored.address,stored.source.defaultKind,
@@ -512,12 +521,13 @@ internal class PersonalPlaylistStore(val directory: File) {
                             require(entry.metadata.contentKind!=PlaylistContentKind.PLAYLIST)
                             // A revoked HTTP consent remains revoked, without losing its cached records.
                             PersonalPlaybackConfig.validate(entry,true,stored.settings)
-                            record(key);bindEntry(insert,entry,key,seen,enabled);insert.executeInsert()
+                            record(key);bindEntry(insert,entry,key,seen,enabled);indexEntryGuide(db,entry,insert.executeInsert())
                             if((active+archived)%256==0)checkSpace(8L*1024*1024)
                         }
                     }
                     require(active==stored.source.count)
                     PlaylistCatalogIndex.populate(db)
+                    LiveCatalogIndex.populate(db,check,stored.settings.contentOverride)
                     VideoCatalogIndex.recordAdded(db,false,stored.source.updated)
                     writeMetadata(db,stored);db.setTransactionSuccessful()
                 }finally {db.endTransaction()}
@@ -549,6 +559,11 @@ internal class PersonalPlaylistStore(val directory: File) {
     }
     private fun readDb(file: File): SQLiteDatabase = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
 
+    // Keep an empty index too. Its presence proves that a feed-free playlist needs no payload scan.
+    private fun indexEntryGuide(db:SQLiteDatabase,entry:PlaylistEntry,row:Long) {
+        if ("url-tvg" in entry.metadata.attributes || "x-tvg-url" in entry.metadata.attributes)
+            db.execSQL("INSERT INTO entry_guides VALUES(?)",arrayOf(row))
+    }
     private fun bindEntry(statement: android.database.sqlite.SQLiteStatement, entry: PlaylistEntry, id: String, seen: Long, active: Boolean? = null) {
         statement.clearBindings()
         statement.bindString(1,id); statement.bindString(2,encodeEntry(entry).toString()); statement.bindString(3,entry.name)
@@ -663,22 +678,15 @@ internal class PersonalPlaylistStore(val directory: File) {
         } finally {db.endTransaction()}
     }
 
-    fun guideCandidates(stored:PlaylistStored,maxCandidates:Int=100_000):List<GuideCandidate> = readDb(file(stored.source.id)).use {db->
-        if(stored.settings.contentOverride==PlaylistContentKind.VOD)return@use emptyList()
-        val defaults=stored.descriptor
-        val feedDefaults=defaults.documents.mapValues {(key,attrs)->guideUrls(attrs,defaults.bases[key])}
-        val entryFeedsOnly=stored.settings.guide.urls.isEmpty() && feedDefaults.values.all {it.isEmpty()}
-        val feedFilter=if(entryFeedsOnly)" AND (payload LIKE '%\"url-tvg\"%' OR payload LIKE '%\"x-tvg-url\"%')" else ""
-        val filter="active=1"+(if(stored.settings.contentOverride==PlaylistContentKind.LIVE)"" else " AND content='LIVE'")+feedFilter
-        val count=db.rawQuery("SELECT COUNT(*) FROM records WHERE $filter",null).use {it.moveToFirst();it.getInt(0)}
-        if(count>maxCandidates)throw SourceException("La guida personale supporta fino a 100.000 dirette per lista. Il catalogo e la riproduzione restano disponibili; la guida precedente è stata conservata.")
-        db.rawQuery("SELECT id,payload FROM records WHERE $filter",null).use {c->
-            buildList {while(c.moveToNext()) {
-                val e=decodeEntry(JSONObject(c.getString(1)),defaults);val key=c.getString(0)
-                val own=if(e.metadata.attributes.keys.any {it in setOf("url-tvg","x-tvg-url")})guideUrls(e.metadata.attributes,e.metadata.baseUrl) else feedDefaults[e.metadata.document].orEmpty()
-                add(GuideCandidate(key,PersonalGuideKeys.channel(stored.source.id,key),e.tvgId,e.metadata.tvgName,e.name,e.metadata.document,
-                    ((stored.settings.guide.shiftHours ?: e.metadata.epgShiftHours ?: 0.0)*3_600_000).toLong(),stored.settings.guide.urls.takeIf {it.isNotEmpty()} ?: own))
-            }}
+    fun guideCandidates(stored:PlaylistStored,maxCandidates:Int=100_000,check:()->Unit={}):List<GuideCandidate> {
+        val index=LiveGuideIndex(this,stored)
+        index.prepare(check)
+        return buildList {
+            index.visit(check) { candidate ->
+                if(size>=maxCandidates)throw SourceException("La guida richiede una lettura a lotti oltre 100.000 dirette.")
+                add(candidate)
+                true
+            }
         }
     }
     fun library(id:String,override:PlaylistContentKind?,query:String,group:String?,offset:Int,limit:Int):Pair<List<String>,Int> = readDb(file(id)).use {db->

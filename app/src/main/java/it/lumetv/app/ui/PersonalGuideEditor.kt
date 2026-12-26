@@ -121,7 +121,7 @@ internal class PersonalGuideEditor(private val pages:PlaylistPages,private val r
             page.row("Non associare","Non mostrare la guida di questo canale"){apply(-1)}
             page.row("Scegli canale XMLTV","Seleziona la guida e il suo canale") {
                 pages.scope.launch {try {
-                    val feeds=repository.guideInputs(source.id).firstOrNull()?.candidates?.flatMap {it.feeds}?.distinct()?.take(16).orEmpty()
+                    val feeds=repository.guideInputs(source.id).firstOrNull()?.urls.orEmpty()
                     if(!pages.isCurrent(page))return@launch
                     if(feeds.isEmpty()){page.message("Configura un indirizzo XMLTV e aggiorna la guida prima di associare i canali.",true);return@launch}
                     pages.push("mapping-feeds","Scegli la guida",channel.name,navigation=true){feedPage->

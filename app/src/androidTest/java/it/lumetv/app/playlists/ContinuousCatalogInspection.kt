@@ -94,7 +94,8 @@ object ContinuousCatalogInspection {
         }
         await("catalog exposes all 5000 positions without manual pages"){main {runCatching {catalog().adapter?.itemCount==5000 && row(catalog(),0)?.name=="Canale 0001"}.getOrDefault(false)}}
         var rv=main {catalog()}
-        if(!mobile && context.resources.configuration.fontScale<=1f)verify("compact TV header leaves two complete card rows"){main {
+        // The adapter publishes its new size before RecyclerView has laid out the cards.
+        if(!mobile && context.resources.configuration.fontScale<=1f)await("compact TV header leaves two complete card rows"){main {
             rv.findViewHolderForAdapterPosition(7)?.itemView?.let {it.bottom<=rv.height-rv.paddingBottom}==true
         }}
         verify("pagination controls are absent"){main {views().none {it.contentDescription?.toString() in setOf("Pagina precedente","Pagina successiva") || it is TextView && it.text.toString().startsWith("Pagina ")}}}
@@ -171,9 +172,19 @@ object ContinuousCatalogInspection {
         }
         main {(liveList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(750,0)}
         await("personal player picker scrolls beyond the preview"){main {liveList.findViewHolderForAdapterPosition(750)?.itemView?.let {text(it,"Canale 0751")}==true}}
-        if (!mobile) await("the guide reports an empty schedule after reading the new window") { main {
-            liveList.findViewHolderForAdapterPosition(750)?.itemView?.let { text(it, "Guida non disponibile") } == true
-        } }
+        if (!mobile) {
+            val missing = io { repo.catalog(PersonalCatalogQuery(source=source,offset=750,limit=1)).rows.single() }
+            val loader = main {
+                val panel = activity.javaClass.getDeclaredField("liveChannels").apply { isAccessible = true }.get(activity)
+                panel.javaClass.getDeclaredField("guide").apply { isAccessible = true }.get(panel) as LiveProgrammeLoader
+            }
+            await("the guide confirms an empty schedule and the row shows its group") { main {
+                loader.result(missing.epgId)?.let { it.programme == null } == true &&
+                    liveList.findViewHolderForAdapterPosition(750)?.itemView?.let {
+                        text(it,"Gruppo 151") && !text(it,"Guida non disponibile")
+                    } == true
+            } }
+        }
         if(mobile)main {(activity.javaClass.getDeclaredField("channelsDialog").apply {isAccessible=true}.get(activity) as android.app.Dialog).dismiss()}
         else main {activity.onBackPressedDispatcher.onBackPressed()}
         main {activity.onBackPressedDispatcher.onBackPressed()}
@@ -216,13 +227,17 @@ object ContinuousCatalogInspection {
         // Real group and video selectors, using the same component as the production actions.
         var selected=""
         fun panel()=content.findViewWithTag<CatalogPanelHost>("lume_catalog_panels")
-        main {PersonalCatalogPanels(activity,activity.lifecycleScope).group(repo,it.lumetv.app.data.PersonalCatalogQuery(source=source)){selected=it}}
-        await("group selector exposes all 301 positions"){main {panel()?.let {all(it).filterIsInstance<RecyclerView>().singleOrNull()?.adapter?.itemCount==301}==true}}
+        main {PersonalCatalogPanels(activity,activity.lifecycleScope).liveGroup(repo,
+            PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV)) { selected=it }}
+        await("group selector exposes all 300 groups and a separate reset button"){main {panel()?.let {
+            all(it).filterIsInstance<RecyclerView>().singleOrNull()?.adapter?.itemCount==300 &&
+                all(it).any { item -> match(item,"Tutti i gruppi") }
+        }==true}}
         val groups=main {all(panel()).filterIsInstance<RecyclerView>().single()}
-        main {(groups.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(299,0)}
-        await("group selector scrolls beyond its 50-row blocks"){main {groups.findViewHolderForAdapterPosition(299)?.itemView?.let {text(it,"Gruppo 298")}==true}}
+        main {(groups.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(298,0)}
+        await("group selector scrolls beyond its 50-row blocks"){main {groups.findViewHolderForAdapterPosition(298)?.itemView?.let {text(it,"Gruppo 298") && text(it,"16 canali")}==true}}
         capture("03-groups")
-        main {groups.findViewHolderForAdapterPosition(299)!!.itemView.performClick()}
+        main {groups.findViewHolderForAdapterPosition(298)!!.itemView.performClick()}
         verify("off-window group selection invokes its action"){selected=="Gruppo 298"}
         fun videoGrid()=content.findViewWithTag<RecyclerView>("video_grid_results")
         fun videoRoot()=content.findViewWithTag<View>(VideoCatalogPanel.TAG)
@@ -241,7 +256,11 @@ object ContinuousCatalogInspection {
         await("clearing video search restores the home collections"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
         main {activity.onBackPressedDispatcher.onBackPressed()}
         click("Mostra tutto: Dalle tue liste")
-        await("opening the full collection restores all results"){main {videoGrid()?.adapter?.itemCount==650}}
+        await("opening the full collection restores all results"){main {
+            videoGrid()?.let { it.isShown && it.adapter?.itemCount==650 && it.childCount>0 &&
+                !it.isLayoutRequested && !it.hasPendingAdapterUpdates() }==true
+        }}
+        runner.waitForIdleSync()
         var videos=main {videoGrid()}
         main {if(!mobile)views().filterIsInstance<TextView>().first {it.text.toString()=="Cerca"}.requestFocus();(videos.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(649,0)}
         await("video grid reaches its final item without page controls"){main {videos.findViewHolderForAdapterPosition(649)?.itemView?.let {text(it,"Video 5650")}==true}}

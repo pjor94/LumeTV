@@ -13,7 +13,10 @@ data class PersonalCatalogQuery(val source: String? = null, val kind: MediaKind?
     val group: String? = null, val offset: Int = 0, val limit: Int = 200,
     val ids: Set<String>? = null, val number:Int? = null,
     val favoriteOrder: Boolean = false, val includeBuiltin: Boolean = false, val includeHidden: Boolean = false,
-    internal val excluded: Set<String> = emptySet(), internal val ranks: List<String> = emptyList())
+    internal val excluded: Set<String> = emptySet(), internal val ranks: List<String> = emptyList(),
+    val order: LiveOrder = LiveOrder.ORIGINAL, val popular: List<String> = emptyList()) {
+    internal val liveTv get()=kind==MediaKind.TV && content==PlaylistContentKind.LIVE
+}
 
 internal object PlaylistCatalogIndex {
     fun create(db: SQLiteDatabase) {
@@ -150,8 +153,8 @@ internal fun PersonalPlaylistStore.catalogPosition(stored:PlaylistStored,current
             (args+current.position.toString()+current.position.toString()+current.id).toTypedArray()).use {it.moveToFirst();it.getInt(0)}
     }
 
-internal fun PersonalPlaylistStore.nextChannel(stored:PlaylistStored,current:Channel,direction:Int,ids:Set<String>?,excluded:Set<String> = emptySet()):Channel? {
-    val request=PersonalCatalogQuery(kind=current.kind,ids=ids,limit=200,excluded=excluded)
+internal fun PersonalPlaylistStore.nextChannel(stored:PlaylistStored,current:Channel,direction:Int,ids:Set<String>?,excluded:Set<String> = emptySet(),group:String?=null):Channel? {
+    val request=PersonalCatalogQuery(kind=current.kind,ids=ids,limit=200,excluded=excluded,group=group)
     // Indexed position windows wrap once; the number of channels never determines the allocation.
     return SQLiteDatabase.openDatabase(file(stored.source.id).path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
         prepareHidden(db,excluded)

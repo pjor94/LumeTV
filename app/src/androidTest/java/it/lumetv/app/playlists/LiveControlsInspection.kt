@@ -1,0 +1,184 @@
+package it.lumetv.app.playlists
+
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import it.lumetv.app.MobileActivity
+import it.lumetv.app.TvActivity
+import it.lumetv.app.data.PersonalPlaylistRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+
+/** Native touch, D-pad and persistence checks. Executed manually on disposable emulators. */
+object LiveControlsInspection {
+    fun run(runner: Instrumentation,args: Bundle):JSONObject {
+        val ctx=runner.targetContext
+        val phone=args.getString("mode")=="phone"
+        val o=JSONObject().put("phone",phone)
+        val controls=args.getString("phase")=="controls"
+        if(controls){
+            val repo=PersonalPlaylistRepository.get(ctx)
+            runBlocking(Dispatchers.IO){repo.local()}
+            val source=repo.state.value.single {it.count==200000 && it.name=="Dirette sintetiche"}
+            ctx.getSharedPreferences("lume",0).edit().putString("catalog_source",source.id).remove("last_channel").commit()
+        }
+        val reopen=args.getString("phase")=="reopen"
+        val intent=Intent(ctx,if(phone)MobileActivity::class.java else TvActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if(reopen) {
+            check(phone)
+            check(ctx.getSharedPreferences("lume",0).contains("last_channel"))
+        } else intent.setAction(Intent.ACTION_VIEW).setData(Uri.parse("lumetv://catalog"))
+        val startAt=System.nanoTime()
+        val activity=runner.startActivitySync(intent) as ComponentActivity
+        fun <T> main(block:()->T):T {val result=AtomicReference<Result<T>>();runner.runOnMainSync {result.set(runCatching(block))};return result.get().getOrThrow()}
+        fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {views(v.getChildAt(it))} else emptyList()
+        fun shown()=views(activity.window.decorView).filter{it.isShown}
+        fun capture(title:String) {
+            runner.waitForIdleSync()
+            runner.uiAutomation.takeScreenshot()?.let {b->File(ctx.cacheDir,title+".png").outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)}; b.recycle()}
+        }
+        fun field(a:Any,name:String)=a.javaClass.getDeclaredField(name).apply{isAccessible=true}.get(a)
+        val end=System.currentTimeMillis()+18000
+        while(System.currentTimeMillis()<end && main{shown().filterIsInstance<TextView>().none{it.text.toString().contains("Canale nazionale")}})Thread.sleep(20)
+        o.put("firstLiveMs",(System.nanoTime()-startAt)/1000000.0)
+        Thread.sleep(1700)
+        o.put("live",main{shown().filterIsInstance<TextView>().any{it.text.toString().contains("Canale nazionale")}})
+        capture("loaded")
+        check(o.getBoolean("live"))
+        if(reopen) {
+            val last = main { field(activity,"current") as it.lumetv.core.Channel }
+            check(last.name=="Faro Sport")
+            o.put("restored",last.name)
+            main { activity.finish() }
+            return o
+        }
+        if(controls) {
+            if(phone){
+                val browse=main{field(activity,"browse")}!!
+                val filters=main{field(browse,"filterButton") as View}
+                o.put("button",main{filters.isShown && filters.performClick()})
+                Thread.sleep(500)
+                o.put("expanded",main{field(browse,"filtersExpanded")})
+                capture("filters")
+                main {activity.onBackPressedDispatcher.onBackPressed()}
+                Thread.sleep(450)
+                o.put("finishing",main{activity.isFinishing || activity.isDestroyed})
+                o.put("expandedAfter",main{field(browse,"filtersExpanded")})
+            } else {
+                main {activity.javaClass.getDeclaredMethod("openCatalogSearch").apply{isAccessible=true}.invoke(activity)}
+                Thread.sleep(320)
+                val edit=main{field(activity,"catalogSearchField") as EditText}
+                o.put("focus",main{edit.hasFocus() && edit.isShown})
+                runner.sendKeyDownUpSync(KeyEvent.KEYCODE_0)
+                o.put("text",main{edit.text.toString()})
+                o.put("digits",main{field(activity,"digits")})
+                capture("digits")
+            }
+            main{if(!activity.isFinishing)activity.finish()}
+            if(phone) check(!o.getBoolean("finishing") && !o.getBoolean("expandedAfter"))
+            else check(o.getString("text")=="0" && o.getString("digits").isEmpty())
+            return o
+        }
+        val owner=if(phone)main{field(activity,"browse")}!! else activity
+        if(args.getString("phase")=="flow") {
+            val repo=PersonalPlaylistRepository.get(ctx)
+            val source=repo.state.value.single {it.count==200000 && it.name=="Dirette sintetiche"}.id
+            val prefs=it.lumetv.app.data.LivePreferences(ctx)
+            fun waitFor(label:String,condition:()->Boolean) {
+                val timeout=System.currentTimeMillis()+8000
+                while(System.currentTimeMillis()<timeout) {
+                    if(main(condition)){o.put(label,true);return}
+                    Thread.sleep(35)
+                }
+                capture("flow-error")
+                error(label)
+            }
+            fun showFilters() {
+                if(phone && main{field(owner,"filtersExpanded")!=true}) {
+                    main { check((field(owner,"filterButton") as View).performClick()) }
+                    Thread.sleep(180)
+                }
+            }
+            fun clickField(name:String) {
+                main { val button=field(owner,name) as View; check(button.isShown && button.performClick()){name} }
+                Thread.sleep(200)
+            }
+            fun hasCount(n:Int)=shown().filterIsInstance<androidx.recyclerview.widget.RecyclerView>().any {it.adapter?.itemCount==n}
+            try {
+                showFilters()
+                clickField("groupButton")
+                waitFor("groupLoaded") { shown().any {it.contentDescription=="Gruppo 1" && it.isClickable} }
+                main {check(shown().first {it.contentDescription=="Gruppo 1" && it.isClickable}.performClick())}
+                waitFor("groupSelected") { prefs.group(source)=="Gruppo 1" && hasCount(200) }
+                showFilters()
+                clickField(if(phone)"compactButton" else "viewButton")
+                waitFor("compactMode") { field(owner,if(phone)"compactRows" else "liveList")==true && hasCount(200) }
+                Thread.sleep(200)
+                capture("compact")
+                showFilters()
+                clickField(if(phone)"orderButton" else "sortButton")
+                main {
+                    val dialog=(field(activity,"catalogDialogs") as Set<*>).filterIsInstance<android.app.AlertDialog>().single {it.isShowing}
+                    val list=dialog.listView
+                    val index=it.lumetv.app.data.LiveOrder.AZ.ordinal
+                    check(list.performItemClick(list.getChildAt(index),index,list.adapter.getItemId(index)))
+                }
+                waitFor("ordered") { prefs.order(source)==it.lumetv.app.data.LiveOrder.AZ && hasCount(200) }
+                Thread.sleep(450)
+                capture("sorted")
+                if(!phone) main {activity.javaClass.getDeclaredMethod("openCatalogSearch").apply{isAccessible=true}.invoke(activity)}
+                val search=main {field(owner,if(phone)"search" else "catalogSearchField") as EditText}
+                main {search.setText("Rai1")}
+                waitFor("normalizedSearch") {hasCount(1) && shown().filterIsInstance<TextView>().any {it.text.contains("Rai 1")}}
+                Thread.sleep(250)
+                capture("search")
+                main {search.setText("")}
+                waitFor("groupPreserved") {hasCount(200) && prefs.group(source)=="Gruppo 1"}
+            } finally {
+                main {activity.finish()}
+                prefs.setOrder(source,it.lumetv.app.data.LiveOrder.ORIGINAL)
+                prefs.setGroup(source,null)
+                prefs.selectGroupForZap(source,null)
+                ctx.getSharedPreferences(if(phone)"mobile_channels" else "lume",0).edit().putBoolean(if(phone)"compact" else "tv_live_list",false).commit()
+            }
+            return o
+        }
+        val times=JSONArray()
+        repeat(3){i->
+            if(phone){
+                val filters=main{field(owner,"filterButton") as View}
+                if(main{field(owner,"filtersExpanded")!=true})main{filters.performClick()}
+                Thread.sleep(300)
+            }
+            val group=main{field(owner,"groupButton") as TextView}
+            check(main{group.isShown})
+            val start=System.nanoTime()
+            main{group.performClick()}
+            val timeout=System.currentTimeMillis()+8000
+            fun ready()=main{shown().any{it.contentDescription=="Gruppo 0" && it.isClickable && it.width>0}}
+            while(System.currentTimeMillis()<timeout && !ready())Thread.sleep(15)
+            val ms=(System.nanoTime()-start)/1000000.0
+            if(i==0){Thread.sleep(150);capture("groups");o.put("countLabel",main{shown().filterIsInstance<TextView>().find{it.text.toString().contains("risultati")}?.text?.toString()})}
+            if(ready())times.put(ms) else times.put(-1)
+            main{activity.onBackPressedDispatcher.onBackPressed()}
+            Thread.sleep(300)
+        }
+        o.put("groupsVisibleMs",times)
+        check(o.getString("countLabel")=="1000 risultati" && (0..2).all { times.getDouble(it)>0 })
+        main{if(!activity.isFinishing)activity.finish()}
+        return o
+    }
+}

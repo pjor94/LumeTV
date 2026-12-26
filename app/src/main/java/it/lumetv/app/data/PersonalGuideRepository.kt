@@ -76,7 +76,7 @@ class PersonalGuideRepository private constructor(private val app:Context) {
                 val id=input.source.id;val epoch=input.context.guideToken;val now=System.currentTimeMillis()
                 val job=currentCoroutineContext()
                 fun active(){job.ensureActive();if(!input.context.valid() || input.context.guideToken!=epoch)throw CancellationException("Guide policy changed")}
-                val urls=input.candidates.flatMap {it.feeds}.distinct().take(16)
+                val urls=input.urls
                 val before=store.feeds(id).associateBy {it.id}
                 val count=store.count(id)
                 if(input.error!=null) {
@@ -93,7 +93,8 @@ class PersonalGuideRepository private constructor(private val app:Context) {
                         val urlHash=hash(url)
                         val manual=store.mappings(id)
                         val signature=hash(url+"|"+input.settings.guide.json()+"|"+input.settings.rule(PlaylistResource.EPG).headers.toSortedMap()+"|"+
-                            eligible.joinToString {it.id+it.tvgId+it.tvgName+it.name+it.shift}+"|"+manual.toSortedMap())
+                            (if (input.stream!=null) "paged:"+input.source.updated+":"+input.source.revision+":"+input.source.count
+                             else eligible.joinToString {it.id+it.tvgId+it.tvgName+it.name+it.shift})+"|"+manual.toSortedMap())
                         val old=before[feed] ?: GuideFeedState(feed)
                         if(old.signature==signature && now<old.serverRetry)continue
                         if(!force && old.signature==signature && (now<old.retry || now-old.attempted<30_000 || old.error.isEmpty() && now-old.updated<6*3_600_000L))continue
@@ -178,16 +179,19 @@ class PersonalGuideRepository private constructor(private val app:Context) {
             val epoch=context.guideToken
             val guide=context.settings.guide
             val data=store.window(source,items,from.coerceAtLeast(now-guide.historyDays*86_400_000L),until.coerceAtMost(now+guide.futureHours*3_600_000L))
+            val ids=items.map { it.id }.distinct()
+            val entries=personal.liveGuideEntries(source,ids)
+            val manual=store.manualIds(source,ids)
             for(channel in items) {
-                val entry=runCatching {personal.playbackEntry(channel.id)}.getOrNull() ?: continue
-                if(entry.content==it.lumetv.core.PlaylistContentKind.VOD)continue
-                if(!entry.providesGuide() && store.manualMapping(source,channel.id)==null) {
-                    val shows=public.window(entry.entry,from.coerceAtLeast(now),until.coerceAtMost(now+guide.futureHours*3_600_000L),now)
+                ensureActive()
+                val entry=entries[channel.id] ?: continue
+                if(!entry.providesGuide(guide) && channel.id !in manual) {
+                    val shows=public.window(entry,from.coerceAtLeast(now),until.coerceAtMost(now+guide.futureHours*3_600_000L),now)
                     if(shows.isNotEmpty())result[channel.epgId]=shows
                     continue
                 }
                 val list=data[channel.epgId] ?: continue
-                val spec=runCatching {CatchupUrls.spec(entry.entry.metadata,guide.archiveDays)}.getOrNull()
+                val spec=runCatching {CatchupUrls.spec(entry.metadata,guide.archiveDays)}.getOrNull()
                 result[channel.epgId]=list.map {p->
                     val event=if(spec?.mode==it.lumetv.core.CatchupMode.VOD)store.event(source,channel.id,p.eventId) else null
                     p.copy(replayAvailable=CatchupUrls.available(spec,ArchiveEvent(p.start,p.end,event?.catchupId.orEmpty()),now,guide.ongoing))

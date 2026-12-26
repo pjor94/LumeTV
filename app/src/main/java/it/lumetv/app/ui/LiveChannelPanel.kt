@@ -14,15 +14,20 @@ import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.data.ChannelLogoRepository
+import it.lumetv.app.data.ChannelRepository
 import it.lumetv.app.data.Programme
 import it.lumetv.app.R
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.Channel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.app.data.PersonalCatalogQuery
+
+internal fun Context.liveChannelCount(count: Int): String =
+    resources.getQuantityString(R.plurals.live_channel_count, count).format(java.util.Locale.ITALY, count)
 
 /** A focus-contained channel browser above the existing, uninterrupted player. */
 @SuppressLint("ViewConstructor")
@@ -33,6 +38,9 @@ class LiveChannelPanel(
     choose: (Channel) -> Unit,
     private val close: () -> Unit,
     private val scope: CoroutineScope,
+    private val repository: ChannelRepository,
+    previous: () -> Unit,
+    recent: () -> Unit,
     readProgrammes: suspend (List<Channel>, Long) -> Map<String, Programme>,
 ) : FrameLayout(context) {
     private val guide = LiveProgrammeLoader(scope, readProgrammes, ::updateGuideRows)
@@ -52,7 +60,11 @@ class LiveChannelPanel(
     private var allChannels = emptyList<Channel>()
     private var programmes = emptyMap<String, List<Programme>>()
     private var currentId: String? = null
-    private var favoritesOnly = false
+    private enum class Filter { ALL, GROUP, FAVORITES }
+    private var filter = Filter.ALL
+    private var source = "builtin"
+    private val favoritesOnly get() = filter == Filter.FAVORITES
+    private val group get() = repository.live.zapGroup(source).takeIf { filter == Filter.GROUP }
     private var focusGeneration = 0
     private var pendingFocusId: String? = null
     private var personal:PersonalPlaylistRepository?=null
@@ -62,8 +74,22 @@ class LiveChannelPanel(
     private var positionJob:Job?=null
     private var pendingCatalogFocus:Int?=null
     private var scrollDirection = 1
-    private val allTab = filter("Tutti", false)
-    private val favoritesTab = filter("Preferiti", true)
+    private val title = TvStyle.text(context, "Canali", 21f, bold = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        letterSpacing = -0.025f
+        ViewCompat.setAccessibilityHeading(this, true)
+    }
+    private val allTab = filterTab("Tutti", Filter.ALL)
+    private val groupTab = filterTab("Gruppo", Filter.GROUP)
+    private val favoritesTab = filterTab("Preferiti", Filter.FAVORITES)
+    private val previousButton = action("Precedente", previous)
+    private val recentButton = action("Recenti", recent)
+    private val selectedTab get() = when(filter) {
+        Filter.GROUP -> groupTab
+        Filter.FAVORITES -> favoritesTab
+        Filter.ALL -> allTab
+    }
     private val layout get() = list.layoutManager as LinearLayoutManager
     var isOpen = false
         private set
@@ -74,20 +100,23 @@ class LiveChannelPanel(
         // Outside the floating surface, the picture retains its original brightness.
         setOnClickListener { close() }
         val heading = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(TvStyle.text(context, "Canali", 25f, bold = true).apply {
-            letterSpacing = -0.025f
-            ViewCompat.setAccessibilityHeading(this, true)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(6) })
         heading.addView(count)
         panel.addView(heading, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = context.dp(5); marginEnd = context.dp(5)
         })
+        val shortcuts = LinearLayout(context).apply {
+            addView(previousButton, LinearLayout.LayoutParams(0, -2, 1.15f).apply { marginEnd = context.dp(4) })
+            addView(recentButton, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        panel.addView(shortcuts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(6) })
         val filters = LinearLayout(context).apply {
             clipChildren = false; clipToPadding = false
             setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
             background = TvStyle.rounded(0x60091221, context.dp(20).toFloat())
         }
         filters.addView(allTab, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(3) })
+        filters.addView(groupTab, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(3) })
         filters.addView(favoritesTab, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(filters, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
         val body = FrameLayout(context)
@@ -175,21 +204,43 @@ class LiveChannelPanel(
         LiveOverlayStyle.reveal(panel, fromX = -context.dp(22))
     }
 
-    private fun filter(label: String, favorites: Boolean) = LiveOverlayStyle.button(context, label) {
-        if (favoritesOnly != favorites) {
-            favoritesOnly = favorites
+    private fun action(label:String, invoke:()->Unit) = LiveOverlayStyle.button(context, label, invoke).apply {
+        id = View.generateViewId()
+        minHeight = context.dp(33)
+        textSize = 13f
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(context.dp(4), context.dp(6), context.dp(4), context.dp(6))
+    }
+
+    private fun filterTab(label: String, value: Filter): android.widget.TextView = action(label) {
+        if (filter != value) {
+            filter = value
+            repository.live.setZapGroupEnabled(source, filter == Filter.GROUP)
+            repository.live.setZapFavorites(source, favoritesOnly)
             updateFilters()
             showChannels(focusRows = true)
         } else focusChannel(currentId)
-    }.apply {
-        id = View.generateViewId()
-        minHeight = context.dp(33)
-        setPadding(context.dp(12), context.dp(6), context.dp(12), context.dp(6))
+    }
+
+    private fun initialFilter(id: String) {
+        source = id
+        filter = when {
+            repository.live.zapFavorites(source, repository.zapFavoritesOnly) -> Filter.FAVORITES
+            repository.live.activeZapGroup(source) != null -> Filter.GROUP
+            else -> Filter.ALL
+        }
+        updateFilters()
     }
 
     private fun updateFilters() {
-        allTab.isSelected = !favoritesOnly
+        val category = repository.live.zapGroup(source)
+        groupTab.isVisible = category != null
+        groupTab.contentDescription = category?.let { "Solo gruppo $it" }
+        allTab.isSelected = filter == Filter.ALL
+        groupTab.isSelected = filter == Filter.GROUP
         favoritesTab.isSelected = favoritesOnly
+        title.text = group ?: if (favoritesOnly) "Preferiti" else "Canali"
     }
 
     fun show(items: List<Channel>, programmes: Map<String, List<Programme>>, currentId: String?) {
@@ -197,9 +248,8 @@ class LiveChannelPanel(
         allChannels = items
         this.programmes = programmes
         this.currentId = currentId
-        favoritesOnly = false
+        initialFilter("builtin")
         open()
-        updateFilters()
         showChannels(focusRows = true)
     }
 
@@ -221,7 +271,15 @@ class LiveChannelPanel(
         clearPersonal();personal=repository;playing=current;currentId=current.id
         personalFavorites=favorites
         scrollDirection = 1
-        favoritesOnly=false;open();updateFilters()
+        initialFilter(current.sourceId)
+        open()
+        count.text = ""
+        empty.text = "Carico i canali…"
+        empty.isVisible = true
+        empty.isFocusable = false
+        empty.isClickable = false
+        list.isVisible = false
+        selectedTab.requestFocus()
         lateinit var model: ContinuousCatalog<Channel>
         model = ContinuousCatalog(scope, 50, initialDelay = 0) { change -> list.post {
             if (isOpen && personalCatalog === model) {
@@ -229,14 +287,20 @@ class LiveChannelPanel(
                 val scroll=layout.onSaveInstanceState()
                 if(change.sizeChanged)channels.notifyDataSetChanged() else if(change.start<model.size)channels.notifyItemRangeChanged(change.start,change.count.coerceAtMost(model.size-change.start))
                 if(!change.sizeChanged)layout.onRestoreInstanceState(scroll)
-                count.text=resources.getQuantityString(R.plurals.live_channel_count, model.size, model.size)
+                count.text=context.liveChannelCount(model.size)
                 empty.isVisible = model.size == 0
                 list.isVisible = model.size != 0
                 empty.text=when {model.loading->"Carico i canali…";model.hasError->"Impossibile caricare. Premi OK per riprovare.";favoritesOnly->"Nessun preferito in questa lista.";else->"Nessun canale disponibile."}
                 empty.setOnClickListener(if (model.hasError) View.OnClickListener { model.retry() } else null)
                 empty.isFocusable = model.hasError
                 empty.isClickable = model.hasError
-                if(change.sizeChanged)pendingCatalogFocus?.let {focusPosition(it)}
+                if (change.sizeChanged || model.size == 0) pendingCatalogFocus?.let {
+                    if (model.size > 0) focusPosition(it)
+                    else {
+                        pendingCatalogFocus = null
+                        if (model.hasError) empty.requestFocus() else selectedTab.requestFocus()
+                    }
+                }
                 updatePersonalViewport()
             }
         }}
@@ -261,17 +325,22 @@ class LiveChannelPanel(
     fun invalidatePersonalGuide() = guide.invalidate()
 
     private fun showChannels(focusRows: Boolean = false) {
-        val repository=personal;val model=personalCatalog;val current=playing
-        if(repository!=null && model!=null && current!=null) {
+        val playlists=personal;val model=personalCatalog;val current=playing
+        if(playlists!=null && model!=null && current!=null) {
             channels.submit(emptyList(), emptyMap(), currentId)
             val selected=if(favoritesOnly)personalFavorites?.invoke().orEmpty() else null
-            val query=PersonalCatalogQuery(source=current.sourceId,kind=current.kind,ids=selected,limit=50,favoriteOrder=favoritesOnly)
+            val query=repository.live.zapQuery(PersonalCatalogQuery(source=current.sourceId,kind=current.kind,
+                group=group,ids=selected,limit=50,favoriteOrder=favoritesOnly))
             positionJob?.cancel()
             positionJob=scope.launch {
-                val position=if(focusRows)repository.catalogPosition(current,selected) else model.anchor
+                val position = if (focusRows) {
+                    try { playlists.catalogPosition(current,selected,query) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { 0 } // The pager itself exposes a retry action on a read failure.
+                } else model.anchor
                 pendingCatalogFocus=position.takeIf {focusRows}
-                if (model.bind(Triple(query, repository.version.value, it.lumetv.app.data.ChannelPersonalization.get(context).revision.value), position) { offset ->
-                    repository.catalog(query.copy(offset = offset)).let { it.rows to it.total }
+                if (model.bind(Triple(query, playlists.version.value, it.lumetv.app.data.ChannelPersonalization.get(context).revision.value), position) { offset ->
+                    playlists.catalog(query.copy(offset = offset)).let { it.rows to it.total }
                 }) {
                     guide.stop()
                     count.text = ""
@@ -290,8 +359,13 @@ class LiveChannelPanel(
             ?.takeIf { it != RecyclerView.NO_POSITION }?.let { channels.items.getOrNull(it)?.id }
         val personalization=it.lumetv.app.data.ChannelPersonalization.get(context)
         val visible=personalization.visible(allChannels)
-        channels.submit(if (favoritesOnly) personalization.ordered(visible.filter(favorite)) else visible, programmes, currentId)
-        count.text = resources.getQuantityString(R.plurals.live_channel_count, channels.itemCount, channels.itemCount)
+        val category = group
+        val rows = if (favoritesOnly) personalization.ordered(visible.filter(favorite))
+            else repository.live.zapRows(if (category == null) visible else visible.filter {
+                it.family == category || category in it.groups
+            },source)
+        channels.submit(rows, programmes, currentId)
+        count.text = context.liveChannelCount(channels.itemCount)
         empty.isVisible = channels.items.isEmpty()
         list.isVisible = channels.items.isNotEmpty()
         empty.text = if (favoritesOnly) "Nessun preferito in questa lista." else "Nessun canale disponibile."
@@ -307,7 +381,7 @@ class LiveChannelPanel(
         val generation = ++focusGeneration
         pendingFocusId = null
         if (channels.items.isEmpty()) {
-            (if (favoritesOnly) favoritesTab else allTab).requestFocus()
+            selectedTab.requestFocus()
             return
         }
         val position = channels.items.indexOfFirst { it.id == id }.coerceAtLeast(0)
@@ -332,7 +406,7 @@ class LiveChannelPanel(
     }
 
     private fun focusPosition(value:Int,anchor:Boolean=true) {
-        if(channels.itemCount==0){(if(favoritesOnly)favoritesTab else allTab).requestFocus();return}
+        if(channels.itemCount==0){selectedTab.requestFocus();return}
         val position=value.coerceIn(0,channels.itemCount-1)
         personalCatalog?.ensure(position);pendingCatalogFocus=position
         requestGuide(position)
@@ -363,7 +437,7 @@ class LiveChannelPanel(
         if (rowPosition != null && channels.itemCount > 0 && (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP && rowPosition == 0) {
                 focusGeneration++; pendingFocusId = null;pendingCatalogFocus=null
-                (if (favoritesOnly) favoritesTab else allTab).requestFocus()
+                selectedTab.requestFocus()
             } else {
                 val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
                 if (personalCatalog != null) {
@@ -373,20 +447,29 @@ class LiveChannelPanel(
             }
             return true
         }
+        val controls = if (previousButton.hasFocus() || recentButton.hasFocus()) listOf(previousButton, recentButton)
+            else listOf(allTab, groupTab, favoritesTab).filter { it.isVisible }
+        val index = controls.indexOfFirst { it.hasFocus() }
         return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                focusGeneration++; pendingFocusId = null;pendingCatalogFocus=null
-                if (favoritesTab.hasFocus()) allTab.requestFocus()
-                else if (!allTab.hasFocus()) (if (favoritesOnly) favoritesTab else allTab).requestFocus()
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                focusGeneration++; pendingFocusId = null
-                if (pendingPosition == null && allTab.hasFocus()) favoritesTab.requestFocus() else close()
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                focusGeneration++
+                pendingFocusId = null
+                pendingCatalogFocus = null
+                val left = keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                when {
+                    left && index < 0 -> selectedTab.requestFocus()
+                    left -> controls.getOrNull(index - 1)?.requestFocus()
+                    index < 0 || index == controls.lastIndex -> close()
+                    else -> controls[index + 1].requestFocus()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (allTab.hasFocus() || favoritesTab.hasFocus()) { focusChannel(currentId); true } else false
+                when {
+                    previousButton.hasFocus() || recentButton.hasFocus() -> selectedTab.requestFocus()
+                    index >= 0 -> { focusChannel(currentId); true }
+                    else -> false
+                }
             }
             else -> false
         }

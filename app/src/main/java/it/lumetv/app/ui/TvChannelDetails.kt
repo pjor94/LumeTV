@@ -47,13 +47,19 @@ internal class TvChannelDetails(
     private var artworkId: String? = null
     private val detail = LinearLayout(context).apply { orientation = VERTICAL }
     private val identityLogo = ChannelLogoView(context, logos, compact = true, fallbackIcon = true)
-    private val identity = label(13f, TvStyle.white, bold = true)
+    private val identity = label(14f, TvStyle.white, bold = true)
+    private val group = label(12f, TvStyle.accent).apply { tag = "tv_channel_group" }
+    private val synopsis = label(if (narrow) 12f else 14f).apply {
+        tag = "tv_channel_synopsis"
+        setLineSpacing(context.dp(2).toFloat(), 1f)
+        maxLines = if (tightSpacing) 2 else 4
+    }
     private val title = TvVideoStyle.title(context, when {
         compact && largeText -> 18f
         compact -> 20f
         tightSpacing -> 23f
         else -> 26f
-    }, lines = if (configuration.screenHeightDp < 600) 1 else 2).apply { tag = "tv_channel_programme" }
+    }, lines = if (tightSpacing) 2 else 3).apply { tag = "tv_channel_programme" }
     private val interval = label(if (narrow) 12f else 13f, bold = true).apply { fontFeatureSettings = "tnum" }
     private val remaining = label(if (narrow) 11f else 12f).apply { gravity = Gravity.END }
     private val timing = row().apply {
@@ -88,7 +94,9 @@ internal class TvChannelDetails(
     private val preview = object : FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val size = MeasureSpec.getSize(widthMeasureSpec)
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(size * 9 / 16, MeasureSpec.EXACTLY))
+            val available = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED)
+                Int.MAX_VALUE else MeasureSpec.getSize(heightMeasureSpec)
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(minOf(available, size * 9 / 16), MeasureSpec.EXACTLY))
         }
     }.apply {
         tag = "tv_channel_preview"
@@ -131,7 +139,8 @@ internal class TvChannelDetails(
         tag = "tv_channel_details"
         orientation = VERTICAL
         clipChildren = false
-        addView(preview, LayoutParams(-1, -2))
+        // Let a playing preview shrink before the actions when the keyboard or search strip opens.
+        addView(preview, LayoutParams(-1, 0, 1f))
         preview.addView(playerSlot, FrameLayout.LayoutParams(-1, -1))
         preview.addView(placeholder, FrameLayout.LayoutParams(context.dp(if (compact) 64 else 84),
             context.dp(if (compact) 44 else 58), Gravity.CENTER))
@@ -153,9 +162,11 @@ internal class TvChannelDetails(
             addView(identityLogo, LayoutParams(logoSize, logoSize).apply { marginEnd = context.dp(8) })
             addView(identity, LayoutParams(0, -2, 1f))
         }, LayoutParams(-1, -2))
+        detail.addView(group, detailParams(5))
         detail.addView(title, detailParams(if (compact) 0 else if (largeText) 2 else 4))
         detail.addView(timing, detailParams(if (compact) 2 else if (largeText) 3 else 6))
         detail.addView(progress, LayoutParams(-1, context.dp(4)).apply { topMargin = context.dp(if (compact) 3 else 4) })
+        detail.addView(synopsis, detailParams(10))
         detail.addView(nextRow, detailParams(if (compact) 4 else if (largeText) 6 else 10))
         detail.addView(row().apply {
             clipChildren = false
@@ -180,13 +191,19 @@ internal class TvChannelDetails(
         detail.isVisible = channel != null
         val programme = window.current
         val upcoming = window.next
-        identity.text = listOfNotNull(channel?.displayNumber?.let { "%02d".format(Locale.ITALY, it) },
-            channel?.name).joinToString(" · ")
-        title.text = when {
-            programme != null -> programme.title
+        val number = channel?.displayNumber?.let { "%02d".format(Locale.ITALY, it) }
+        val category = channel?.groups?.firstOrNull() ?: channel?.group?.takeIf(String::isNotBlank)
+        identity.text = if (programme == null)
+            listOfNotNull(number?.let { "Canale $it" }, category).joinToString(" · ").ifBlank { "In diretta" }
+        else listOfNotNull(number, channel?.name).joinToString(" · ")
+        group.text = if (programme == null) "" else category.orEmpty()
+        title.text = programme?.title ?: channel?.name.orEmpty()
+        synopsis.text = when {
+            programme != null -> programme.description.trim().take(500)
             upcoming != null -> "Programma in onda non indicato"
-            else -> "Guida non disponibile"
+            else -> "Palinsesto non disponibile per questo canale."
         }
+        updateLayout()
         timing.isVisible = programme != null
         interval.text = programme?.let { formatTime(it.start) + "–" + formatTime(it.end) }.orEmpty()
         remaining.text = programme?.let {
@@ -204,7 +221,16 @@ internal class TvChannelDetails(
         favorite.isSelected = isFavorite
         favorite.compoundDrawablesRelative[0]?.setTint(if (isFavorite) TvStyle.accent else TvStyle.white)
         favorite.contentDescription = if (isFavorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti"
-        if (playing == null) bindArtwork(channel)
+    }
+
+    private fun updateLayout() {
+        val idle = playing == null
+        preview.isVisible = !idle
+        group.isVisible = idle && !tightSpacing && group.text.isNotBlank()
+        synopsis.isVisible = idle && !compact && synopsis.text.isNotBlank()
+        val lines = if (idle) { if (tightSpacing) 2 else 3 } else if (tightSpacing) 1 else 2
+        if (title.maxLines != lines) title.maxLines = lines
+        if (nextTitle.maxLines != lines.coerceAtMost(2)) nextTitle.maxLines = lines.coerceAtMost(2)
     }
 
     fun focusActions(): Boolean = if (watch.isShown) watch.requestFocus() else preview.requestFocus()
@@ -214,10 +240,11 @@ internal class TvChannelDetails(
     fun bindPlayback(state: PlaybackSnapshot) {
         val channel = state.channel
         playing = channel
+        updateLayout()
         val video = channel != null && !state.audioOnly && !channel.isRadio && state.error == null
         playerSlot.visibility = if (video) VISIBLE else INVISIBLE
-        placeholder.isVisible = !video || !state.ready
-        if (placeholder.isVisible) bindArtwork(channel ?: selection)
+        placeholder.isVisible = channel != null && (!video || !state.ready)
+        if (placeholder.isVisible) bindArtwork(channel) else if (channel == null) bindArtwork(null)
         val label = when {
             channel == null -> ""
             state.error != null -> "Interrotta"
@@ -230,7 +257,12 @@ internal class TvChannelDetails(
         }
         if (!TextUtils.equals(previewState.text, label)) previewState.text = label
         previewState.isVisible = channel != null
-        val name = channel?.name ?: if (compact) "Nessuna diretta" else "Nessuna diretta in visione"
+        val name = when {
+            channel == null -> ""
+            video && state.mode == PlaybackMode.LIVE && state.ready && state.options.videoFormat.isNotBlank() ->
+                "${channel.name} · ${state.options.videoFormat}"
+            else -> channel.name
+        }
         if (!TextUtils.equals(previewName.text, name)) previewName.text = name
         expand.visibility = if (channel == null) INVISIBLE else VISIBLE
         preview.isFocusable = channel != null

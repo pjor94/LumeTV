@@ -21,6 +21,10 @@ class ContinuousCatalogTest {
         for(position in listOf(190,200,400,600,900,200_000,999_990,400,0)) {
             catalog.viewport(position,position+9);advanceUntilIdle()
             assertEquals(position,catalog.peek(position));assertTrue(catalog.cachedRows<=600)
+            val refreshed=mutableListOf<Int>()
+            catalog.forEachLoadedRange { start,count -> refreshed.addAll(start until start+count) }
+            assertEquals(catalog.cached,refreshed.sorted())
+            assertTrue(position in refreshed)
         }
         assertTrue(reads.count {it==0}>1)
         catalog.close()

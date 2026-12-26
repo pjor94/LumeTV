@@ -1,0 +1,112 @@
+package it.lumetv.app.playlists
+import android.app.Instrumentation
+import android.os.Bundle
+import it.lumetv.app.data.*
+import it.lumetv.core.MediaKind
+import java.io.File
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import org.json.JSONArray
+/** Emulator-only regression for the 200k live catalogue, including 0.14 snapshots. */
+object LivePerformanceInspection {
+    fun run(runner: Instrumentation, args:Bundle):JSONObject = runBlocking(Dispatchers.IO){
+        val context=runner.targetContext
+        val personal=PersonalPlaylistRepository.get(context)
+        personal.local()
+        val out=JSONObject().put("mode",args.getString("mode"))
+        val n=200000
+        val count=1000
+        fun phase(name:String){File(context.cacheDir,"ch.json").writeText(out.put("stage",name).toString())}
+        val previous=personal.state.value.singleOrNull()
+        if(previous!=null)check(previous.name=="Dirette sintetiche" && previous.count==n)
+        val source=if(previous!=null && args.getString("phase")!="fresh")previous.id else{
+            if (previous!=null) personal.delete(previous.id)
+            phase("fixture")
+            val input=File(context.cacheDir,"bench.m3u")
+            input.bufferedWriter().use { w->
+                w.appendLine("#EXTM3U")
+                for(i in 1..n){
+                    val label=when(i){1->"Rai 1";n->"Faro Sport";else->"Canale nazionale "+i}
+                    w.appendLine("#EXTINF:-1 type=\"live\" tvg-id=\"ch$i\" tvg-chno=\"$i\" group-title=\"Gruppo ${i%count}\",$label")
+                    w.appendLine("https://example.invalid/live/$i")
+                }
+            }
+            phase("import")
+            val t=System.nanoTime()
+            val id=personal.prepareFile(input).use {personal.save("Dirette sintetiche",it)}
+            out.put("import_ms",(System.nanoTime()-t)/1000000.0)
+            input.delete()
+            id
+        }
+        context.getSharedPreferences("lume",0).edit().putString("catalog_source",source).remove("last_channel").commit()
+        val q=PersonalCatalogQuery(source=source,kind=MediaKind.TV,limit=200)
+        phase("first")
+        val t0=System.nanoTime()
+        val first=personal.catalog(q)
+        out.put("first_ms",(System.nanoTime()-t0)/1000000.0)
+        out.put("total",first.total)
+        check(first.total==n && first.rows.size==200)
+        val current=first.rows.first()
+        val next=personal.next(current,1)!!
+        out.put("firstGroups",JSONArray(current.groups)).put("nextGroups",JSONArray(next.groups))
+        suspend fun measure(name:String,block:suspend ()->Unit){
+            val arr=JSONArray()
+            out.put(name,arr)
+            phase(name)
+            repeat(6){
+                val t=System.nanoTime()
+                block()
+                arr.put((System.nanoTime()-t)/1000000.0)
+            }
+        }
+        measure("top"){check(personal.catalog(q).rows.size==200)}
+        measure("last"){check(personal.catalog(q.copy(offset=199800)).rows.last().name=="Faro Sport")}
+        measure("rare"){check(personal.catalog(q.copy(text="Faro Sport")).total==1)}
+        measure("number"){check(personal.catalog(q.copy(number=199999)).total==1)}
+        measure("next"){check(personal.next(current,1)?.id==next.id)}
+        measure("groupContents"){check(personal.catalog(q.copy(group="Gruppo 1")).total==200)}
+        val selected=first.rows.map{it.id}.toSet()
+        measure("nextFavorites"){check(personal.next(current,1,selected)?.id==next.id)}
+        measure("groups"){val r=personal.groups(q.copy(limit=50));out.put("groupCount",r.second);check(r.first.size==50 && r.second==count)}
+        for(x in listOf("Rai1","Rai 1","01","Faro Sport","Sport Faro"))out.put("search_"+x,personal.catalog(q.copy(text=x)).total)
+        check(personal.catalog(q.copy(text="01")).rows.first().id==current.id)
+        check(personal.catalog(q.copy(text="Rai1")).rows.single().id==current.id)
+        check(personal.catalog(q.copy(text="Sport Faro")).rows.single().name=="Faro Sport")
+        val group=q.copy(group="Gruppo 1")
+        val adjacent=personal.next(current,1,query=group)!!
+        check(adjacent.number==1001 && personal.next(adjacent,-1,query=group)?.id==current.id)
+        check(personal.catalogPosition(adjacent,query=group)==1)
+        check(personal.liveGroups(q.copy(limit=50)).first.all { it.second==200 })
+        measure("groupZap"){check(personal.next(current,1,query=group)?.id==adjacent.id)}
+        measure("az"){check(personal.catalog(q.copy(order=LiveOrder.AZ)).rows.size==200)}
+        measure("numberOrder"){check(personal.catalog(q.copy(order=LiveOrder.NUMBER)).rows.first().number==1)}
+        measure("noFeed"){check(personal.guideInputs(source).isEmpty())}
+        val lag=JSONArray()
+        repeat(4){
+            val loading=async {personal.groups(q.copy(limit=50))}
+            delay(25)
+            val t=System.nanoTime()
+            check(personal.next(current,1)?.id==next.id)
+            lag.put((System.nanoTime()-t)/1000000.0)
+            loading.await()
+        }
+        out.put("nextWhileGroups",lag)
+        val duringSearch=JSONArray()
+        repeat(6){
+            val loading=async {personal.catalog(q.copy(text="nazionale 999"))}
+            delay(10)
+            val t=System.nanoTime()
+            check(personal.next(current,1)?.id==next.id)
+            duringSearch.put((System.nanoTime()-t)/1000000.0)
+            loading.await()
+        }
+        out.put("nextWhileSearching",duringSearch)
+        if(args.getString("phase")=="prepare-reopen") {
+            val last=personal.catalog(q.copy(offset=n-1)).rows.single()
+            check(last.name=="Faro Sport")
+            context.getSharedPreferences("lume",0).edit().putString("last_channel",last.id).commit()
+        }
+        phase("done")
+        out
+    }
+}

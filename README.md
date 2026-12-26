@@ -35,6 +35,10 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Canali nella 0.15.0-beta.1
+
+La [guida a Canali](docs/CANALI-0.15.0.md) spiega come cercare per numero e nome, fissare i gruppi e mantenere lo stesso ordine durante lo zapping. Su TV la griglia resta la vista iniziale. Sul telefono puoi scegliere la vista compatta da **Filtri**.
+
 ## Programma beta nella 0.14.1
 
 Per provare le novità in anteprima, apri **Opzioni → Aggiornamenti** e attiva **Partecipa al programma beta**. La scelta vale sul dispositivo ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**. Lume segnala le versioni di prova prima del download.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.0-beta.1 · Canali su TV e smartphone — 2026-12-26
+
+Questa è una versione di prova. Per riceverla dalla 0.14.1, attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. Per restare sulla stabile, lascia disattivata la voce. Puoi uscire in qualsiasi momento e riceverai la versione stabile successiva quando disponibile.
+
+### Apri la lista e cambia canale
+
+- Le liste personali mostrano i primi canali mentre la guida si prepara. Lume conserva sul dispositivo gli indici per nomi, numeri e gruppi. Le liste già importate nella 0.14.0 restano consultabili durante la preparazione.
+- Se scegli una diretta da un gruppo, puoi restare nel gruppo con **CH+** e **CH−**, passare a **Tutti** o ai **Preferiti** e tornare al canale precedente.
+
+### Ricerca, gruppi e ordine
+
+- Prova `Rai1`, `01` o le parole del nome in ordine diverso. Nelle opzioni di ricerca trovi le ricerche recenti e i programmi in onda quando la guida lo consente.
+- Cerca i gruppi della lista per nome o iniziale. Vedi quanti canali contengono, fissa e sposta quelli che usi spesso o nascondili dal selettore.
+- L’ordine iniziale segue la lista. Puoi scegliere numero, nome A–Z o Z–A, più guardati o ultimi guardati. Lume ricorda la scelta per lista.
+
+### Telecomando e touch
+
+- Su TV resta la griglia a tre colonne. **Elenco** dà più spazio ai programmi in onda e successivi. In **Cerca** le cifre restano nel campo e sui dispositivi compatibili puoi usare la voce.
+- Su smartphone trovi i filtri in un pannello, una vista compatta e le azioni del canale con pressione prolungata. **Indietro** chiude i filtri. Cancellare la ricerca mantiene il gruppo.
+
 ## 0.14.1 · Programma beta facoltativo — 2026-12-26
 
 Per provare le novità in anteprima, apri **Opzioni → Aggiornamenti** e attiva **Partecipa al programma beta**. La scelta vale sulla singola TV o sul singolo smartphone ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**. Lume segnala le versioni di prova prima del download.

@@ -51,6 +51,7 @@ import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.app.ui.mobile.MobileBrowseItem
 import it.lumetv.app.ui.mobile.MobileBrowseView
 import it.lumetv.app.ui.mobile.MobileChannelAdapter
+import it.lumetv.app.ui.mobile.MobileLiveWindow
 import it.lumetv.app.ui.mobile.MobilePlaybackView
 import it.lumetv.app.ui.mobile.MobileSection
 import it.lumetv.app.ui.mobile.MobileStyle
@@ -105,6 +106,7 @@ class MobileActivity : ComponentActivity() {
     private var catalogJob: Job? = null
     private var guideJob: Job? = null
     private var personalGuideJob:Job?=null
+    private var deferredGuide=false
     private var guideLoading = false
     private val launchQueue = LaunchQueue()
     private var programmeDialog: Dialog? = null
@@ -196,6 +198,28 @@ class MobileActivity : ComponentActivity() {
         browse.catalogPager?.restore(savedInstanceState?.getInt("personal_page_offset") ?: 0)
         browse.choosePersonalGroup={source,kind,choose->it.lumetv.app.ui.PersonalCatalogPanels(this,lifecycleScope)
             .group(repository.personal,it.lumetv.app.data.PersonalCatalogQuery(source=source,kind=kind),choose)}
+        browse.chooseLiveGroup={source,choose->
+            catalogPanels.liveGroup(repository.personal,PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV),choose)
+            it.lumetv.app.ui.CatalogPanelHost.get(this).currentView?.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+                override fun onViewAttachedToWindow(view:View)=Unit
+                override fun onViewDetachedFromWindow(view:View){
+                    view.removeOnAttachStateChangeListener(this)
+                    if(!isFinishing && !isDestroyed)browse.refreshPinned()
+                }
+            })
+        }
+        browse.liveSearch={source,group,text,apply->
+            catalogPanels.liveSearch(repository,guide,source,group,text,apply){selectChannel(it)}
+        }
+        browse.locateChannel={channel,query,restore->
+            lifecycleScope.launch {
+                val position=try {repository.personal.catalogPosition(channel,null,query)}
+                    catch(cancelled:CancellationException){throw cancelled}
+                    catch(_:Exception){0}
+                restore(position)
+            }
+        }
+        browse.channelActions={showChannelActions(it,fromCatalog=true)}
         browse.choosePersonalChannel={source,choose->it.lumetv.app.ui.PersonalCatalogPanels(this,lifecycleScope)
             .paged("Scegli un canale",load={q,o->repository.personal.catalog(it.lumetv.app.data.PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV,text=q,offset=o,limit=50)).let {it.rows to it.total}},label={it.name},choose=choose)}
         browse.openVideoLibrary=::openVideoLibrary
@@ -248,7 +272,7 @@ class MobileActivity : ComponentActivity() {
         updates = UpdateController(this, savedInstanceState, {
             catalogLoaded && showingCatalog && !showingOptions && !companion.isShowing && programmeDialog?.isShowing != true &&
                 channelsDialog?.isShowing != true && reminderDialog?.isShowing != true &&
-                catalogDialogs.none { it.isShowing } && !channelManagement.isShowing && !backup.isShowing && !browse.isSearching && !catalogPanels.isShowing
+                catalogDialogs.none { it.isShowing } && !channelManagement.isShowing && !backup.isShowing && !browse.isSearching && !browse.isFiltering && !catalogPanels.isShowing
         }, notice = { version -> browse.showUpdate(version); if (showingOptions) renderOptions() })
         renderOptions()
         applySystemBars()
@@ -281,6 +305,7 @@ class MobileActivity : ComponentActivity() {
                     showingOptions -> closeOptions()
                     !showingCatalog && playback.handleBack() -> Unit
                     !showingCatalog -> returnFromPlayback()
+                    browse.closeFilters() -> Unit
                     browse.closeSearch() -> Unit
                     browse.section != MobileSection.CHANNELS -> browse.navigate(MobileSection.CHANNELS)
                     else -> { launchQueue.consume(true); finish() }
@@ -294,13 +319,27 @@ class MobileActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             logos.local()
-            channels = repository.local()
-            programmes = guide.local()
+            // The first Canali page only needs the stored channel rows. A pending
+            // playback, a restored video or another section keeps its own launch path.
+            deferredGuide=showingCatalog && !showingOptions && browse.section==MobileSection.CHANNELS &&
+                (launchQueue.pending==null || launchQueue.pending==LaunchRequest.Catalog) &&
+                !intent.getBooleanExtra("open_player",false) && player.snapshot.channel==null &&
+                savedInstanceState?.getBoolean("video_open")!=true && savedInstanceState?.getBoolean("video_parked")!=true
+            val previous = savedInstanceState?.getString("mobile_channel") ?: repository.lastChannelId
+            val preview = if (deferredGuide) browse.initialChannelSource?.let { repository.savedLivePage(it) } else null
+            // The preview also pins the last watched channel, even outside the first page.
+            val previousLive = preview?.firstOrNull {
+                it.id == previous && !it.isRadio && !it.isVod && !repository.personalization.isHidden(it)
+            }
+            val initial = preview?.takeIf {
+                launchQueue.pending == LaunchRequest.Catalog || previous == null || previousLive != null
+            }
+            channels=initial ?: repository.local()
+            if(!deferredGuide)programmes=guide.local()
             if (isFinishing || isDestroyed) return@launch
             catalogLoaded = true
             catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectVideo)
-            val previous = savedInstanceState?.getString("mobile_channel") ?: repository.lastChannelId
-            current = player.snapshot.channel ?: repository.find(previous)
+            current = player.snapshot.channel ?: if (initial != null) previousLive else repository.find(previous)
             renderData()
             if (!consumeLaunchRequest()) {
                 if (player.snapshot.channel != null) {
@@ -309,6 +348,23 @@ class MobileActivity : ComponentActivity() {
                 } else if (!showingCatalog && current != null && playerReady && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
                     selectChannel(current!!, restorePause = true)
                 else if (current == null && !showingOptions) showCatalog()
+            }
+            if(initial!=null) {
+                val complete=repository.local()
+                if(isFinishing || isDestroyed)return@launch
+                if(channels===initial)channels=complete
+            }
+            if(deferredGuide){
+                // Bind the virtual list before reading even the built-in guide.
+                // Only the visible personal rows will be requested by the browser.
+                programmes=guide.local(includePersonal=false)
+                deferredGuide=false
+                if(isFinishing || isDestroyed)return@launch
+                renderData()
+                if(showingCatalog)browse.reloadGuideWindow() else {
+                    val now=System.currentTimeMillis()
+                    loadPersonalGuideWindow(listOfNotNull(current),now,now+GuideSchedule.WINDOW)
+                }
             }
             refreshCatalog(); refreshGuide()
             root.post { updates.maybePrompt() }
@@ -431,6 +487,31 @@ class MobileActivity : ComponentActivity() {
         else showProgramme(item.channel, item.programme)
     }
 
+    private fun showChannelActions(item:MobileBrowseItem,fromCatalog:Boolean) {
+        val channel=item.channel
+        val actions=linkedMapOf<String,()->Unit>()
+        val now=System.currentTimeMillis()
+        val prepare={
+            if(fromCatalog)browse.preparePlayback(channel)
+        }
+        actions["Guarda la diretta"]={prepare();selectChannel(channel)}
+        item.programme?.takeIf {it.end>now}?.let {show->
+            actions["In onda · ${show.title}"]={showProgramme(channel,show,prepare)}
+        }
+        item.next?.takeIf {it.start>now}?.let {next->
+            actions["Dopo · ${time(next.start)} · ${next.title}"]={showProgramme(channel,next,prepare)}
+            val reminder=DiscoveryProgramme(channel,next)
+            actions[if(reminders.contains(reminder))"Rimuovi avviso" else "Avvisami prima del prossimo programma"]={
+                message(if(reminders.toggle(reminder,System.currentTimeMillis()))"Avviso salvato. Lo vedrai mentre Lume TV è aperta." else "Avviso rimosso")
+            }
+        }
+        actions[if(repository.isFavorite(channel))"Rimuovi dai preferiti" else "Aggiungi ai preferiti"]={toggleFavorite(channel)}
+        actions["Guarda sulla TV"]={watchOnTv(channel)}
+        trackDialog(AlertDialog.Builder(this).setTitle(channel.name)
+            .setItems(actions.keys.toTypedArray()){_,index->actions.values.elementAt(index)()}
+            .setNegativeButton("Chiudi",null).show())
+    }
+
     private fun watchOnTv(channel:Channel) {
         launchGeneration++;launchQueue.consume(true)
         programmeDialog?.dismiss();channelsDialog?.dismiss();dismissOptions()
@@ -438,14 +519,14 @@ class MobileActivity : ComponentActivity() {
         companion.watch(it.lumetv.app.ui.WatchIntent(channel,position={
             val playing=player.snapshot
             if(!channel.isVod)0L
-            else if(playing.channel?.id==channel.id && playing.channel?.sourceId==channel.sourceId && playing.mode==it.lumetv.core.PlaybackMode.VOD)
+            else if(playing.channel?.id==channel.id && playing.channel.sourceId==channel.sourceId && playing.mode==it.lumetv.core.PlaybackMode.VOD)
                 if(playing.ended)0L else playing.position
             else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 it.lumetv.app.data.PersonalPlaybackStore.get(this@MobileActivity).read(channel.sourceId,it.lumetv.core.PlaybackTarget(channel.id,it.lumetv.core.PlaybackMode.VOD)).resume
             }
         },onStarted={
             val current=player.snapshot
-            if(initial.channel!=null && current.channel?.id==initial.channel.id && current.channel?.sourceId==initial.channel.sourceId && current.playbackRevision==initial.playbackRevision){stopPlayback();catalogPanels.resume()}
+            if(initial.channel!=null && current.channel?.id==initial.channel.id && current.channel.sourceId==initial.channel.sourceId && current.playbackRevision==initial.playbackRevision){stopPlayback();catalogPanels.resume()}
         }))
     }
 
@@ -463,6 +544,7 @@ class MobileActivity : ComponentActivity() {
     private fun selectVideo(channel:Channel,restart:Boolean)=selectTarget(channel,false,null,restart)
     private fun selectChannel(channel: Channel, restorePause: Boolean = false,archiveEvent:String?=null)=selectTarget(channel,restorePause,archiveEvent,false)
     private fun selectTarget(channel:Channel,restorePause:Boolean,archiveEvent:String?,restart:Boolean) {
+        repository.live.validateZap(channel)
         launchGeneration++
         dismissOptions()
         programmeDialog?.dismiss(); channelsDialog?.dismiss()
@@ -546,6 +628,7 @@ class MobileActivity : ComponentActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         if (section != null) browse.navigate(section)
         miniPlayer.bind(player.snapshot, playback.video)
+        browse.invalidateChannelWindow()
         renderData(); applySystemBars(); updatePip()
         root.post { updates.maybePrompt() }
     }
@@ -665,11 +748,22 @@ class MobileActivity : ComponentActivity() {
         }
     }
     private fun loadPersonalGuideWindow(rows:List<Channel>,from:Long,until:Long) {
-        if(!catalogLoaded)return
+        if(!catalogLoaded || deferredGuide)return
+        val browsingChannels=showingCatalog && browse.section==MobileSection.CHANNELS
         personalGuideJob?.cancel()
+        if(browsingChannels && rows.none {it.isPersonal} && current?.isPersonal!=true)return
         personalGuideJob=lifecycleScope.launch {
+            if(browsingChannels)kotlinx.coroutines.delay(60)
             val now=System.currentTimeMillis()
-            programmes=mergeProgrammeWindows(guide.window(rows,from,until),guide.personal.window(listOfNotNull(current),now,now+GuideSchedule.WINDOW))
+            // Discovery derives its rows from schedules. If opened before the
+            // background refresh completes, supply the former bounded preview.
+            val requested=if(showingCatalog && browse.section==MobileSection.DISCOVER && rows.isEmpty())
+                channels.asSequence().filter {it.isPersonal && !it.isVod}.take(100).toList() else rows
+            val visible=guide.window(requested,from,until)
+            val extra=if(browsingChannels)player.snapshot.channel?.takeUnless {playing->rows.any {it.id==playing.id}} else current
+            programmes=if(extra?.isPersonal==true)
+                mergeProgrammeWindows(visible,guide.personal.window(listOf(extra),now,now+GuideSchedule.WINDOW))
+            else visible
             renderData();updateLiveInfo()
         }
     }
@@ -710,27 +804,66 @@ class MobileActivity : ComponentActivity() {
     private fun showChannels() {
         if (showingCatalog || channels.isEmpty()) return
         channelsDialog?.dismiss()
+        val live=current?.takeUnless {it.isRadio || it.isVod}
         val playing=current?.takeIf {it.isPersonal}
+        val prefs=repository.live
+        val group=live?.let {prefs.zapGroup(it.sourceId)}
+        var activeGroup=live?.let {prefs.activeZapGroup(it.sourceId)}
         var initialPosition=0
         var ready=playing==null
         var closed=false
         var positionJob:Job?=null
-        var favoritesOnly = false
+        var previousJob:Job?=null
+        var favoritesOnly=live?.let {prefs.zapFavorites(it.sourceId,repository.zapFavoritesOnly)}==true
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(16), dp(12), dp(12)) }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TvStyle.text(this, "Canali", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        val heading=TvStyle.text(this, "Canali", 22f, bold = true).apply {
+            maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+        }
+        top.addView(heading, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        if(live!=null){
+            val previous=MobileStyle.button(this,""){}.apply {
+                maxWidth=resources.displayMetrics.widthPixels/2
+                maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;visibility=View.GONE
+            }
+            top.addView(previous,LinearLayout.LayoutParams(-2,-2))
+            previousJob=lifecycleScope.launch {
+                val old=try {repository.previousChannel(live)}
+                    catch(cancelled:CancellationException){throw cancelled}
+                    catch(_:Exception){null} ?: return@launch
+                if(closed)return@launch
+                previous.text="Torna a ${old.name}"
+                previous.visibility=View.VISIBLE
+                previous.setOnClickListener {
+                    if(current?.id==live.id)selectChannel(old)
+                }
+            }
+        }
         top.addView(MobileStyle.icon(this, R.drawable.ic_mobile_close, "Chiudi elenco canali") { channelsDialog?.dismiss() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         panel.addView(top)
         val filters = LinearLayout(this)
-        panel.addView(filters)
+        if(live!=null)panel.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false
+            addView(filters)
+        }) else panel.addView(filters)
         val rows = MobileChannelAdapter(logos, repository::isFavorite, { item ->
             channelsDialog?.dismiss()
             if (item.channel.id == current?.id && !failed) playback.setControlsVisible(true) else selectChannel(item.channel)
         }, ::toggleFavorite)
+        if(live!=null){
+            rows.compact=browse.isCompact
+            rows.channelActions={showChannelActions(it,fromCatalog=false)}
+        }
         val list = RecyclerView(this).apply { layoutManager = LinearLayoutManager(this@MobileActivity); adapter = rows; itemAnimator = null }
+        val guideWindow=if(live!=null && playing!=null)MobileLiveWindow(lifecycleScope,guide.personal,list,rows) else null
         val empty = TvStyle.text(this, "Nessun preferito. Tocca il cuore accanto a un canale per aggiungerlo.", 16f, TvStyle.muted)
+        fun updateHeading(){
+            if(live==null)return
+            val label=if(favoritesOnly)"Preferiti" else activeGroup ?: "Canali"
+            heading.text=if(rows.itemCount>0)"$label · ${java.text.NumberFormat.getIntegerInstance(Locale.ITALY).format(rows.itemCount)}" else label
+        }
         lateinit var model:it.lumetv.app.ui.ContinuousCatalog<Channel>
-        model=it.lumetv.app.ui.ContinuousCatalog(lifecycleScope,50){change->list.post {
+        model=it.lumetv.app.ui.ContinuousCatalog(lifecycleScope,50,if(live!=null)0L else 120L){change->list.post {
             if(!closed && playing!=null) {
                 val scroll=list.layoutManager?.onSaveInstanceState()
                 if(change.sizeChanged)rows.notifyDataSetChanged() else rows.notifyItemRangeChanged(change.start,change.count.coerceAtMost((rows.itemCount-change.start).coerceAtLeast(0)))
@@ -739,37 +872,79 @@ class MobileActivity : ComponentActivity() {
                 empty.visibility=if(rows.itemCount==0)View.VISIBLE else View.GONE
                 empty.text=when {model.loading->"Carico i canali…";model.hasError->"Impossibile caricare. Tocca qui per riprovare.";favoritesOnly->"Nessun preferito in questa lista.";else->"Nessun canale disponibile."}
                 empty.isClickable=model.hasError;empty.setOnClickListener {model.retry()}
+                updateHeading()
+                list.post {guideWindow?.request()}
             }
         }}
         if(playing!=null)rows.catalog=model
         list.addOnScrollListener(object:RecyclerView.OnScrollListener(){override fun onScrolled(view:RecyclerView,dx:Int,dy:Int){
             if(playing!=null){val manager=list.layoutManager as LinearLayoutManager;model.viewport(manager.findFirstVisibleItemPosition().coerceAtLeast(0),manager.findLastVisibleItemPosition().coerceAtLeast(0))}
+            guideWindow?.request()
         }})
         panel.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         panel.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun pickerQuery(channel:Channel)=prefs.zapQuery(PersonalCatalogQuery(source=channel.sourceId,kind=channel.kind,
+            group=activeGroup.takeUnless {favoritesOnly},ids=if(favoritesOnly)repository.favorites() else null,limit=50,favoriteOrder=favoritesOnly))
         fun render() {
             if(!ready)return
             if(playing!=null) {
-                val query=it.lumetv.app.data.PersonalCatalogQuery(source=playing.sourceId,kind=playing.kind,ids=if(favoritesOnly)repository.favorites() else null,limit=50,favoriteOrder=favoritesOnly)
+                val query=pickerQuery(playing)
                 model.bind(Triple(query,repository.personal.version.value,repository.personalization.revision.value),initialPosition){offset->repository.personal.catalog(query.copy(offset=offset)).let {it.rows to it.total}}
                 rows.items=emptyList()
-            } else rows.items = repository.personalization.visible(channels).filter { !it.isVod && it.isRadio == (current?.isRadio == true) && (current == null || it.sourceId == current?.sourceId) && (!favoritesOnly || repository.isFavorite(it)) }.let {if(favoritesOnly)repository.personalization.ordered(it) else it}.map {
-                MobileBrowseItem(it, ProgrammeWindow.at(programmes[it.epgId].orEmpty(), System.currentTimeMillis()).current, channelRow = true)
+            } else rows.items = repository.personalization.visible(channels).filter {
+                !it.isVod && it.isRadio == (current?.isRadio == true) && (current == null || it.sourceId == current?.sourceId) &&
+                    (if(favoritesOnly)repository.isFavorite(it) else activeGroup==null || it.family==activeGroup)
+            }.let {visible->
+                when {
+                    favoritesOnly->repository.personalization.ordered(visible)
+                    live!=null->prefs.zapRows(visible,live.sourceId)
+                    else->visible
+                }
+            }.map {
+                val window=ProgrammeWindow.at(programmes[it.epgId].orEmpty(),System.currentTimeMillis())
+                MobileBrowseItem(it,window.current,true,window.next)
             }
             rows.notifyDataSetChanged()
+            updateHeading()
             empty.visibility = if (rows.itemCount==0 && playing==null) View.VISIBLE else View.GONE
             filters.removeAllViews()
-            listOf("Tutti", "Preferiti").forEachIndexed { index, title ->
-                filters.addView(MobileStyle.button(this, title, favoritesOnly == (index == 1)) { favoritesOnly = index == 1;initialPosition=0;render() },
-                    LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            fun scopeButton(title:String,favorites:Boolean,selectedGroup:String?){
+                val selected=favoritesOnly==favorites && (favorites || activeGroup==selectedGroup)
+                filters.addView(MobileStyle.button(this,title,selected){
+                    if(selected)return@button
+                    favoritesOnly=favorites
+                    activeGroup=selectedGroup
+                    if(live!=null){
+                        prefs.setZapFavorites(live.sourceId,favorites)
+                        prefs.setZapGroupEnabled(live.sourceId,selectedGroup!=null)
+                    }
+                    initialPosition=0
+                    render()
+                    if(live!=null && playing==null)list.scrollToPosition(rows.items.indexOfFirst {it.channel.id==live.id}.coerceAtLeast(0))
+                }.apply {
+                    maxWidth=dp(240);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+                },LinearLayout.LayoutParams(-2,-2).apply {rightMargin=dp(8)})
             }
+            if(group!=null)scopeButton(group,false,group)
+            scopeButton("Tutti",false,null)
+            scopeButton("Preferiti",true,null)
         }
         render()
-        if(playing!=null)positionJob=lifecycleScope.launch {initialPosition=repository.personal.catalogPosition(playing);ready=true;if(!closed)render()}
-        refreshPicker = ::render
+        if(playing!=null)positionJob=lifecycleScope.launch {
+            val query=pickerQuery(playing)
+            initialPosition=try {repository.personal.catalogPosition(playing,query.ids,query)}
+                catch(cancelled:CancellationException){throw cancelled}
+                catch(_:Exception){0}
+            ready=true
+            if(!closed)render()
+        }
+        refreshPicker = {render();guideWindow?.request(refresh=true)}
         channelsDialog = Dialog(this).apply {
             setContentView(panel)
-            setOnDismissListener {closed=true;positionJob?.cancel();model.close();channelsDialog = null; refreshPicker = null; playback.setControlsVisible(true) }
+            setOnDismissListener {
+                closed=true;positionJob?.cancel();previousJob?.cancel();guideWindow?.close();model.close()
+                if(channelsDialog===this){channelsDialog = null; refreshPicker = null; playback.setControlsVisible(true)}
+            }
             show()
             window?.setBackgroundDrawable(TvStyle.rounded(TvStyle.surface, dp(20).toFloat()))
             window?.setGravity(Gravity.BOTTOM)
@@ -787,7 +962,7 @@ class MobileActivity : ComponentActivity() {
         }
     }
 
-    private fun showProgramme(channel: Channel, programme: Programme) {
+    private fun showProgramme(channel: Channel, programme: Programme, beforeWatch:(()->Unit)?=null) {
         programmeDialog?.dismiss()
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(16), dp(24), dp(24)) }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -798,10 +973,10 @@ class MobileActivity : ComponentActivity() {
         panel.addView(TvStyle.text(this, "${time(programme.start)} – ${time(programme.end)}", 14f, TvStyle.accent), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         if(programme.guideOrigin=="epgshare")panel.addView(TvStyle.text(this,"Guida: EPGShare IT1",14f,TvStyle.muted),LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(8)})
         panel.addView(TvStyle.text(this, programme.description.ifBlank { "Descrizione non disponibile." }, 16f, TvStyle.muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18); bottomMargin = dp(20) })
-        panel.addView(MobileStyle.button(this, "Guarda il canale ora", true) { programmeDialog?.dismiss(); selectChannel(channel) }, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(MobileStyle.button(this, "Guarda il canale ora", true) { programmeDialog?.dismiss(); beforeWatch?.invoke();selectChannel(channel) }, LinearLayout.LayoutParams(-1, -2))
         panel.addView(MobileStyle.button(this,"Guarda il canale sulla TV"){watchOnTv(channel)},LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(8)})
         if(programme.replayAvailable)panel.addView(MobileStyle.button(this,if(programme.end>System.currentTimeMillis())"Guarda dall’inizio" else "Rivedi dall’archivio",true) {
-            programmeDialog?.dismiss();selectChannel(channel,archiveEvent=programme.eventId)
+            programmeDialog?.dismiss();beforeWatch?.invoke();selectChannel(channel,archiveEvent=programme.eventId)
         },LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(8)})
         val item = DiscoveryProgramme(channel, programme)
         if (programme.start > System.currentTimeMillis()) {

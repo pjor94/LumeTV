@@ -58,6 +58,16 @@ internal class PersonalGuideStore(private val directory:File) {
     fun state(source:String,state:GuideFeedState)=open(source).use {db->putState(db,state)}
     private fun putState(db:SQLiteDatabase,s:GuideFeedState) {db.execSQL("INSERT OR REPLACE INTO feeds VALUES(?,?,?,?,?,?,?,?,?,?,?)",arrayOf<Any?>(s.id,s.signature,s.updated,s.attempted,s.retry,s.etag,s.modified,s.error,s.rows,s.serverRetry,s.urlHash))}
     fun mappings(source:String):Map<String,GuideMapping> = open(source).use {db->db.rawQuery("SELECT channel,feed,xml FROM manual",null).use {c->buildMap {while(c.moveToNext())put(c.getString(0),GuideMapping(c.getInt(1),c.getString(2)))}}}
+    fun manualIds(source:String,ids:List<String>):Set<String> {
+        val database=file(source)
+        if (!database.isFile || ids.isEmpty()) return emptySet()
+        return SQLiteDatabase.openDatabase(database.path,null,SQLiteDatabase.OPEN_READONLY).use { db ->
+            val marks=ids.joinToString(",") { "?" }
+            db.rawQuery("SELECT channel FROM manual WHERE channel IN ($marks)",ids.toTypedArray()).use { c ->
+                buildSet { while(c.moveToNext()) add(c.getString(0)) }
+            }
+        }
+    }
     fun manualMapping(source:String,channel:String):GuideMapping? {
         if(!file(source).exists())return null
         return open(source).use {db->db.rawQuery("SELECT feed,xml FROM manual WHERE channel=?",arrayOf(channel)).use {if(it.moveToFirst())GuideMapping(it.getInt(0),it.getString(1)) else null}}
@@ -117,12 +127,16 @@ internal class PersonalGuideStore(private val directory:File) {
                 db.execSQL("CREATE TABLE programmes(xml TEXT NOT NULL,event TEXT PRIMARY KEY,start INTEGER NOT NULL,end INTEGER NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,catchup TEXT NOT NULL)")
                 db.execSQL("CREATE INDEX event_time ON programmes(xml,start)")
                 db.execSQL("CREATE TABLE bindings(channel TEXT PRIMARY KEY,xml TEXT NOT NULL,shift INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX lookup_binding ON bindings(xml)")
+                if (source.stream!=null) db.execSQL("PRAGMA temp_store=FILE")
+                val large=if (source.stream!=null) LiveGuideMatcher(db) else null
                 db.beginTransaction()
                 try {
                     db.compileStatement("INSERT OR REPLACE INTO channels VALUES(?,?,?)").use {channelInsert->
                         db.compileStatement("INSERT OR REPLACE INTO programmes VALUES(?,?,?,?,?,?,?)").use {insert->
                             PersonalXmlTv.parse(input,source.settings.guide.language,ZoneId.of(source.settings.guide.xmlZone),active,channel={c->
-                                if(++channels>100_000)throw SourceException("La guida supera il limite di 100.000 definizioni di canale.")
+                                if(++channels>500_000)throw SourceException("La guida supera il limite di 500.000 definizioni di canale.")
+                                if(large!=null)c.names.forEach {large.name(it,c.id)}
                                 if(c.id in exact)known+=c.id
                                 c.names.forEach {name->val key=normalized(name);if(key in wantedNames) {
                                     if(key !in unique)unique[key]=c.id else if(unique[key]!=c.id)unique[key]=null
@@ -131,8 +145,8 @@ internal class PersonalGuideStore(private val directory:File) {
                                 val icon=runCatching {it.lumetv.core.PlaylistUris.resolve(java.net.URI(url),java.net.URI(c.icon)).toString()}.getOrDefault("")
                                 channelInsert.bindString(3,if(c.icon.isBlank())"" else icon);channelInsert.executeInsert()
                             },programme={p->
-                                choices()
-                                if(p.channel in wanted && p.start<until && (p.end>from || p.end==0L && p.start>=from)) {
+                                if(large!=null)large.prepare(source,url,feed,manual,active) else choices()
+                                if((large?.wanted(p.channel) ?: (p.channel in wanted)) && p.start<until && (p.end>from || p.end==0L && p.start>=from)) {
                                     if(++rows>MAX_PROGRAMMES)throw SourceException("La guida supera il limite di un milione di programmi.")
                                     val event=hash(eventScope+p.channel+"|"+p.start)
                                     insert.bindString(1,p.channel);insert.bindString(2,event);insert.bindLong(3,p.start);insert.bindLong(4,p.end)
@@ -144,17 +158,19 @@ internal class PersonalGuideStore(private val directory:File) {
                     active()
                     db.execSQL("UPDATE programmes SET end=COALESCE((SELECT MIN(next.start) FROM programmes AS next WHERE next.xml=programmes.xml AND next.start>programmes.start),0) WHERE end=0")
                     db.execSQL("DELETE FROM programmes WHERE end<=start OR end<? OR start>=?",arrayOf<Any?>(from,until))
+                    if(large!=null)large.bind() else {
                     db.rawQuery("SELECT DISTINCT xml FROM programmes",null).use {c->while(c.moveToNext())usedXml+=c.getString(0)}
                     val options=choices()
                     db.compileStatement("INSERT INTO bindings VALUES(?,?,?)").use {insert->eligible.forEach {candidate->
                         val id=options[candidate.id].orEmpty().firstOrNull {it in usedXml}
                         if(id!=null) {insert.bindString(1,candidate.id);insert.bindString(2,id);insert.bindLong(3,candidate.shift);insert.executeInsert()}
                     }}
+                    }
                     db.execSQL("""DELETE FROM programmes WHERE NOT EXISTS (SELECT 1 FROM bindings b WHERE b.xml=programmes.xml
                         AND programmes.end+b.shift>? AND programmes.start+b.shift<?)""",arrayOf<Any?>(now-source.settings.guide.historyDays*86_400_000L,now+source.settings.guide.futureHours*3_600_000L))
                     rows=db.rawQuery("SELECT COUNT(*) FROM programmes",null).use {it.moveToFirst();it.getInt(0)}
                     db.setTransactionSuccessful()
-                }finally {db.endTransaction()}
+                }finally {large?.close();db.endTransaction()}
             }
             val matches=SQLiteDatabase.openDatabase(target.path,null,SQLiteDatabase.OPEN_READONLY).use {db->db.rawQuery("SELECT COUNT(*) FROM bindings",null).use {it.moveToFirst();it.getInt(0)}}
             if(channels==0 && rows==0)throw SourceException("La guida XMLTV è vuota. La copia precedente resta disponibile.")

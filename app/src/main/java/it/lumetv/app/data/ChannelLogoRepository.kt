@@ -38,6 +38,7 @@ class ChannelLogoRepository internal constructor(context: Context, private val h
     private val personal=PersonalPlaylistRepository.get(context)
     private val public=PublicGuideFallback(context.applicationContext.filesDir)
     private val channels=ChannelRepository(context,http)
+    private val liveLogos=LiveLogoMatches()
     private val directory = File(context.applicationContext.filesDir, "channel-artwork")
     private val index = AtomicFile(File(directory, "index.json"))
     private val indexLock = Any()
@@ -141,8 +142,11 @@ class ChannelLogoRepository internal constructor(context: Context, private val h
         val urls = if(fallback!=null) {
             val entry=fallback.entry
             val builtins=try {channels.backupBuiltins()}catch(cancelled:kotlinx.coroutines.CancellationException){throw cancelled}catch(_:Exception){emptyList()}
-            val builtin=CatalogGuideMatch.builtin(entry,builtins.filter {it.kind==channel.kind && !it.isVod})
-            withContext(Dispatchers.IO) {public.logos(entry,builtin?.let {LogoPolicy.candidates(it,sources)} ?: emptyList(),System.currentTimeMillis())}
+            withContext(Dispatchers.IO) {
+                val builtin=if (!channel.isRadio && !channel.isVod) liveLogos.find(entry,builtins)
+                    else CatalogGuideMatch.builtin(entry,builtins.filter {it.kind==channel.kind && !it.isVod})
+                public.logos(entry,builtin?.let {LogoPolicy.candidates(it,sources)} ?: emptyList(),System.currentTimeMillis())
+            }
         } else LogoPolicy.candidates(channel, sources)
         for (url in urls) {
             if(!valid()){display(null);return@launch}
@@ -272,5 +276,34 @@ class ChannelLogoRepository internal constructor(context: Context, private val h
                 if (file.delete()) { bytes -= length;count--; File(directory, file.nameWithoutExtension + ".json").delete() }
             }
         }
+    }
+}
+
+/** One small reverse index per built-in snapshot. Never scan/normalize 126 names for every visible tile. */
+private class LiveLogoMatches {
+    private var snapshot:List<Channel>?=null
+    private var exact=emptyMap<String,List<Channel>>()
+    private var ids=emptyMap<String,List<Channel>>()
+    private var names=emptyMap<String,List<Channel>>()
+
+    @Synchronized fun find(entry:it.lumetv.core.PlaylistEntry,channels:List<Channel>):Channel? {
+        if (snapshot!==channels) {
+            val tv=channels.filter { !it.isRadio && !it.isVod }
+            exact=tv.groupBy { it.epgId }
+            ids=tv.groupBy { CatalogGuideMatch.id(it.epgId) }
+            names=tv.flatMap { c ->
+                setOf(CatalogGuideMatch.name(c.name),CatalogGuideMatch.name(c.epgId.removeSuffix(".it"))).map { it to c }
+            }.groupBy({it.first},{it.second})
+            snapshot=channels
+        }
+        if (entry.tvgId.isNotBlank()) {
+            exact[entry.tvgId]?.let { return it.singleOrNull() }
+            val key=CatalogGuideMatch.id(entry.tvgId)
+            if (key.isNotEmpty()) ids[key]?.let { return it.singleOrNull() }
+        }
+        for (value in listOf(entry.metadata.tvgName,entry.name)) {
+            if (value.isNotBlank()) names[CatalogGuideMatch.name(value)]?.let { return it.singleOrNull() }
+        }
+        return null
     }
 }

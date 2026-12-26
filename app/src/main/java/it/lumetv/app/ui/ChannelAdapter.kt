@@ -36,16 +36,17 @@ class ChannelAdapter(
     var programmes: Map<String, List<Programme>> = emptyMap()
     var guideMode = false
     var channelCards = false
+    var liveList = false
     var selectedChannelId: String? = null
     var onChannelFocus: (Channel, Int) -> Unit = { _, _ -> }
     var currentId: String? = null
     var guidePlaceholder = "Guida assente per questo canale · OK per la diretta"
 
     class Holder(val card: LinearLayout, val number: TextView, val badge: TextView, val name: TextView,
-                 val show: TextView, val logo: ChannelLogoView) : RecyclerView.ViewHolder(card)
+                 val show: TextView, val logo: ChannelLogoView, val after: TextView? = null) : RecyclerView.ViewHolder(card)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        if (viewType == LIVE_CARD) return createLiveCard(parent)
+        if (viewType == LIVE_CARD || viewType == LIVE_LIST) return createLiveCard(parent, viewType == LIVE_LIST)
         val context = parent.context
         val card = LinearLayout(context).apply {
             id = View.generateViewId()
@@ -97,11 +98,12 @@ class ChannelAdapter(
         return Holder(card, number, badge, name, show, logo)
     }
 
-    private fun createLiveCard(parent: ViewGroup): Holder {
+    private fun createLiveCard(parent: ViewGroup, asList: Boolean): Holder {
         val context = parent.context
         val config = context.resources.configuration
         val compact = config.screenWidthDp < 740
         val cardHeight = when {
+            asList -> if (config.fontScale > 1.15f) 62 else 52
             config.fontScale > 1.15f -> 53
             compact -> 48
             else -> 50
@@ -143,7 +145,7 @@ class ChannelAdapter(
         val number = TvStyle.text(context, "", if (compact) 9f else 10f, TvStyle.muted).apply {
             maxLines = 1
             fontFeatureSettings = "tnum"
-            maxWidth = context.dp(if (compact) 23 else 35)
+            maxWidth = context.dp(if (asList) 52 else if (compact) 29 else 39)
             ellipsize = TextUtils.TruncateAt.END
         }
         val badge = TvStyle.text(context, "", 10f, TvStyle.accent, bold = true)
@@ -157,9 +159,24 @@ class ChannelAdapter(
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        copy.addView(show, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(2) })
-        card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-        val holder = Holder(card, number, badge, name, show, logo)
+        val after = if (asList) TvStyle.text(context, "", if (compact) 11f else 12f, TvStyle.muted).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        } else null
+        if (after == null) {
+            copy.addView(show, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(2) })
+            card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        } else {
+            // Fixed channel column keeps both programme lines aligned even with long names.
+            card.addView(copy, LinearLayout.LayoutParams(0, -2, .38f))
+            val times = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(show, LinearLayout.LayoutParams(-1, -2))
+                addView(after, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(3) })
+            }
+            card.addView(times, LinearLayout.LayoutParams(0, -2, .62f).apply { marginStart = context.dp(12) })
+        }
+        val holder = Holder(card, number, badge, name, show, logo, after)
         card.setOnFocusChangeListener { view, focused ->
             show.setTextColor(if (focused) TvStyle.white else TvStyle.muted)
             TvStyle.focusMotion(view, focused, 1.015f)
@@ -175,6 +192,7 @@ class ChannelAdapter(
 
     override fun getItemViewType(position: Int) = when {
         guideMode -> 1
+        channelCards && liveList -> LIVE_LIST
         channelCards -> LIVE_CARD
         else -> 0
     }
@@ -183,11 +201,11 @@ class ChannelAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         catalog?.ensure(position-items.size)
         val channel = channelAt(position)
-        val liveCard = holder.itemViewType == LIVE_CARD
+        val liveCard = holder.itemViewType == LIVE_CARD || holder.itemViewType == LIVE_LIST
         if(channel==null) {
             val failed=catalog?.failedAt(position-items.size)==true
             holder.logo.unbind();holder.logo.visibility=View.INVISIBLE
-            holder.number.text="";holder.badge.text="";holder.show.text=""
+            holder.number.text="";holder.badge.text="";holder.show.text="";holder.after?.text=""
             holder.name.text=if(failed)"Riprova a caricare" else "Caricamento…"
             holder.card.isSelected = false
             if (!liveCard) {
@@ -254,12 +272,14 @@ class ChannelAdapter(
         super.onViewRecycled(holder)
     }
 
-    fun refreshLogos() {
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, "logo")
-    }
+    fun refreshLogos() = refresh("logo")
+    fun refreshProgrammes() = refresh("programme")
 
-    fun refreshProgrammes() {
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, "programme")
+    private fun refresh(payload:String) {
+        val pages=catalog.takeIf { channelCards }
+        val fixed=if(pages==null)itemCount else items.size
+        if(fixed>0)notifyItemRangeChanged(0,fixed,payload)
+        pages?.forEachLoadedRange { start,count -> notifyItemRangeChanged(fixed+start,count,payload) }
     }
 
     private fun bindProgramme(holder: Holder, channel: Channel) {
@@ -267,18 +287,25 @@ class ChannelAdapter(
         val window = ProgrammeWindow.at(programmes[channel.epgId].orEmpty(), now)
         val current = window.current
         val next = window.next
-        val label = if (guideMode) {
+        val category = channel.groups.firstOrNull() ?: channel.group.ifBlank { channel.family }
+        holder.after?.apply {
+            text = next?.let { "Dopo · ${time(it.start)}  ${it.title}" }.orEmpty()
+            visibility = if (next != null) View.VISIBLE else View.GONE
+        }
+        val label = if (holder.after != null) {
+            current?.let { "Ora · ${it.title}" } ?: category
+        } else if (guideMode) {
             listOfNotNull(current?.let { "ORA  ${it.title}" }, next?.let { "${time(it.start)}  ${it.title}" })
                 .joinToString("\n").ifBlank { guidePlaceholder }
         } else current?.title ?: when {
-            holder.itemViewType == LIVE_CARD -> "Guida non disponibile"
+            holder.itemViewType == LIVE_CARD -> next?.let { "${time(it.start)}  ${it.title}" } ?: category
             channel.isVod -> "Video"
             channel.isRadio -> channel.group.ifBlank { "Ascolta la radio" }
             else -> "In diretta"
         }
         if (holder.show.text.toString() != label) holder.show.text = label
         holder.card.contentDescription = listOfNotNull(
-            channel.displayNumber?.toString(), channel.name, holder.show.text.toString(),
+            channel.displayNumber?.toString(), channel.name, holder.show.text.toString(), holder.after?.text?.takeIf { it.isNotBlank() },
             "canale corrente".takeIf { channel.id == currentId }, "preferito".takeIf { favorite(channel) },
         ).joinToString(", ")
     }
@@ -305,5 +332,5 @@ class ChannelAdapter(
     private fun brighten(color: Int) = Color.rgb((Color.red(color) * 1.35).toInt(), (Color.green(color) * 1.35).toInt(), (Color.blue(color) * 1.35).toInt())
     private fun time(value: Long) = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(value))
 
-    private companion object { const val LIVE_CARD = 2 }
+    private companion object { const val LIVE_CARD = 2; const val LIVE_LIST = 3 }
 }

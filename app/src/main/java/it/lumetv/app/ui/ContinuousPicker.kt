@@ -9,8 +9,12 @@ import it.lumetv.app.ui.TvStyle.dp
 import kotlinx.coroutines.CoroutineScope
 
 /** The same recycled, bounded list is used by video, group and guide selectors. */
-internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private val mobile:Boolean,
+internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private val mobile:Boolean,initialDelay:Long,
     private val label:(T)->String,private val choose:(T)->Unit) {
+    constructor(context:Context,scope:CoroutineScope,mobile:Boolean,label:(T)->String,choose:(T)->Unit):
+        this(context,scope,mobile,120L,label,choose)
+    var onLongClick:((T)->Unit)?=null
+    var description:((T)->String)?=null
     val view=LinearLayout(context).apply {orientation=LinearLayout.VERTICAL}
     private val count=TvStyle.text(context,"Carico…",14f,TvStyle.muted)
     private var closed=false
@@ -33,12 +37,20 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
             val item=catalog.peek(position)
             val failed=catalog.failedAt(position)
             holder.row.bind(item?.let(label) ?: if(failed)"Riprova a caricare" else "Caricamento…")
-            holder.row.contentDescription=item?.let(label) ?: "${if(failed)"Riprova a caricare" else "Caricamento"}, elemento ${position+1}"
+            holder.row.contentDescription=item?.let(description ?: label) ?: "${if(failed)"Riprova a caricare" else "Caricamento"}, elemento ${position+1}"
             holder.row.setOnClickListener {
                 val current=holder.bindingAdapterPosition
                 if(current!=RecyclerView.NO_POSITION) {
                     val selected=catalog.peek(current)
                     if(selected!=null){selectedPosition=current;choose(selected)} else if(catalog.failedAt(current))catalog.retry(current)
+                }
+            }
+            if (onLongClick!=null) {
+                holder.row.setOnLongClickListener {
+                    val current=holder.bindingAdapterPosition
+                    val selected=if (current>=0) catalog.peek(current) else null
+                    if (selected!=null) onLongClick?.invoke(selected)
+                    selected!=null
                 }
             }
             holder.row.isClickable=item!=null || failed
@@ -53,7 +65,7 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
             catalog.viewport(manager.findFirstVisibleItemPosition().coerceAtLeast(0),manager.findLastVisibleItemPosition().coerceAtLeast(0))
         }})
     }
-    val catalog:ContinuousCatalog<T> = ContinuousCatalog<T>(scope,50) {change->list.post {
+    val catalog:ContinuousCatalog<T> = ContinuousCatalog<T>(scope,50,initialDelay) {change->list.post {
         if(!closed) {
             if(change.sizeChanged)adapter.notifyDataSetChanged()
             else if(change.start<catalog.size)adapter.notifyItemRangeChanged(change.start,change.count.coerceAtMost(catalog.size-change.start))

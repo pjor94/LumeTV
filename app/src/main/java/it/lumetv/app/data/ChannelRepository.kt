@@ -41,6 +41,7 @@ class ChannelRepository(context: Context, private val http: Transport) {
     private val sync = CatalogSync(http, store, { app.assets.open("channels.m3u").bufferedReader().use { it.readText() } })
     private val radios = RadioRepository(app, http)
     val personal = PersonalPlaylistRepository.get(app)
+    val live = LivePreferences(app)
     val personalization = ChannelPersonalization.get(app)
     val lastUpdated: Long get() = store.lastSuccess
     // Read only. Every mutation below copies the set before passing it to an editor.
@@ -54,6 +55,7 @@ class ChannelRepository(context: Context, private val http: Transport) {
 
     fun recordPlayback(channel: Channel) {
         synchronized(IntegrationStore.cacheLock) {
+            live.played(channel)
             val now = System.currentTimeMillis()
             val editor = prefs.edit()
             if (!channel.isRadio && !channel.isPersonal) editor.putString("last_tv_channel", channel.id).putLong("last_tv_played_at", now)
@@ -69,13 +71,57 @@ class ChannelRepository(context: Context, private val http: Transport) {
     }
     var zapFavoritesOnly: Boolean
         get() = prefs.getBoolean("zap_favorites_only", false)
-        set(value) { prefs.edit().putBoolean("zap_favorites_only", value).apply() }
+        set(value) { prefs.edit().putBoolean("zap_favorites_only", value).apply(); live.resetZapFavorites() }
 
     suspend fun nextChannel(channels: List<Channel>, currentId: String?, direction: Int, current: Channel? = null): Channel? {
         val playing = channels.firstOrNull { it.id == currentId } ?: current
+        if (playing != null && !playing.isRadio && !playing.isVod) {
+            val source = playing.sourceId
+            val favorites = live.zapFavorites(source,zapFavoritesOnly)
+            val group = if (favorites) null else live.validateZap(playing)
+            val query = live.zapQuery(PersonalCatalogQuery(source=source,kind=playing.kind,group=group))
+            if (playing.isPersonal) {
+                val next = personal.next(playing,direction,if (favorites) favoriteIds else null,query)
+                if (next != null || group == null) return next
+                // The selected group may have disappeared in a playlist refresh.
+                live.setZapGroupEnabled(source,false)
+                return personal.next(playing,direction,null,query.copy(group=null))
+            }
+            val scope = personalization.visible(channels).filter { !it.isVod && !it.isRadio && it.sourceId==source }
+            val rows = if (favorites) personalization.ordered(scope) else {
+                val selected = if (group==null) scope else scope.filter { group in it.groups || it.family==group }
+                live.zapRows(selected.ifEmpty { scope },source)
+            }
+            return ChannelNavigation.next(rows,currentId,direction,if (favorites) favoriteIds else null)
+        }
         if(playing?.isPersonal==true)return personal.next(playing,direction,if(zapFavoritesOnly)favoriteIds else null)
         val scoped = personalization.visible(channels).filter {!it.isVod && (playing==null || it.sourceId==playing.sourceId && it.kind==playing.kind)}
         return ChannelNavigation.next(if(zapFavoritesOnly)personalization.ordered(scoped) else scoped, currentId, direction, if (zapFavoritesOnly) favoriteIds else null)
+    }
+
+    suspend fun liveProgrammes(guide:GuideRepository,source:String,group:String?,text:String,offset:Int):Pair<List<Pair<Channel,String>>,Int> {
+        val now=System.currentTimeMillis()
+        if (text.isBlank()) return emptyList<Pair<Channel,String>>() to 0
+        if (source!="builtin" && source!=it.lumetv.core.BUILTIN_TV_SOURCE)
+            return personal.liveProgrammes(PersonalCatalogQuery(source=source,kind=it.lumetv.core.MediaKind.TV,group=group,offset=offset),text,now)
+        val schedules=guide.window(emptyList(),now,now+1)
+        val matches=personalization.visible(builtins()).asSequence().filter {
+            !it.isRadio && !it.isVod && (group==null || group in it.groups || group==it.family)
+        }.mapNotNull { channel ->
+            val title=schedules[channel.epgId]?.firstOrNull { it.start<=now && it.end>now }?.title ?: return@mapNotNull null
+            val rank=LiveNames.rank(title,null,text)
+            if (rank<0) null else rank to (channel to title)
+        }.sortedBy { it.first }.map { it.second }.toList()
+        return matches.drop(offset.coerceAtLeast(0)).take(50) to matches.size
+    }
+
+    suspend fun previousChannel(current: Channel): Channel? {
+        for (id in recentIds) {
+            if (id == current.id) continue
+            val channel = find(id) ?: continue
+            if (!channel.isRadio && !channel.isVod) return channel
+        }
+        return null
     }
 
     suspend fun find(id:String?):Channel? = id?.let { key -> (builtins().firstOrNull {it.id==key} ?: personal.channel(key))?.takeUnless(personalization::isHidden) }
@@ -95,6 +141,13 @@ class ChannelRepository(context: Context, private val http: Transport) {
         shared.channels ?: (sync.local() + radios.local()).also { shared.channels = it }
     }
     internal suspend fun backupBuiltins():List<Channel> = builtins()
+
+    /** Canali can bind its saved personal page before parsing unrelated built-in catalogues. */
+    internal suspend fun savedLivePage(source:String):List<Channel>? {
+        if(!PersonalPlaylistStore.validId(source))return null
+        val local=personal.local()
+        return local.takeIf { personal.state.value.any { it.id==source && it.enabled } }
+    }
 
     suspend fun local(): List<Channel> = (builtins() + personal.local()).also {
         IntegrationStore.catalogChanged(app, it.filter { c -> !c.isRadio && !c.isPersonal }, lastUpdated)

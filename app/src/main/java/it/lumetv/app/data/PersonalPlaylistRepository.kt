@@ -39,6 +39,7 @@ import java.io.File
 import java.io.IOException
 import java.net.URI
 import java.util.UUID
+import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 enum class PlaylistLocation { URL, FILE }
@@ -290,10 +291,81 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         }
     }
     private val personalization by lazy {ChannelPersonalization.get(app)}
+    private val liveQueries=LiveCatalogQueries(store,app.cacheDir)
+    private val liveWorkers=CoroutineScope(Dispatchers.IO.limitedParallelism(1)+kotlinx.coroutines.SupervisorJob())
+    private val livePreparing=java.util.concurrent.ConcurrentHashMap<String,Long>()
+    private fun prepareLiveIndex(id:String,epoch:Long) {
+        if(livePreparing.putIfAbsent(id,epoch)!=null)return
+        liveWorkers.launch {
+            try {
+                liveRead(PersonalCatalogQuery(source=id,kind=MediaKind.TV)){selected,_,revision,signal->
+                    if(revision==epoch)selected.singleOrNull()?.let {liveQueries.prepare(it,signal)}
+                }
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(_:Exception){/* Optional cache. A foreground search retries after eviction or low disk. */}
+            finally {livePreparing.remove(id,epoch)}
+        }
+    }
     private fun personalized(query:PersonalCatalogQuery)=query.copy(
         excluded=if(query.includeHidden)emptySet() else personalization.hiddenIds,
         ranks=if(query.favoriteOrder)personalization.order else emptyList())
+    /**
+     * Capture enabled sources under the state mutex, then use concurrent source readers.
+     * Never hold the playlist mutex for a name scan or the group chooser. The same per-file
+     * lock gates replacement and removal, and a revision change invalidates obsolete results.
+     */
+    private suspend fun <T> liveRead(query:PersonalCatalogQuery,
+        read:(List<PlaylistStored>,PersonalCatalogQuery,Long,android.os.CancellationSignal)->T):T {
+        load()
+        return withContext(Dispatchers.IO) {
+            repeat(3) {
+                val (selected,epoch)=mutex.withLock {
+                    sources.values.filter {it.source.enabled && (query.source==null || query.source==it.source.id)} to _version.value
+                }
+                val revision=personalization.revision.value
+                val request=personalized(query)
+                val result=suspendCancellableCoroutine<Result<T>?> {continuation->
+                    val signal=android.os.CancellationSignal()
+                    continuation.invokeOnCancellation {signal.cancel()}
+                    val ids=selected.map {it.source.id}.sorted()
+                    fun valid()=epoch==_version.value && revision==personalization.revision.value
+                    fun locked(i:Int):Result<T>? {
+                        signal.throwIfCanceled()
+                        if(!valid())return null
+                        if(i<ids.size)return videoData.withPrevious(ids[i]){locked(i+1)}
+                        val value=read(selected,request,epoch,signal)
+                        return if(valid())Result.success(value) else null
+                    }
+                    try {
+                        val value=locked(0)
+                        if(continuation.isActive)continuation.resume(value)
+                    }catch(error:Exception){if(continuation.isActive)continuation.resumeWithException(error)}
+                }
+                if(result!=null)return@withContext result.getOrThrow()
+            }
+            throw CancellationException("Il catalogo dei canali è cambiato.")
+        }
+    }
+
     suspend fun catalog(query:PersonalCatalogQuery,builtin:List<Channel> = emptyList()):PersonalLibraryPage {
+        if(query.liveTv)return liveRead(query){selected,request,epoch,signal->
+            if(request.ids?.isEmpty()==true)return@liveRead PersonalLibraryPage(emptyList(),0)
+            if(request.favoriteOrder || request.includeBuiltin)return@liveRead store.orderedCatalog(selected,builtin,request,signal)
+            val limit=request.limit.coerceIn(1,CATALOG_WINDOW)
+            var skip=request.offset.coerceAtLeast(0)
+            var total=0
+            val rows=mutableListOf<Channel>()
+            for(stored in selected) {
+                signal.throwIfCanceled()
+                val page=liveQueries.page(stored,request.copy(offset=skip,limit=(limit-rows.size).coerceAtLeast(1)),epoch,signal) {
+                    prepareLiveIndex(stored.source.id,epoch)
+                }
+                total+=page.total
+                if(rows.size<limit)rows.addAll(page.rows.take(limit-rows.size))
+                skip=(skip-page.total).coerceAtLeast(0)
+            }
+            PersonalLibraryPage(rows,total)
+        }
         load();return withContext(Dispatchers.IO){mutex.withLock {
             if(query.ids?.isEmpty()==true)return@withLock PersonalLibraryPage(emptyList(),0)
             val request=personalized(query)
@@ -323,7 +395,19 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             store.orderedCatalogOwners(sources.values.filter {it.source.enabled && (query.source==null || it.source.id==query.source)},builtin,personalized(query))
         }}
     }
+    internal suspend fun liveProgrammes(q:PersonalCatalogQuery,text:String,now:Long):Pair<List<Pair<Channel,String>>,Int> =
+        liveRead(q) { selected, request, _, signal ->
+            val stored = selected.singleOrNull() ?: return@liveRead emptyList<Pair<Channel,String>>() to 0
+            val guide = PersonalGuideStore(File(app.filesDir,"personal-guides")).file(stored.source.id)
+            store.nowPlaying(stored,guide,request,text,now,signal)
+        }
+
+    suspend fun liveGroups(query:PersonalCatalogQuery,names:Set<String>?=null,hidden:Set<String> = emptySet(),
+                           initial:String?=null):Pair<List<Pair<String,Int>>,Int> =
+        liveRead(query){selected,request,_,signal->liveQueries.groups(selected,request,names,hidden,initial,signal)}
+
     suspend fun groups(query:PersonalCatalogQuery):Pair<List<String>,Int> {
+        if(query.liveTv)return liveGroups(query).let {(rows,n)->rows.map {it.first} to n}
         load();return withContext(Dispatchers.IO){mutex.withLock {
             store.catalogGroups(sources.values.filter {it.source.enabled && (query.source==null || it.source.id==query.source)},personalized(query))
         }}
@@ -348,7 +432,11 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             watchCatalog.resolve(sources.values.filter {it.source.enabled},reference,{personalization.isHidden(it) || !allowedVideo(it)}){task.ensureActive()}
         }}
     }
-    suspend fun next(current:Channel,direction:Int,ids:Set<String>?=null):Channel? {
+    suspend fun next(current:Channel,direction:Int,ids:Set<String>?=null,query:PersonalCatalogQuery?=null):Channel? {
+        if(!current.isRadio && !current.isVod && ids==null) {
+            val q=(query ?: PersonalCatalogQuery()).copy(source=current.sourceId,kind=MediaKind.TV,text="",number=null)
+            return liveRead(q){selected,request,_,signal->selected.singleOrNull()?.let {liveQueries.next(it,current,request,direction,signal)}}
+        }
         load();return withContext(Dispatchers.IO){mutex.withLock {
             sources[current.sourceId]?.takeIf {it.source.enabled}?.let {stored->
                 if(ids==null)store.nextChannel(stored,store.displayChannel(stored,current.id) ?: current,direction,null,personalization.hiddenIds)
@@ -361,7 +449,11 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             }
         }}
     }
-    suspend fun catalogPosition(current:Channel,ids:Set<String>?=null):Int {
+    suspend fun catalogPosition(current:Channel,ids:Set<String>?=null,query:PersonalCatalogQuery?=null):Int {
+        if(!current.isRadio && !current.isVod && ids==null) {
+            val q=(query ?: PersonalCatalogQuery()).copy(source=current.sourceId,kind=MediaKind.TV,text="",number=null)
+            return liveRead(q){selected,request,_,signal->selected.singleOrNull()?.let {liveQueries.position(it,current,request,signal)} ?: 0}
+        }
         load();return withContext(Dispatchers.IO){mutex.withLock {
             sources[current.sourceId]?.takeIf {it.source.enabled}?.let {stored->
                 store.displayChannel(stored,current.id)?.let {
@@ -372,16 +464,48 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         }}
     }
     internal suspend fun guideInputs(only:String?=null):List<PersonalGuideInput> {
-        load();return withContext(Dispatchers.IO) {mutex.withLock {
-            sources.values.filter {it.source.enabled && it.settings.guide.enabled && (only==null || it.source.id==only)}.mapNotNull {stored->
-                val context=requestContext(stored.source.id) ?: return@mapNotNull null
-                val candidates=try {store.guideCandidates(stored)}catch(error:Exception) {
-                    return@mapNotNull PersonalGuideInput(stored.source,stored.settings,context,stored.descriptor,emptyList(),
-                        if(error is SourceException)error.message else "Impossibile leggere i canali della guida personale.")
-                }
-                if(candidates.none {it.feeds.isNotEmpty()})null else PersonalGuideInput(stored.source,stored.settings,context,stored.descriptor,candidates)
+        load()
+        return withContext(Dispatchers.IO) {
+            val snapshots = mutex.withLock {
+                sources.values.filter { it.source.enabled && it.settings.guide.enabled && (only==null || it.source.id==only) }
             }
-        }}
+            val job = kotlin.coroutines.coroutineContext
+            snapshots.mapNotNull { stored ->
+                val source=stored.source
+                val id=source.id
+                val context=requestContext(id) ?: return@mapNotNull null
+                val token=context.guideToken
+                fun checkSource() {
+                    if (!context.valid() || context.guideToken!=token || state.value.none {
+                            it.id==id && it.enabled && it.updated==source.updated && it.revision==source.revision
+                        }) throw kotlinx.coroutines.CancellationException("Playlist changed")
+                }
+                fun active() { job.ensureActive(); checkSource() }
+                try {
+                    videoData.withPrevious(id) {
+                        active()
+                        if (source.count<=4096) {
+                            val candidates=store.guideCandidates(stored,check=::active)
+                            if (candidates.isEmpty()) null else PersonalGuideInput(source,stored.settings,context,stored.descriptor,candidates)
+                        } else {
+                            val index=LiveGuideIndex(store,stored)
+                            index.prepare(::active)
+                            val feeds=index.urls(::active)
+                            if (feeds.isEmpty()) null else PersonalGuideInput(source,stored.settings,context,stored.descriptor,
+                                emptyList(),urls=feeds,stream={url,check,consume->
+                                    videoData.withPrevious(id) {
+                                        index.visit({checkSource();check()}) { if (url in it.feeds) consume(it);true }
+                                    }
+                                })
+                        }
+                    }
+                } catch (cancelled:kotlinx.coroutines.CancellationException) {throw cancelled}
+                  catch (error:Exception) {
+                    PersonalGuideInput(source,stored.settings,context,stored.descriptor,emptyList(),
+                        if (error is SourceException) error.message else "Impossibile leggere i canali della guida personale.")
+                }
+            }
+        }
     }
     internal suspend fun liveGuideEntries(source: String, ids: List<String>): Map<String, PlaylistEntry> {
         load()
@@ -669,6 +793,8 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                     for(i in 0 until reminders.length())reminders.optJSONObject(i)?.optString("channel")?.let(::add)}}
             val removed=store.matchingIds(id,references+personalization.order)+personalization.sourceIds(id)
             personalization.removeSource(id,removed)
+            LivePreferences(app).remove(id)
+            liveQueries.remove(id)
             contexts[id]?.invalidate();contexts=contexts-id
             sources.remove(id);registered-=id;store.delete(id);catalogs.remove(id)
             PersonalGuideRepository.removeFiles(app,id)

@@ -166,7 +166,7 @@ internal class LiveChannelAdapter(
         val cached = if (paged) liveProgramme(channel.epgId) else null
         val title = if (paged) cached?.programme?.title
             else ProgrammeWindow.at(programmes[channel.epgId].orEmpty(), System.currentTimeMillis()).current?.title
-        holder.programme.text = title ?: if (paged && cached == null) "" else "Guida non disponibile"
+        holder.programme.text = title ?: channel.groups.firstOrNull() ?: channel.group.ifBlank { channel.family }
         holder.row.contentDescription = listOfNotNull(
             channel.displayNumber?.toString(), channel.name, title,
             "In visione".takeIf { channel.id == currentId }, "Preferito".takeIf { favorite(channel) },
@@ -175,12 +175,13 @@ internal class LiveChannelAdapter(
 
     fun refreshProgramme(position: Int) = notifyItemChanged(position, "programme")
 
-    fun refreshProgrammes() {
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, "programme")
-    }
+    fun refreshProgrammes() = refresh("programme")
+    fun refreshLogos() = refresh("logo")
 
-    fun refreshLogos() {
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, "logo")
+    private fun refresh(payload:String) {
+        val pages=catalog
+        if(pages!=null)pages.forEachLoadedRange { start,count -> notifyItemRangeChanged(start,count,payload) }
+        else if(itemCount>0)notifyItemRangeChanged(0,itemCount,payload)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int, payloads: MutableList<Any>) {

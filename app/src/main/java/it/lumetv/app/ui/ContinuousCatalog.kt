@@ -25,12 +25,22 @@ class ContinuousCatalog<T>(private val scope:CoroutineScope,val blockSize:Int=20
     val cachedRows get()=blocks.values.sumOf {it.size}
     val cached get()=blocks.toSortedMap().values.flatten()
 
-    fun bind(value:Any,position:Int=0,seed:Pair<List<T>,Int>?=null,load:suspend (Int)->Pair<List<T>,Int>):Boolean {
+    /** A logo/EPG refresh should never enqueue one RecyclerView update per virtual row.
+     * Unloaded positions will receive the current metadata at their first bind. */
+    internal fun forEachLoadedRange(update:(start:Int,count:Int)->Unit) {
+        for ((block,rows) in blocks) {
+            val start=block*blockSize
+            val count=minOf(rows.size,size-start)
+            if(count>0)update(start,count)
+        }
+    }
+
+    fun bind(value:Any,position:Int=0,seed:Pair<List<T>,Int>?=null,delayMs:Long=initialDelay,load:suspend (Int)->Pair<List<T>,Int>):Boolean {
         if(key==value)return false
         close();key=value;loader=load;anchor=position.coerceAtLeast(0)
         wanted=listOf(anchor/blockSize);loading=true
         if(seed!=null){size=seed.second;blocks[anchor/blockSize]=seed.first.take(blockSize);changed(Change(anchor/blockSize*blockSize,seed.first.size,true));if(size>0)window(anchor,anchor)}
-        pump(if(seed==null)initialDelay else 0)
+        pump(if(seed==null)delayMs else 0)
         return true
     }
     fun peek(position:Int):T?=if(position in 0 until size)blocks[position/blockSize]?.getOrNull(position%blockSize) else null

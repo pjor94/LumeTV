@@ -1,6 +1,7 @@
 package it.lumetv.app.data
 
 import android.database.sqlite.SQLiteDatabase
+import android.os.CancellationSignal
 import it.lumetv.core.Channel
 import org.json.JSONArray
 
@@ -47,17 +48,36 @@ internal fun <T> PersonalPlaylistStore.withOrderedCatalog(sources:List<PlaylistS
     read(db,sql,args)
 }
 
-internal fun PersonalPlaylistStore.orderedCatalog(sources:List<PlaylistStored>,builtin:List<Channel>,q:PersonalCatalogQuery):PersonalLibraryPage =
-    withOrderedCatalog(sources,builtin,q){db,sql,args->
-        val total=db.rawQuery("SELECT COUNT(*) FROM ($sql)",args.toTypedArray()).use {it.moveToFirst();it.getInt(0)}
+internal fun PersonalPlaylistStore.orderedCatalog(sources:List<PlaylistStored>,builtin:List<Channel>,q:PersonalCatalogQuery,
+                                                signal:CancellationSignal?=null):PersonalLibraryPage {
+    val rankFavorites=q.liveTv && q.ids!=null && q.text.isNotBlank()
+    return withOrderedCatalog(sources,builtin,if(rankFavorites)q.copy(text="") else q){db,sql,args->
+        val from=if(rankFavorites) {
+            // User-curated IDs are sparse. Score just this subset, including built-ins, without
+            // attaching a second database for each legacy playlist or losing manual tie order.
+            db.execSQL("CREATE TEMP TABLE live_hits(channel TEXT PRIMARY KEY,score INTEGER)")
+            db.compileStatement("INSERT OR IGNORE INTO live_hits VALUES(?,?)").use {insert->
+                db.rawQuery("SELECT id,name,number FROM ($sql)",args.toTypedArray(),signal).use {c->while(c.moveToNext()) {
+                    signal?.throwIfCanceled()
+                    val score=LiveNames.rank(c.getString(1),if(c.isNull(2))null else c.getInt(2),q.text)
+                    if(score>=0) {
+                        insert.bindString(1,c.getString(0));insert.bindLong(2,score.toLong());insert.executeInsert()
+                    }
+                }}
+            }
+            "($sql) JOIN live_hits ON id=channel"
+        }else "($sql)"
+        val order=if(rankFavorites)"score," else ""
+        val total=db.rawQuery("SELECT COUNT(*) FROM $from",args.toTypedArray(),signal).use {it.moveToFirst();it.getInt(0)}
         val originals=builtin.associateBy {it.id}
         val bySource=sources.associateBy {it.source.id}
-        val rows=db.rawQuery("SELECT * FROM ($sql) ORDER BY preference_rank,source_rank,position,id LIMIT ? OFFSET ?",
-            (args+q.limit.coerceIn(1,200).toString()+q.offset.coerceAtLeast(0).toString()).toTypedArray()).use {c->buildList {
+        val rows=db.rawQuery("SELECT * FROM $from ORDER BY ${order}preference_rank,source_rank,position,id LIMIT ? OFFSET ?",
+            (args+q.limit.coerceIn(1,200).toString()+q.offset.coerceAtLeast(0).toString()).toTypedArray(),signal).use {c->buildList {
             while(c.moveToNext()) add(originals[c.getString(0)] ?: catalogDisplay(c,c.getString(7),bySource[c.getString(7)]?.settings?.contentOverride))
         }}
         PersonalLibraryPage(rows,total)
     }
+}
 
 /** Reordering retains only IDs of favorites; complete Channel/stream objects are never loaded. */
 internal fun PersonalPlaylistStore.orderedCatalogIds(sources:List<PlaylistStored>,builtin:List<Channel>,q:PersonalCatalogQuery):List<String> =

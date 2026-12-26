@@ -98,8 +98,9 @@ class GuideRepository(context: Context, private val http: HttpClient, private va
     val lastUpdated: Long get() = store.updated
     val nextRetry: Long get() = store.retryAfter
     val failure: String get() = store.failure
-    suspend fun local(): Map<String, List<Programme>> {
+    suspend fun local(includePersonal:Boolean=true): Map<String, List<Programme>> {
         val shows=sync.local();builtin=shows;IntegrationStore.guideChanged(app,shows,lastUpdated)
+        if (!includePersonal) return shows
         val channels=PersonalPlaylistRepository.get(app).local().filter {!it.isVod}.take(100)
         val now=System.currentTimeMillis()
         return shows+personal.window(channels,now,now+GuideSchedule.WINDOW)

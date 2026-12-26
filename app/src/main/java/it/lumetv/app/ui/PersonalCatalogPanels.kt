@@ -70,6 +70,11 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
         favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel,Boolean)->Unit) {
         if(pendingVideo!=null && repository.videoSources.value.isNotEmpty())library(repository,logos,favorite,toggleFavorite,choose)
     }
+    fun liveGroup(repository:PersonalPlaylistRepository,query:PersonalCatalogQuery,choose:(String)->Unit) =
+        openLiveGroups(activity,scope,host,repository,query,choose)
+    fun liveSearch(repository:it.lumetv.app.data.ChannelRepository, guide:it.lumetv.app.data.GuideRepository,
+        source:String, group:String?, initial:String, apply:(String,String?)->Unit, watch:(Channel)->Unit) =
+        openLiveSearch(activity,scope,host,repository,guide,source,group,initial,apply,watch)
     fun group(repository:PersonalPlaylistRepository,query:it.lumetv.app.data.PersonalCatalogQuery,choose:(String)->Unit) {
         groupPicker(repository,query,"Scegli il gruppo","Tutti i gruppi",choose=choose)
     }

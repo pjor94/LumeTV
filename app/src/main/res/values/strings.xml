@@ -61,8 +61,8 @@
     <string name="update_open">Aggiorna</string>
     <string name="update_later">Più tardi</string>
     <plurals name="live_channel_count">
-        <item quantity="one">%d canale</item>
-        <item quantity="other">%d canali</item>
+        <item quantity="one">%,d canale</item>
+        <item quantity="other">%,d canali</item>
     </plurals>
     <plurals name="discovery_programme_count">
         <item quantity="one">%d programma</item>

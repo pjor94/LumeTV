@@ -1,6 +1,6 @@
 # Compatibilità delle liste personali
 
-**Lume TV 0.14.0** legge fino a 500.000 voci per sorgente, con un limite complessivo di un milione di voci importate e 256 MiB per documento. L’aggiornamento conserva le liste personali, gli identificativi, i preferiti, le impostazioni e i progressi di visione.
+**Lume TV 0.15.0-beta.1** legge fino a 500.000 voci per sorgente, con un limite complessivo di un milione di voci importate e 256 MiB per documento. L’aggiornamento conserva le liste personali, gli identificativi, i preferiti, le impostazioni e i progressi di visione.
 
 ## Gestione tramite pagine
 
@@ -13,6 +13,8 @@ La gestione riprende lo stile di **Opzioni**: su smartphone usa la stessa intest
 Nell’importazione, **Lettura e contenuti** e **Accesso ai server** preparano le opzioni della nuova lista. La verifica non salva la sorgente: controlla l’anteprima e premi **Importa lista** o **Sostituisci lista**. **Interrompi verifica** conserva il modulo; cambiare indirizzo o opzioni richiede una nuova verifica. Salva eventuali modifiche in **Sorgente** prima di cambiare URL o file.
 
 ## Consultazione e filtri
+
+In **Canali** puoi cercare per nome o numero, ordinare la lista, fissare i gruppi e scegliere dove continuare lo zapping. La [guida a Canali su TV e smartphone](CANALI-0.15.0.md) descrive i comandi e il comportamento durante la preparazione degli indici.
 
 Su smartphone **Filtri** apre i controlli secondari all'interno del catalogo. Il riepilogo mantiene visibili lista, gruppo e ricerca attivi; **Azzera filtri** ripristina la vista della sorgente selezionata. In orizzontale i comandi si compattano e la navigazione conserva icone con descrizioni accessibili. I controlli touch mantengono un'area di almeno 48 dp.
 
@@ -210,8 +212,8 @@ XMLTV viene analizzato in streaming: titoli fino a 300 caratteri, descrizioni fi
 | --- | --- |
 | Download compresso o XML non compresso | 32 MiB |
 | XML dopo decompressione | 256 MiB |
-| Definizioni di canale per feed | 100.000 |
-| Dirette candidate all'associazione della guida per lista | 100.000 |
+| Definizioni di canale per feed XMLTV personale | 500.000, entro i limiti di download e spazio |
+| Dirette candidate all'associazione della guida per lista | Fino al limite della lista, con lettura a lotti oltre 4.096 voci |
 | Programmi memorizzati per sorgente | 1.000.000 |
 | Database per sorgente / complessivi | 128 MiB / 256 MiB |
 | Conservazione configurabile | 1–7 giorni precedenti, 1–48 ore successive |
