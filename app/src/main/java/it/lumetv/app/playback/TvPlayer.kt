@@ -7,6 +7,7 @@ import android.content.ServiceConnection
 import android.os.IBinder
 import androidx.media3.ui.PlayerView
 import it.lumetv.app.data.HttpClient
+import it.lumetv.app.data.VideoProfiles
 import it.lumetv.core.Channel
 
 /** A screen attaches to the service player; it never owns its lifetime. */
@@ -56,7 +57,17 @@ class TvPlayer(context: Context, @Suppress("UNUSED_PARAMETER") http: HttpClient)
 
     fun select(channel: Channel, mobile: Boolean, audioOnly: Boolean = channel.isRadio, play: Boolean = true) {
         val action = { service?.select(channel, mobile, audioOnly, play); Unit }
-        if (service == null) pending = action else action()
+        if (service == null) queue(channel,action) else action()
+    }
+
+    /** A selection made before the service binds must not start in another Video profile. */
+    private fun queue(channel:Channel,action:()->Unit) {
+        if(!channel.isVod){pending=action;return}
+        val profiles=VideoProfiles.get(app)
+        val selection=profiles.selection
+        pending={
+            if(selection==profiles.selection && profiles.active.value.allows(channel.sourceId,channel.groups))action()
+        }
     }
 
     fun togglePause(): Boolean = if (snapshot.wantsToPlay) { service?.pausePlayback(); false }
@@ -71,7 +82,7 @@ class TvPlayer(context: Context, @Suppress("UNUSED_PARAMETER") http: HttpClient)
     fun resumePlayback(){service?.resume()}
     fun selectAt(channel:Channel,mobile:Boolean,position:Long) {
         val action={service?.selectAt(channel,mobile,position);Unit}
-        if(service==null)pending=action else action()
+        if(service==null)queue(channel,action) else action()
     }
     fun selectArchive(channel:Channel,eventId:String,mobile:Boolean) {
         val action={service?.selectArchive(channel,eventId,mobile);Unit}

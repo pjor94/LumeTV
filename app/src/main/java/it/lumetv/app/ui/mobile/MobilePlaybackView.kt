@@ -87,6 +87,8 @@ class MobilePlaybackView(
     private val loadingMessage = TvStyle.text(context, "Apro la diretta…", 16f).apply { gravity = Gravity.CENTER }
     private val error = LinearLayout(context)
     private val errorMessage = TvStyle.text(context, "", 16f).apply { gravity = Gravity.CENTER }
+    var onOtherVersion:(()->Unit)?=null
+    private val versions=MobileStyle.button(context,"Altre versioni"){onOtherVersion?.invoke()}.apply {visibility=GONE}
     private val returnToLibrary = MobileStyle.button(context,"Torna alla raccolta",action=back).apply {visibility=GONE}
     private var playing = false
     private var busy = false
@@ -166,6 +168,7 @@ class MobilePlaybackView(
             background = TvStyle.rounded(TvStyle.surface, context.dp(16).toFloat())
             addView(errorMessage, LinearLayout.LayoutParams(-1, -2))
             addView(MobileStyle.button(context, "Riprova", true, retry), LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(12) })
+            addView(versions, LinearLayout.LayoutParams(-1, -2).apply { topMargin=context.dp(4) })
             addView(returnToLibrary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(4) })
             visibility = GONE
         }
@@ -247,6 +250,7 @@ class MobilePlaybackView(
         optionsButton.contentDescription = if (state.options.sleepRemaining > 0) "Opzioni riproduzione, timer: " + it.lumetv.app.playback.sleepTimerLabel(state.options.sleepRemaining) else "Opzioni riproduzione"
         onDemand.render(state)
         returnToLibrary.visibility=if(state.mode==it.lumetv.core.PlaybackMode.VOD && state.error!=null)VISIBLE else GONE
+        versions.visibility=if(state.channel?.isVod==true && onOtherVersion!=null)returnToLibrary.visibility else GONE
         val demand=state.mode!=it.lumetv.core.PlaybackMode.LIVE
         demandMode=demand;auxiliaryActions.visibility=if(demand)GONE else VISIBLE
         video.contentDescription=(if(demand)"Video" else "Diretta")+" · Tocca per mostrare o nascondere i comandi"

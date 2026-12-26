@@ -17,7 +17,7 @@ internal class VideoSearch private constructor(
     val specificEpisode get() = episode != null
     private val tokens = text.split(' ').filter(String::isNotBlank).distinct()
 
-    fun conditions(bind: (String) -> String): List<String> = buildList {
+    fun conditions(yearColumn: String, bind: (String) -> String): List<String> = buildList {
         if (specificEpisode) {
             add("m.kind='EPISODE'")
             add("m.season=CAST(${bind(season.toString())} AS INTEGER)")
@@ -25,7 +25,7 @@ internal class VideoSearch private constructor(
         }
         if (year != null) {
             // A year in the title may itself be part of the name (e.g. Blade Runner 2049).
-            add("(m.year=CAST(${bind(year.toString())} AS INTEGER) OR instr(m.search_key,${bind("| ${fold(raw)} |")})>0)")
+            add("($yearColumn=CAST(${bind(year.toString())} AS INTEGER) OR instr(m.search_key,${bind("| ${fold(raw)} |")})>0)")
         }
         if (tokens.isEmpty() && !specificEpisode && year == null) {
             // Literal punctuation is not a wildcard, nor an empty query.
@@ -68,11 +68,11 @@ internal class VideoSearch private constructor(
         // Common plain provider names need neither Unicode decomposition nor alias cleaning.
         private fun plain(value: String) = value.isNotEmpty() && value.first() != ' ' && value.last() != ' ' &&
             "  " !in value && value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == ' ' }
-        fun fold(value: String) = if (plain(value)) value.lowercase(Locale.ROOT) else VodTitleMatcher.fold(value)
+        fun fold(value: String) = if (value.isEmpty() || plain(value)) value.lowercase(Locale.ROOT) else VodTitleMatcher.fold(value)
 
         /** Delimiters cannot occur in a folded title. No per-token table or duplicated display ID. */
-        fun index(title: String, series: String): String {
-            if (series.isBlank() && plain(title)) return "| ${title.lowercase(Locale.ROOT)} |"
+        fun index(title: String, series: String, genres: List<String> = emptyList(), people: String = ""): String {
+            if (series.isBlank() && genres.isEmpty() && people.isEmpty() && plain(title)) return "| ${title.lowercase(Locale.ROOT)} |"
             val keys = linkedSetOf<String>()
             fun alias(value: String) {
                 if (value.isBlank()) return
@@ -84,57 +84,11 @@ internal class VideoSearch private constructor(
             }
             alias(title)
             alias(series)
-            return keys.joinToString(" | ", "| ", " |")
+            val titleKey = keys.joinToString(" | ", "| ", " |")
+            return if (genres.isEmpty() && people.isBlank()) titleKey else
+                titleKey + " " + fold(genres.joinToString(" ") + " " + people) + " "
         }
     }
-}
-
-/** Shared predicates keep the title results, category counts and favorite badges in sync. */
-internal class VideoFilter(query: VideoQuery) {
-    val q = if (query.shelf == VideoShelf.ARRIVALS)
-        query.copy(group = VIDEO_ARRIVALS_GROUP, groupAliases = emptyList(), kind = VodKind.MOVIE)
-    else query
-    private val search = VideoSearch.parse(q.text)
-    val collapsed = q.collapseSeries && q.shelf != VideoShelf.CONTINUE && search?.specificEpisode != true
-    val groupsSeries = collapsed && (q.kind == null || q.kind == VodKind.EPISODE)
-    // The integer primary key and a series' text key cannot collide in SQLite GROUP BY.
-    // Avoid copying long playlist IDs into the temporary sort for broad searches.
-    val itemKey = if (groupsSeries) "CASE WHEN m.series_key='' THEN m.position ELSE m.series_key END" else "m.position"
-    val count = if (groupsSeries) "COUNT(DISTINCT $itemKey)" else "COUNT(*)"
-    val static = collapsed && search == null && q.id == null && q.season == null && q.genre == null &&
-        q.groupAliases.isEmpty() && q.shelf != VideoShelf.SAVED && q.shelf != VideoShelf.ADDED
-    val ranked = search != null && q.order == VideoOrder.PLAYLIST && q.series == null
-    val args = mutableListOf<String>()
-    private val indices = mutableMapOf<String,String>()
-
-    // Keep parameters shared between sources and between the WHERE and ORDER BY expressions.
-    fun bind(value: String) = indices.getOrPut(value) { args.add(value); "?${args.size}" }
-    fun rank() = if (ranked) search!!.rank(::bind) else "0"
-
-    fun conditions(schema: String, source: VideoSource, saved: Boolean = true, position: String = "m.position"): String = buildList {
-        if (source.scope == 0) add("m.content='VOD'")
-        q.id?.let { add("m.id=${bind(it)}") }
-        q.group?.let {
-            val names = (listOf(it) + q.groupAliases).distinct().joinToString(",") { name -> bind(name) }
-            add("$position IN (SELECT position FROM $schema.record_groups WHERE group_name IN ($names))")
-        }
-        q.genre?.let { add("$position IN (SELECT position FROM $schema.video_genre_items WHERE genre=${bind(it)})") }
-        search?.let { addAll(it.conditions(::bind)) }
-        q.kind?.let { add("m.kind=${bind(it.name)}") }
-        q.series?.let { add("m.series_key=${bind(it)}") }
-        q.season?.let { add("COALESCE(m.season,0)=CAST(${bind(it.toString())} AS INTEGER)") }
-        when (q.shelf) {
-            VideoShelf.ADDED -> add("m.added>0")
-            VideoShelf.CONTINUE -> add("w.position>=5000 AND w.completed=0 AND w.hidden=0")
-            VideoShelf.SAVED -> if (saved) add("$position IN (SELECT position FROM $schema.video_metadata WHERE id IN (SELECT id FROM favorites) " +
-                "UNION SELECT position FROM $schema.video_metadata WHERE series_key IN (SELECT series FROM saved_series WHERE source='${source.id}'))")
-            else -> Unit
-        }
-    }.joinToString(" AND ").ifBlank { "1" }
-
-    fun from(schema: String, source: VideoSource): String = if (q.shelf == VideoShelf.CONTINUE)
-        "history.watch w JOIN $schema.video_items m ON m.id=w.channel AND w.source='${source.id}' AND w.mode='VOD' AND w.event=''"
-    else "$schema.video_items m"
 }
 
 internal fun SQLiteDatabase.prepareVideoFavorites(
@@ -162,5 +116,179 @@ internal fun SQLiteDatabase.prepareVideoFavorites(
                 statement.executeInsert()
             }
         }
+    }
+}
+
+internal val VideoQuery.usesFavorites get() = savedOnly || episodeFavoritesOnly || shelf == VideoShelf.SAVED
+internal val VideoQuery.ordersSaves get() = usesFavorites && (order==VideoOrder.CUSTOM || order==VideoOrder.SAVED_AT)
+internal val VideoQuery.usesHistory get() = shelf == VideoShelf.CONTINUE || shelf == VideoShelf.NEXT ||
+    watchState != null || order == VideoOrder.LAST_WATCHED || maxRemainingMinutes != null
+internal val VideoQuery.filtersYear get() = unknownYear || yearFrom != null || yearTo != null
+
+/** Only operations requiring enriched data before paging need the full local projection.
+ * A normal row, the initial shelves and one-title lookup stay on the playlist index.
+ * The detail panel observes the single TMDB association independently. */
+internal val VideoQuery.needsCatalogFacts get() =
+    text.isNotBlank() || genre!=null || person!=null || personId!=null || collectionId!=null || tmdbIds.isNotEmpty() ||
+    filtersYear || minMinutes!=null || maxMinutes!=null || maxRemainingMinutes!=null || minRating!=null ||
+    when(order) {
+        VideoOrder.YEAR_ASC,VideoOrder.YEAR_DESC,VideoOrder.DURATION_ASC,VideoOrder.DURATION_DESC,
+        VideoOrder.POPULARITY,VideoOrder.RATING -> true
+        else -> false
+    }
+
+/** Shared eligibility and sort columns keep the title results and facet counts in sync. */
+internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = emptyList(), facets: Boolean = false) {
+    val q = when {
+        query.episodeFavoritesOnly -> query.copy(shelf=VideoShelf.SAVED, kind=VodKind.EPISODE, collapseSeries=false)
+        query.shelf == VideoShelf.ARRIVALS -> query.copy(group=VIDEO_ARRIVALS_GROUP, groupAliases=emptyList(), kind=VodKind.MOVIE)
+        else -> query
+    }
+    private val search = VideoSearch.parse(q.text)
+    val collapsed = q.collapseSeries && q.shelf != VideoShelf.CONTINUE && q.shelf != VideoShelf.NEXT &&
+        q.versionKey == null && search?.specificEpisode != true
+    val groupsSeries = collapsed && (q.kind == null || q.kind == VodKind.EPISODE)
+    val versions = collapsed && q.id == null && q.series == null && (q.kind == null || q.kind == VodKind.MOVIE) &&
+        sources.any { it.index.versions }
+    val grouped = groupsSeries || versions
+    private val advancedSort = q.order in listOf(VideoOrder.RATING,VideoOrder.POPULARITY,VideoOrder.DURATION_ASC,VideoOrder.DURATION_DESC)
+    val orderYear = q.order == VideoOrder.YEAR_ASC || q.order == VideoOrder.YEAR_DESC
+    val online = (facets || q.needsCatalogFacts) && sources.any { it.facts.isNotEmpty() }
+    val itemKey = when {
+        versions -> "CASE WHEN m.version_key IS NOT NULL THEN m.version_key WHEN m.series_key='' THEN m.position ELSE m.series_key END"
+        groupsSeries -> "CASE WHEN m.series_key='' THEN m.position ELSE m.series_key END"
+        else -> "m.position"
+    }
+    val count = if (grouped) "COUNT(DISTINCT $itemKey)" else "COUNT(*)"
+    val checkHidden = q.hiddenOnly || (!q.includeHidden && sources.any {it.hidden.isNotEmpty()})
+    val static = !checkHidden && collapsed && search == null && q.id == null && q.season == null && q.genre == null &&
+        q.groupAliases.isEmpty() && !q.usesFavorites && q.shelf != VideoShelf.ADDED && !q.usesHistory &&
+        q.minMinutes == null && q.maxMinutes == null && q.quality == null && q.language == null &&
+        q.person == null && q.personId == null && q.collectionId == null && q.tmdbIds.isEmpty() &&
+        q.minRating == null && !advancedSort && !online && sources.none { it.allowedGroups != null }
+    val ranked = search != null && q.order == VideoOrder.PLAYLIST && q.series == null
+    val args = mutableListOf<String>()
+    private val indices = mutableMapOf<String,String>()
+    fun bind(value: String) = indices.getOrPut(value) { args.add(value); "?${args.size}" }
+    fun rank() = if (ranked) search!!.rank(::bind) else "0"
+    private val localYear = if (collapsed) "m.catalog_year" else "m.year"
+    private val eligibleYear = if (collapsed) "m.kind='MOVIE' OR m.series_key<>''" else "m.kind='MOVIE'"
+    val year = if (online) "COALESCE($localYear,CASE WHEN $eligibleYear THEN f.year END)" else localYear
+    val duration = if (online) "COALESCE(NULLIF(m.duration,0),CASE WHEN m.kind='MOVIE' THEN f.duration END,0)" else "m.duration"
+    val rating = if (online) "COALESCE(m.rating,f.rating)" else "m.rating"
+    val popularity = if (online) "COALESCE(m.popularity,f.popularity)" else "m.popularity"
+    fun sortTime(source: VideoSource) = when {
+        q.ordersSaves -> {
+            fun score(field:String)="(SELECT score FROM save_order WHERE key='${source.id}:'||m.$field)"
+            if(collapsed)"COALESCE(${score("series_key")},${score("id")},0)"
+            else "COALESCE(${score("id")},${score("series_key")},0)"
+        }
+        q.shelf == VideoShelf.NEXT -> "n.updated"
+        q.usesHistory -> "COALESCE(w.updated,0)"
+        else -> "0"
+    }
+
+    fun yearConditions(column: String): List<String> = buildList {
+        if (q.unknownYear) add("$column IS NULL") else {
+            q.yearFrom?.let { add("$column>=CAST(${bind(it.toString())} AS INTEGER)") }
+            q.yearTo?.let { add("$column<=CAST(${bind(it.toString())} AS INTEGER)") }
+        }
+    }
+
+    fun titleConditions(schema: String, source: VideoSource): String = buildList {
+        add("t.scope=${source.scope}")
+        add("t.group_id=(SELECT id FROM $schema.video_groups WHERE name=${bind(q.group.orEmpty())})")
+        q.kind?.let { add("t.kind=${bind(it.name)}") }
+        q.series?.let {
+            // Keep the predicate literal so SQLite can select the partial video_title_key index.
+            add("t.kind='EPISODE'")
+            add("t.display_key=${bind("s:$it")}")
+        }
+        addAll(yearConditions("t.catalog_year"))
+    }.joinToString(" AND ")
+
+    fun conditions(schema: String, source: VideoSource, position: String = "m.position"): String = buildList {
+        if (source.scope == 0) add("m.content='VOD'")
+        if (source.allowedGroups != null) add("$position IN (SELECT position FROM $schema.record_groups WHERE group_name IN (SELECT name FROM permitted WHERE source='${source.id}'))")
+        if (checkHidden) {
+            val hidden="(m.id IN (SELECT key FROM hidden_titles WHERE source='${source.id}') OR " +
+                "(m.series_key<>'' AND m.series_key IN (SELECT key FROM hidden_titles WHERE source='${source.id}')))"
+            add(if(q.hiddenOnly)hidden else "NOT $hidden")
+        }
+        q.id?.let { add("m.id=${bind(it)}") }
+        q.versionKey?.let { add("m.version_key=${bind(it)}") }
+        q.group?.let {
+            val names = (listOf(it) + q.groupAliases).distinct().joinToString(",") { name -> bind(name) }
+            add("$position IN (SELECT position FROM $schema.record_groups WHERE group_name IN ($names))")
+        }
+        q.genre?.let {
+            val local = "$position IN (SELECT position FROM $schema.video_genre_items WHERE genre=${bind(it)})"
+            add(if (online) "($local OR instr(f.genres,${bind("|"+VideoSearch.fold(it)+"|")})>0)" else local)
+        }
+        search?.let {
+            for (clause in it.conditions(year, ::bind)) {
+                if (online && clause.startsWith("instr(m.search_key,")) {
+                    add("($clause OR ${clause.replace("m.search_key","f.search_key")})")
+                } else add(clause)
+            }
+        }
+        addAll(yearConditions(year))
+        q.minMinutes?.let { add("$duration>0 AND $duration>=${it.toLong()*60000}") }
+        q.maxMinutes?.let { add("$duration>0 AND $duration<=${it.toLong()*60000}") }
+        q.maxRemainingMinutes?.let {
+            val remaining="(COALESCE(NULLIF(w.duration,0),$duration)-w.position)"
+            add("w.position>=5000 AND w.completed=0 AND w.hidden=0 AND $remaining BETWEEN 1 AND ${it.toLong()*60000}")
+        }
+        q.quality?.let { add("m.quality=${bind(it)} COLLATE NOCASE") }
+        q.language?.let { add("m.language=${bind(it)} COLLATE NOCASE") }
+        q.minRating?.let { add("$rating>=CAST(${bind(it.toString())} AS REAL)") }
+        if(q.person!=null || q.personId!=null) {
+            val name=q.person?.let {VideoSearch.fold(it)}?.takeIf {it.isNotBlank()}?.let {bind(it)}
+            val local=if(name==null)"0" else "instr(m.people,$name)>0"
+            when {
+                !online -> add(local)
+                q.personId!=null -> add("(instr(f.person_ids,${bind("|${q.personId}|")})>0 OR (COALESCE(f.person_ids,'||')='||' AND $local))")
+                else -> add("($local OR instr(f.people,$name)>0)")
+            }
+        }
+        q.collectionId?.let { add(if(online)"f.collection_id=$it" else "0") }
+        if(q.tmdbIds.isNotEmpty()) {
+            val ids=q.tmdbIds.filter {it>0}.take(30).joinToString(",")
+            val column=if(online)"COALESCE(m.tmdb_id,f.tmdb_id)" else "m.tmdb_id"
+            add(if(ids.isEmpty())"0" else "$column IN ($ids)")
+        }
+        when(q.watchState) {
+            VideoWatchState.UNWATCHED -> add("COALESCE(w.completed,0)=0 AND COALESCE(w.position,0)<5000")
+            VideoWatchState.IN_PROGRESS -> add("w.completed=0 AND w.position>=5000")
+            VideoWatchState.WATCHED -> add("w.completed=1")
+            null -> Unit
+        }
+        q.kind?.let { add("m.kind=${bind(it.name)}") }
+        q.series?.let { add("m.series_key=${bind(it)}") }
+        q.season?.let { add("COALESCE(m.season,0)=CAST(${bind(it.toString())} AS INTEGER)") }
+        if (q.usesFavorites) {
+            val series = if(q.episodeFavoritesOnly) "" else " UNION SELECT position FROM $schema.video_metadata WHERE series_key IN (SELECT series FROM saved_series WHERE source='${source.id}')"
+            add("$position IN (SELECT position FROM $schema.video_metadata WHERE id IN (SELECT id FROM favorites)$series)")
+        }
+        when(q.shelf) {
+            VideoShelf.ADDED -> add("m.added>0")
+            VideoShelf.CONTINUE -> add("w.position>=5000 AND w.completed=0 AND w.hidden=0")
+            else -> Unit
+        }
+    }.joinToString(" AND ").ifBlank { "1" }
+
+    fun from(schema:String,source:VideoSource):String {
+        val history="w.source='${source.id}' AND w.mode='VOD' AND w.event='' AND w.channel=m.id"
+        // A completed film can leave NEXT empty. Drive these lookups from the small
+        // history or successor table, never by scanning all videos looking for a match.
+        val table=when {
+            q.shelf==VideoShelf.NEXT ->
+                "next_video n CROSS JOIN $schema.video_items m ON m.id=n.id AND n.source='${source.id}' LEFT JOIN history.watch w ON $history"
+            q.shelf==VideoShelf.CONTINUE || q.maxRemainingMinutes!=null || q.watchState==VideoWatchState.WATCHED ||
+                    q.watchState==VideoWatchState.IN_PROGRESS -> "history.watch w CROSS JOIN $schema.video_items m ON $history"
+            q.usesHistory -> "$schema.video_items m LEFT JOIN history.watch w ON $history"
+            else -> "$schema.video_items m"
+        }
+        return if (!online) table else "$table LEFT JOIN catalog_facts f ON f.source='${source.id}' AND f.local_key=(CASE WHEN m.series_key='' THEN 'i:'||m.id ELSE 's:'||m.series_key END)"
     }
 }

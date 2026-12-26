@@ -45,7 +45,7 @@ private fun categoryLabel(name: String) =
 private fun VideoFilter.categoryConditions(source: VideoSource): String {
     // Test membership against the facet row before fetching a potentially large metadata row.
     // In Continue, resolve the small indexed watch history once, independently of group order.
-    return if (q.shelf == VideoShelf.CONTINUE)
+    return if (q.usesHistory || online)
         "g.position IN (SELECT m.position FROM ${from("main", source)} WHERE ${conditions("main", source)})"
     else conditions("main", source, position = "g.position")
 }
@@ -60,14 +60,14 @@ internal fun PersonalPlaylistStore.videoCategories(
         query.shelf == VideoShelf.ARRIVALS -> query.copy(group = null, groupAliases = emptyList(), shelf = VideoShelf.ALL, kind = VodKind.MOVIE)
         else -> query.copy(group = null, groupAliases = emptyList())
     }
-    val fast = !genres && VideoFilter(q).static && q.series == null
+    val fast = !genres && !q.filtersYear && VideoFilter(q,sources).static && q.series == null
     fun open(source: VideoSource, read: (SQLiteDatabase, VideoFilter) -> Unit) {
         signal.throwIfCanceled()
         SQLiteDatabase.openDatabase(file(source.id).path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             if (!fast) db.execSQL("PRAGMA temp_store=FILE")
-            if (q.shelf == VideoShelf.CONTINUE) db.execSQL("ATTACH DATABASE ? AS history", arrayOf(watch.path))
-            if (q.shelf == VideoShelf.SAVED) db.prepareVideoFavorites(favorites, savedSeries, true, signal)
-            read(db, VideoFilter(q))
+            val filter = VideoFilter(q, listOf(source), facets = genres)
+            db.prepareVideoSelection(filter,watch,favorites,savedSeries,signal)
+            read(db, filter)
         }
     }
 
@@ -79,7 +79,11 @@ internal fun PersonalPlaylistStore.videoCategories(
         } else {
             // record_groups is populated in playlist order. Scanning the name index instead
             // interleaves random lookups across every group in the metadata table.
-            val table = if (genres) "video_genre_items g" else "record_groups g NOT INDEXED"
+            val table = when {
+                genres && filter.online -> db.genresWithOnlineFacts(source,signal)
+                genres -> "video_genre_items g"
+                else -> "record_groups g NOT INDEXED"
+            }
             val name = if (genres) "g.genre" else "g.group_name"
             "SELECT $name,m.kind,${filter.count} FROM $table CROSS JOIN video_items m ON g.position=m.position " +
                 "WHERE ${filter.categoryConditions(source)} GROUP BY $name,m.kind"
@@ -87,7 +91,7 @@ internal fun PersonalPlaylistStore.videoCategories(
         db.rawQuery(sql, filter.args.toTypedArray(), signal).use { cursor ->
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)
-                if (name.isNotBlank()) slices += CategorySlice(source.id, name, cursor.getString(1), cursor.getInt(2))
+                if (name.isNotBlank() && (genres || source.allowedGroups == null || name in source.allowedGroups)) slices += CategorySlice(source.id, name, cursor.getString(1), cursor.getInt(2))
             }
         }
     }
@@ -110,7 +114,7 @@ internal fun PersonalPlaylistStore.videoCategories(
         val byName = group.groupBy { it.name }
         val ambiguous = !genres && byName.size > 1 && (group.any { it.kind != group.first().kind } ||
             (group.first().kind != VodKind.MOVIE.name && byName.keys.any { it.startsWith("VOD · Film · ") }))
-        // Sources always retain separate title identities. Only merge safe technical prefixes.
+        // Keep per-source origin counts. Shared movie editions are reconciled after merging names.
         val parts = if (ambiguous) byName.values else listOf(group)
         for (part in parts) {
             val origins = part.groupBy { it.source to it.name }.map { (id, entries) ->
@@ -163,6 +167,123 @@ internal fun PersonalPlaylistStore.videoCategories(
             }
         }
     }
+    editionOverlaps(sources,q,genres,categories,watch,favorites,savedSeries,signal) {id,n->
+        val index=id.toInt()
+        categories[index]=categories[index].copy(count=categories[index].count-n)
+    }
     categories.sortWith(alphabetical)
     return categories
+}
+
+/** Enrich only attributed titles. Avoid turning a metadata cache hit into a network request. */
+private fun SQLiteDatabase.genresWithOnlineFacts(source:VideoSource,signal:CancellationSignal,schema:String="main"):String {
+    execSQL("CREATE TEMP TABLE online_genre_$schema(genre TEXT COLLATE NOCASE,position INTEGER,PRIMARY KEY(genre,position)) WITHOUT ROWID")
+    for ((prefix,column) in listOf("i:" to "id","s:" to "series_key")) {
+        compileStatement("INSERT OR IGNORE INTO online_genre_$schema SELECT ?,position FROM $schema.video_metadata WHERE $column=?").use {insert->
+            for ((key,fact) in source.facts) if(key.startsWith(prefix)) {
+                signal.throwIfCanceled()
+                insert.bindString(2,key.drop(2))
+                for (genre in fact.genres) {
+                    insert.bindString(1,genre)
+                    insert.executeInsert()
+                }
+            }
+        }
+    }
+    return "(SELECT genre,position FROM $schema.video_genre_items UNION SELECT genre,position FROM online_genre_$schema) g"
+}
+
+internal enum class VideoFacet { YEAR, LANGUAGE, QUALITY }
+
+internal fun PersonalPlaylistStore.videoOptions(
+    sources:List<VideoSource>, query:VideoQuery, facet:VideoFacet, watch:File,
+    favorites:Set<String>, savedSeries:Set<String>,signal:CancellationSignal
+):Map<String,Int> {
+    val result=mutableMapOf<String,Int>()
+    for(source in sources) {
+        signal.throwIfCanceled()
+        val filter=VideoFilter(query.copy(order=VideoOrder.PLAYLIST),listOf(source),facets=facet==VideoFacet.YEAR)
+        SQLiteDatabase.openDatabase(file(source.id).path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
+            db.prepareVideoSelection(filter,watch,favorites,savedSeries,signal)
+            val sql=if(facet==VideoFacet.YEAR && filter.static) {
+                "SELECT t.catalog_year,COUNT(*) FROM video_titles t INDEXED BY video_title_year WHERE "+
+                    filter.titleConditions("main",source)+" GROUP BY t.catalog_year"
+            } else {
+                val column=when(facet){
+                    VideoFacet.YEAR->filter.year
+                    VideoFacet.QUALITY->"m.quality"
+                    VideoFacet.LANGUAGE->"m.language"
+                }
+                val from=filter.from("main",source)
+                val where=filter.conditions("main",source)
+                if(facet==VideoFacet.YEAR)"SELECT $column,${filter.count} FROM $from WHERE $where GROUP BY $column"
+                else "SELECT DISTINCT $column,1 FROM $from WHERE $where AND $column<>''"
+            }
+            db.rawQuery(sql,filter.args.toTypedArray(),signal).use {c->while(c.moveToNext()) {
+                val key=c.getString(0).orEmpty()
+                result[key]=result.getOrDefault(key,0)+c.getInt(1)
+            }}
+        }
+    }
+    if(facet==VideoFacet.YEAR)editionOverlaps(sources,query,false,null,watch,favorites,savedSeries,signal) {year,n->
+        result[year]=result.getValue(year)-n
+    }
+    return result
+}
+
+/** Only sources with explicit edition IDs can overlap. Count each provider once for
+ * every edition in a facet, even when a provider labels it with several aliases.
+ * No list of movie IDs is retained on the application heap. */
+private fun PersonalPlaylistStore.editionOverlaps(
+    sources:List<VideoSource>, query:VideoQuery, genres:Boolean, categories:List<VideoCategory>?,
+    watch:File, favorites:Set<String>, savedSeries:Set<String>, signal:CancellationSignal,
+    subtract:(String,Int)->Unit
+) {
+    val identified=sources.filter {it.index.versions}
+    if(identified.size<2 || categories?.none {entry->entry.origins.map {it.source}.distinct().size>1}==true)return
+    val filter=VideoFilter(query.copy(order=VideoOrder.PLAYLIST),identified,facets=genres || categories==null)
+    if(!filter.versions)return
+    SQLiteDatabase.openDatabase(file(identified.first().id).path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
+        db.execSQL("PRAGMA temp_store=FILE")
+        val schemas=identified.mapIndexed {index,source->if(index==0)"main" else "video$index".also {
+            db.execSQL("ATTACH DATABASE ? AS $it",arrayOf(file(source.id).path))
+        }}
+        db.prepareVideoSelection(filter,watch,favorites,savedSeries,signal,schemas)
+        if(categories!=null) {
+            val collation=if(genres)"NOCASE" else "BINARY"
+            db.execSQL("CREATE TEMP TABLE labels(source TEXT,name TEXT COLLATE $collation,facet INTEGER,PRIMARY KEY(source,name)) WITHOUT ROWID")
+            db.compileStatement("INSERT OR IGNORE INTO labels VALUES(?,?,?)").use {insert->
+                categories.forEachIndexed {index,entry->
+                    if(entry.origins.size<2)return@forEachIndexed
+                    signal.throwIfCanceled()
+                    insert.bindLong(3,index.toLong())
+                    for(origin in entry.origins) {
+                        insert.bindString(1,origin.source)
+                        insert.bindString(2,origin.name)
+                        insert.executeInsert()
+                    }
+                }
+            }
+        }
+        val union=identified.mapIndexed {index,source->
+            val schema=schemas[index]
+            val where=filter.conditions(schema,source)
+            val from=filter.from(schema,source)
+            val field=if(categories==null)"COALESCE(CAST(${filter.year} AS TEXT),'')" else "l.facet"
+            val join=if(categories==null)"" else {
+                val table=when {
+                    genres && filter.online -> db.genresWithOnlineFacts(source,signal,schema)
+                    genres -> "$schema.video_genre_items g"
+                    else -> "$schema.record_groups g"
+                }
+                val name=if(genres)"g.genre" else "g.group_name"
+                " JOIN $table ON g.position=m.position JOIN labels l ON l.source='${source.id}' AND l.name=$name"
+            }
+            "SELECT DISTINCT $field AS facet,m.version_key AS edition FROM $from$join WHERE m.version_key IS NOT NULL AND $where"
+        }.joinToString(" UNION ALL ")
+        val sql="""SELECT facet,SUM(n-1) FROM
+            (SELECT facet,edition,COUNT(*) AS n FROM ($union) GROUP BY facet,edition HAVING COUNT(*)>1)
+            GROUP BY facet"""
+        db.rawQuery(sql,filter.args.toTypedArray(),signal).use {c->while(c.moveToNext())subtract(c.getString(0),c.getInt(1))}
+    }
 }

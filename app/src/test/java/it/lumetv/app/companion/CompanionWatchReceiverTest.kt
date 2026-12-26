@@ -46,6 +46,20 @@ class CompanionWatchReceiverTest {
         state.set(state.get().copy(playbackRevision=9))
         assertEquals("watch_tv_changed",receiver.request(owner,"status",body(id)).getString("error"))
     }
+    @Test fun `switching the VOD profile invalidates ready transfers including their title`()=runBlocking {
+        val selection=AtomicLong()
+        val opens=AtomicInteger()
+        val receiver=CompanionWatchReceiver(this,{channel},{it()},{PlaybackSnapshot()},{},{_,_->opens.incrementAndGet()},
+            {1000},selection::get)
+        val id=UUID.randomUUID().toString()
+        receiver.request(owner,"resolve",body(id).put("reference",ref.json()))
+        ready(receiver,id)
+        selection.incrementAndGet()
+        assertEquals(404,assertThrows(CompanionFailure::class.java){receiver.request(owner,"status",body(id))}.status)
+        assertEquals(404,assertThrows(CompanionFailure::class.java){receiver.request(owner,"start",body(id).put("position",0))}.status)
+        assertEquals(0,opens.get())
+    }
+
     @Test fun `a changed TV selection or a deleted source cannot be replaced by a late start`()=runBlocking {
         val state=AtomicReference(PlaybackSnapshot(playbackRevision=7));val opens=AtomicInteger();var exists=true
         val receiver=CompanionWatchReceiver(this,{if(exists)channel else throw WatchMatchException("watch_missing")},{it()},{state.get()},{},{_,_->opens.incrementAndGet()},{1000})

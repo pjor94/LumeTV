@@ -16,11 +16,13 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.media3.common.C
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.MobileActivity
 import it.lumetv.app.TvActivity
 import it.lumetv.app.data.*
 import it.lumetv.app.ui.OnDemandControls
 import it.lumetv.app.ui.TrailerPlayerDialog
+import it.lumetv.app.ui.VideoPosterAdapter
 import it.lumetv.core.*
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -64,7 +66,9 @@ object VideoTrailerInspection {
         }
         fun verify(label:String,test:()->Boolean){if(!test()){capture("failure");error(label)};checks+=label}
         fun click(label:String)=await("action $label") {main {
-            val target=all().lastOrNull {it.isShown && it.isEnabled && it.isClickable && it !is EditText &&
+            val player=trailer()
+            val candidates=player?.let(::views) ?: all()
+            val target=candidates.lastOrNull {it.isShown && it.hasWindowFocus() && it.isEnabled && it.isClickable && it !is EditText &&
                 (it is TextView && it.text.toString()==label || it.contentDescription?.toString()?.let {copy->copy==label || copy.startsWith("$label:") || copy.startsWith("$label,") }==true)}
             if(target==null)false else {
                 target.requestRectangleOnScreen(android.graphics.Rect(0,0,target.width,target.height),true)
@@ -72,6 +76,14 @@ object VideoTrailerInspection {
                 target.performClick()
             }
         }}
+        fun playerFocus() {
+            runner.waitForIdleSync()
+            await("the trailer window owns input focus"){main {trailer()?.hasWindowFocus()==true}}
+        }
+        fun backFromTrailer(){
+            playerFocus()
+            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        }
         fun textInTrailer(text:String)=main {trailer()?.let(::views)?.filterIsInstance<TextView>()?.any {it.isShown && it.text.contains(text)}==true}
         val italian=TmdbTrailer("AAAAAAAAAAA","YouTube","it",official=true)
         val english=TmdbTrailer("BBBBBBBBBBB","YouTube","en",official=true)
@@ -107,7 +119,21 @@ object VideoTrailerInspection {
         val activity=runner.startActivitySync(Intent(context,if(mobile)MobileActivity::class.java else TvActivity::class.java)
             .setAction(Intent.ACTION_VIEW).setData(Uri.parse("lumetv://catalog")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
         try {
-            click("Video");click("Orizzonte (2023)")
+            // A TV Continue card intentionally starts playback. Open the exact item from
+            // the movie grid on both devices, regardless of which home row loads first.
+            click("Video");click("Film")
+            await("the movie grid opens the exact trailer fixture"){main {
+                val grid=all().filterIsInstance<RecyclerView>().singleOrNull {
+                    it.tag=="video_grid_results" && it.isShown && it.hasWindowFocus()
+                } ?: return@main false
+                val adapter=grid.adapter as? VideoPosterAdapter ?: return@main false
+                val position=adapter.catalog?.indexOf {it.key==movie.key} ?: return@main false
+                val poster=grid.findViewHolderForAdapterPosition(position)?.itemView
+                if(poster==null){grid.scrollToPosition(position);return@main false}
+                if(!poster.isShown || !poster.isEnabled || !poster.isClickable)return@main false
+                if(!mobile)poster.requestFocus()
+                poster.performClick()
+            }}
             await("Italian trailer action appears in current details"){main {all().any {it.tag=="video_trailer" && it.isShown}}}
             verify("browsing and metadata do not resolve any stream"){attempts.get()==0}
             capture("trailer-01-details")
@@ -126,12 +152,13 @@ object VideoTrailerInspection {
                 main {activity.requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
                 await("native trailer returns to portrait"){main {trailer()?.let {it.height>it.width}==true}}
             }
+            playerFocus()
             click("Pausa")
             val paused=main {controls()!!.timeline.position};Thread.sleep(900)
             verify("native pause stops progress"){main {kotlin.math.abs(controls()!!.timeline.position-paused)<700}}
             click("Riprendi");click("Avanti di 30 secondi")
             await("native forward control seeks"){main {controls()?.timeline?.position?.let {it>=30_000}==true}}
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            backFromTrailer()
             await("Back closes the native player"){main {trailer()==null}}
             verify("trailer does not alter the movie watch history"){history.read(source,PlaybackTarget(movie.id,PlaybackMode.VOD))==before}
             if(!mobile)verify("TV focus returns to the trailer action"){main {activity.currentFocus?.tag=="video_trailer"}}
@@ -139,13 +166,14 @@ object VideoTrailerInspection {
             behavior.set("english");click("Trailer in italiano")
             await("English trailer plays after unavailable Italian"){main {controls()?.timeline?.position?.let {it>500}==true} && textInTrailer("Trailer in inglese")}
             capture("trailer-03-english")
+            playerFocus()
             main {controls()!!.let {it.onSeek(it.timeline.duration-400)}}
             await("end of trailer returns to the title"){main {trailer()==null}}
             verify("end of trailer does not mark the movie watched"){history.read(source,PlaybackTarget(movie.id,PlaybackMode.VOD))==before}
 
             behavior.set("bad-media");click("Trailer in italiano")
             await("native media failure also falls back to English"){main {controls()?.timeline?.position?.let {it>500}==true} && textInTrailer("Trailer in inglese")}
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            backFromTrailer()
             await("fallback after media failure closes"){main {trailer()==null}}
 
             behavior.set("missing");click("Trailer in italiano")
@@ -153,13 +181,12 @@ object VideoTrailerInspection {
             capture("trailer-04-unavailable")
             behavior.set("play");click("Riprova")
             await("retry starts a fresh native session"){main {controls()?.timeline?.position?.let {it>500}==true}}
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            backFromTrailer()
             await("retry player closes"){main {trailer()==null}}
 
             behavior.set("wait");val initialAttempts=attempts.get();click("Trailer in italiano")
             await("pending resolution started"){attempts.get()>initialAttempts && main {trailer()?.hasWindowFocus()==true}}
-            runner.waitForIdleSync()
-            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            backFromTrailer()
             await("leaving cancels pending resolution"){cancelled.get()>0 && main {trailer()==null}}
             val stoppedAttempts=attempts.get();Thread.sleep(350)
             verify("cancellation does not launch the English fallback"){attempts.get()==stoppedAttempts}
@@ -181,13 +208,14 @@ object VideoTrailerInspection {
                     val native=trailer()?.let(::views)?.filterIsInstance<PlayerView>()?.singleOrNull()?.player
                     listOf(C.TRACK_TYPE_AUDIO,C.TRACK_TYPE_VIDEO).all {type->native?.currentTracks?.groups?.any {it.type==type && it.isSelected}==true}
                 }}
+                playerFocus()
                 main {controls()!!.onSeek(30_000)}
                 await("real trailer resumes after a native seek"){main {
                     val native=trailer()?.let(::views)?.filterIsInstance<PlayerView>()?.singleOrNull()?.player
                     native?.isPlaying==true && native.currentPosition>30_500
                 }}
                 capture("trailer-06-real")
-                runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                backFromTrailer()
                 await("real trailer closes internally"){main {trailer()==null}}
             }
             return JSONObject().put("passed",true).put("checks",JSONArray(checks)).put("resolved_streams",attempts.get()).put("live_trailer_checked",real)

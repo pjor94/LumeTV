@@ -50,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -96,6 +97,11 @@ class PlaybackService : MediaSessionService() {
     private var seekingAllowed = true
     private lateinit var personalResolver:PersonalPlaybackResolver
     private lateinit var history:PersonalPlaybackStore
+    private val stopVideoForSwitch:suspend ()->Unit = {
+        withContext(Dispatchers.Main.immediate) {
+            if(scope.isActive && selected!=null && target.mode==PlaybackMode.VOD)stopPlayback()
+        }
+    }
     private var target=PlaybackTarget("")
     private var contentTitle=""
     private var contentDuration=0L
@@ -138,6 +144,7 @@ class PlaybackService : MediaSessionService() {
         repository = ChannelRepository(this, http)
         personalResolver=PersonalPlaybackResolver(this,repository.personal,http.client)
         history=PersonalPlaybackStore.get(this)
+        history.stopVideoForSwitch=stopVideoForSwitch
         resolver = StreamResolver(http) { repository.personal.resolve(it, http.client) }
         scope.launch {
             repository.personal.version.collect {
@@ -646,6 +653,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if(history.stopVideoForSwitch===stopVideoForSwitch)history.stopVideoForSwitch=null
         capturePosition()
         history.release(historySession)
         sleepTimer.cancel()

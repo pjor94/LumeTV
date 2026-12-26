@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
@@ -21,6 +22,7 @@ import it.lumetv.app.TvActivity
 import it.lumetv.app.data.*
 import it.lumetv.app.playback.TvPlayer
 import it.lumetv.app.ui.VideoPosterAdapter
+import it.lumetv.app.ui.VideoRules
 import it.lumetv.core.PlaybackMode
 import it.lumetv.core.PlaybackTarget
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +50,9 @@ object VideoLibraryInspection {
             val list=buildString {
                 appendLine("#EXTM3U")
                 for(i in 1..220){appendLine("#EXTINF:-1 type=\"live\",Diretta $i");appendLine("$fixture/video.mp4?live=$i")}
-                for(i in 1..180){appendLine("#EXTINF:-1 type=\"movie\" tvg-id=\"film-$i\" group-title=\"${if(i%2==0)"Avventura" else "Dramma"}\" year=\"2023\" genre=\"Avventura\" plot=\"Un viaggio tra stelle e oceani. Contenuto sintetico per il collaudo.\" poster=\"https://posters.example.org/movie-$i.png\" backdrop=\"https://posters.example.org/scene-$i.png\",Orizzonte ${i.toString().padStart(3,'0')}");appendLine("$fixture/video.mp4?movie=$i")}
+                for(i in 1..180){
+                    val year=when(i){4,6->2018;8->2025;else->2023}
+                    appendLine("#EXTINF:-1 type=\"movie\" tvg-id=\"film-$i\" group-title=\"${if(i%2==0)"Avventura" else "Dramma"}\" year=\"$year\" genre=\"Avventura\" plot=\"Un viaggio tra stelle e oceani. Contenuto sintetico per il collaudo.\" poster=\"https://posters.example.org/movie-$i.png\" backdrop=\"https://posters.example.org/scene-$i.png\",Orizzonte ${i.toString().padStart(3,'0')}");appendLine("$fixture/video.mp4?movie=$i")}
                 for((season,episode) in listOf(2 to 2,1 to 1,2 to 1)){appendLine("#EXTINF:-1 type=\"series\" group-title=\"Fantascienza\" poster=\"https://posters.example.org/orbita.png\" plot=\"Una serie sintetica in due stagioni.\",Orbita S0${season}E0${episode}");appendLine("$fixture/video.mp4?episode=$season-$episode")}
                 appendLine("#EXTINF:-1 type=\"episode\" series-name=\"Orbita\" poster=\"https://posters.example.org/orbita.png\",Orbita - Extra");appendLine("$fixture/video.mp4?episode=extra")
                 appendLine("#EXTINF:-1 type=\"vod\" group-title=\"Musica\",Concerto senza copertina");appendLine("$fixture/video.mp4?concert=1")
@@ -144,6 +148,11 @@ object VideoLibraryInspection {
             }}
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
             await("portrait restores the full navigation"){main {activity.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}}
+            await("the phone home offers a featured title and its details"){main {
+                val hero=content.findViewWithTag<View>("video_featured") ?: return@main false
+                hero.isShown && !hero.findViewWithTag<TextView>("video_featured_title")?.text.isNullOrBlank() &&
+                    allViews(hero).any {it.isShown && it.isEnabled && matches(it,"Dettagli")}
+            }}
         }
         await("app brand and original navigation remain visible around Video"){main {visible().filterIsInstance<ImageView>().any {it.contentDescription=="Lume TV"} && visible().any {matches(it,"Canali")}}}
         if(!mobile)await("the focused shelf leaves the featured title fully visible"){main {
@@ -186,13 +195,132 @@ object VideoLibraryInspection {
         }
         capture("07-category-search")
         back()
-        click("Filtri");click("Pertinenza")
+        click("Ordina")
+        // The native TV dialog and phone sheet are separate windows. A nested picker can
+        // have the same labels as controls that remain visible behind it.
+        fun dialogViews()=WindowInspector.getGlobalWindowViews()
+            .filter {it!==activity.window.decorView && it.isShown && it.hasWindowFocus()}
+            .flatMap(::allViews).filter {it.isShown}
+        fun menu(label:String) {
+            await("dialog action $label is reachable"){main {
+                val control=dialogViews().singleOrNull {it.isEnabled && matches(it,label)} ?: return@main false
+                if(control.width<=0 || control.height<=0)return@main false
+                control.requestRectangleOnScreen(android.graphics.Rect(0,0,control.width,control.height),true)
+                if(!mobile)control.requestFocus()
+                control.performClick()
+            }}
+        }
+        await("the order dialog identifies relevance as the active search order"){main {
+            dialogViews().any {it.isClickable && it.contentDescription?.toString()=="Pertinenza: Selezionato"}
+        }}
         val beforeSorting=grid()
-        click("Titolo A–Z")
+        menu("Titolo A–Z")
         adventureGrid("reordering a scoped search keeps the same 90 IDs",beforeSorting)
+        val ordered=grid()!!
+        verify("title order sorts all ninety category results"){main {
+            val catalog=(ordered.adapter as VideoPosterAdapter).catalog!!
+            (0 until 90).map {catalog.peek(it)?.title}==all.filter {it.id in expectedAdventure}.map {it.title}.sorted()
+        }}
+        fun byYear(descending:Boolean) {
+            val label=if(descending)"Anno · più recenti" else "Anno · meno recenti"
+            val before=grid()
+            click("Ordina")
+            menu(label)
+            adventureGrid("$label retains all 90 scoped IDs",before)
+            val results=grid()!!
+            val years=all.filter {it.id in expectedAdventure}.map {it.year!!}.sorted()
+            verify("$label orders the dates across all loaded rows"){main {
+                val catalog=(results.adapter as VideoPosterAdapter).catalog!!
+                (0 until 90).map {catalog.peek(it)?.year}==(if(descending)years.reversed() else years)
+            }}
+        }
+        byYear(true)
+        byYear(false)
+        capture("11-year-order")
+        val selectedIds=all.filter {it.year==2018 && it.id in expectedAdventure}.map {it.id}.toSet()
+        check(selectedIds.size==2)
+        fun exactYear(label:String) {
+            await(label) {grid()?.let {results->main {
+                val catalog=(results.adapter as VideoPosterAdapter).catalog!!
+                catalog.size==2 && (0..1).map {catalog.peek(it)?.id}.toSet()==selectedIds &&
+                    visible().any {it.contentDescription=="Rimuovi 2018"}
+            }}==true}
+        }
+        click("Filtri");click("Anno e altri filtri")
+        menu("Anno di uscita");menu("Anno preciso");menu("2018 · 2 titoli")
+        await("the draft updates the preview before applying the year"){main {
+            dialogViews().any {it.tag=="video_filters_apply" && matches(it,"Mostra 2 titoli")}
+        }}
+        verify("editing the filter leaves the current results in place"){grid()?.adapter?.itemCount==90}
+        capture("12-year-filter")
+        menu("Mostra 2 titoli")
+        exactYear("the chosen year keeps exactly the matching films")
+        val ruleName="Avventura 2018 "+source.takeLast(5)
+        fun rule()=VideoRules.collections(VideoProfiles.get(context).prefs).singleOrNull {it.name==ruleName}
+        click("Filtri");click("Salva raccolta")
+        await("the collection name can be entered in the dialog"){main {
+            val field=dialogViews().filterIsInstance<EditText>().singleOrNull {it.contentDescription=="Nome della raccolta"} ?: return@main false
+            field.setText(ruleName)
+            true
+        }}
+        menu("Salva")
+        await("the saved collection retains its category, text, year and order"){
+            rule()?.query?.let {it.group=="Avventura" && it.text=="Orizzonte" && it.yearFrom==2018 &&
+                it.yearTo==2018 && it.order==VideoOrder.YEAR_ASC}==true
+        }
+        click("Filtri");click("Anno e altri filtri")
+        menu("Anno di uscita");menu("Tutti gli anni");menu("Mostra 90 titoli")
+        adventureGrid("clearing just the year restores the 90 scoped films")
+        click("Ordina");menu("Titolo A–Z")
+        adventureGrid("the restored result can be reordered")
         await("a scoped title opens from the reordered results"){grid()?.let {main {it.findViewHolderForAdapterPosition(0)?.itemView?.performClick()}}==true}
         await("the category result opens its own details"){main {visible().any {it.tag=="video_detail"}}}
         back();adventureGrid("Back restores the scoped results and title IDs");back()
+        click("Raccolte");menu(ruleName)
+        exactYear("reopening a collection reconstructs the exact two IDs")
+        capture("13-collection")
+        click("Filtri");click("Anno e altri filtri");menu("Azzera filtri");menu("Mostra 180 titoli")
+        await("resetting all filters keeps the search and restores all matching films"){
+            grid()?.let {results->results.adapter?.itemCount==180 && posterAt(results,0)?.title=="Orizzonte 001"}==true &&
+                main {visible().none {it.contentDescription=="Rimuovi 2018" || it.contentDescription=="Rimuovi categoria Avventura"}}
+        }
+        back()
+        // Change profiles through the native picker with an active collection and progress.
+        val profileStore=VideoProfiles.get(context)
+        val original=profileStore.active.value
+        val guest=io {profileStore.save("Ospite "+source.takeLast(5),false)}
+        fun switchProfile(target:String) {
+            click("Raccolte")
+            menu("Profili · "+profileStore.active.value.name)
+            await("the native profile picker opens"){main {
+                dialogViews().filterIsInstance<android.widget.ListView>().any {it.childCount>0}
+            }}
+            if(target==guest.name)capture("14-profiles")
+            await("profile $target can be selected"){main {
+                val list=dialogViews().filterIsInstance<android.widget.ListView>().singleOrNull() ?: return@main false
+                val position=(0 until list.count).firstOrNull {list.getItemAtPosition(it).toString()==target} ?: return@main false
+                val row=list.getChildAt(position-list.firstVisiblePosition)
+                if(row==null){list.setSelection(position);return@main false}
+                list.performItemClick(row,position,list.getItemIdAtPosition(position))
+            }}
+        }
+        fun profileRows()=main {
+            val home=content.findViewWithTag<RecyclerView>("video_home")
+            (home?.adapter as? it.lumetv.app.ui.VideoShelfAdapter)?.rows?.map {it.key}.orEmpty()
+        }
+        switchProfile(guest.name)
+        await("a new profile has no saved rule, progress or favorites and can browse the same films"){
+            profileStore.active.value.id==guest.id && rule()==null && profileRows().let {
+                "movies" in it && "continue" !in it && "saved" !in it && "rule:$ruleName" !in it
+            }
+        }
+        switchProfile(original.name)
+        await("the original profile recovers progress, favorites and the saved collection"){
+            profileStore.active.value.id==original.id && rule()!=null && profileRows().containsAll(listOf("continue","saved","rule:$ruleName"))
+        }
+        io {profileStore.delete(guest.id)}
+        click("Raccolte");menu("Gestisci raccolte");menu(ruleName);menu("Elimina raccolta")
+        await("removing the collection deletes its saved rule"){rule()==null}
         click("Tutte le categorie")
         await("the category selector excludes the reset action from its count"){main {
             visible().filterIsInstance<RecyclerView>().any {it.tag=="video_categories" && it.adapter?.itemCount==4} &&
@@ -224,10 +352,21 @@ object VideoLibraryInspection {
                 visible().any {it.tag=="video_open_series" && it.isEnabled}
         }}
         capture("10-explicit-episode")
+        click("Salva episodio")
+        await("the episode has an independent remove action"){text("Rimuovi episodio")}
         click("Vai alla serie")
         await("the series link opens all four episodes including extras"){text("4 episodi") && text("Stagioni ed episodi")}
+        click("Segui serie")
+        await("the series now offers to stop following"){main {
+            visible().any {it.tag=="video_saved" && it.contentDescription=="Non seguire più la serie" && it.isEnabled}
+        }}
+        click("Serie seguita")
+        await("unfollowing the series restores the follow action"){text("Segui serie")}
         back()
         await("Back from the series restores the requested episode"){text("Guarda S2 E1")}
+        await("unfollowing a series keeps the separate saved episode"){text("Rimuovi episodio")}
+        click("Rimuovi episodio")
+        await("the episode can be removed separately"){text("Salva episodio")}
         back()
         await("Back from episode details restores its one search result"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.id==requestedEpisode.id}==true}
         back()

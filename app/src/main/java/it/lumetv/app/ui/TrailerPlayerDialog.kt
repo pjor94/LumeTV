@@ -38,7 +38,7 @@ import it.lumetv.core.PlaybackMode
 import it.lumetv.core.PlaylistContentKind
 import kotlinx.coroutines.*
 
-/** An isolated native player: no playlist identity, playback history, cache or external intents. */
+/** Native preview, with an explicit public trailer link only after a playback failure. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class TrailerPlayerDialog(
     private val activity: ComponentActivity,
@@ -59,6 +59,11 @@ internal class TrailerPlayerDialog(
     private val loading = ProgressBar(activity)
     private val retry = TvVideoStyle.action(activity, "Riprova", R.drawable.ic_mobile_refresh) { restart() }.apply {
         visibility=View.GONE;tag="video_trailer_retry";if(mobile)minHeight=activity.dp(48)
+    }
+    private val external = trailers.firstOrNull {TmdbTrailers.officialUrl(it)!=null}?.let {trailer->
+        TvVideoStyle.action(activity, "Apri trailer ufficiale su ${trailer.site}") {
+            openOfficialTrailer(activity,trailer)
+        }.apply {visibility=View.GONE;tag="video_trailer_official";if(mobile)minHeight=activity.dp(48)}
     }
     private val close = TvVideoStyle.action(activity, "Indietro", R.drawable.ic_mobile_back) { dismiss() }.apply {
         tag="video_trailer_close";if(mobile)minHeight=activity.dp(48)
@@ -87,6 +92,7 @@ internal class TrailerPlayerDialog(
         message.addView(loading,LinearLayout.LayoutParams(activity.dp(40),activity.dp(40)))
         message.addView(status,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(16)})
         message.addView(retry,LinearLayout.LayoutParams(-2,-2).apply {topMargin=activity.dp(20)})
+        external?.let {message.addView(it,LinearLayout.LayoutParams(-2,-2).apply {topMargin=activity.dp(8)})}
         arrange(mobile && activity.resources.configuration.screenHeightDp > activity.resources.configuration.screenWidthDp)
         root.addOnLayoutChangeListener {_,left,top,right,bottom,_,_,_,_->
             val portrait=mobile && bottom-top>right-left
@@ -154,7 +160,7 @@ internal class TrailerPlayerDialog(
         if (closed) return
         releasePlayer()
         controls.setPlayerVisible(false)
-        retry.visibility=View.GONE;loading.visibility=View.VISIBLE;status.visibility=View.VISIBLE
+        retry.visibility=View.GONE;external?.visibility=View.GONE;loading.visibility=View.VISIBLE;status.visibility=View.VISIBLE
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         job=work.launch {
             try {
@@ -217,6 +223,7 @@ internal class TrailerPlayerDialog(
         loading.visibility=View.GONE
         status.text="Trailer non disponibile. Riprova più tardi."
         status.visibility=View.VISIBLE;retry.visibility=View.VISIBLE
+        if(!VideoProfiles.get(activity).active.value.kids)external?.visibility=View.VISIBLE
         window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         retry.requestFocus()
     }
@@ -257,5 +264,18 @@ internal class TrailerPlayerDialog(
     companion object {
         internal var resolverForTests:TrailerResolver?=null
             set(value){check(it.lumetv.app.BuildConfig.DEBUG);field=value}
+    }
+}
+
+internal fun openOfficialTrailer(activity: ComponentActivity, trailer: TmdbTrailer) {
+    if(VideoProfiles.get(activity).active.value.kids)return
+    val url=TmdbTrailers.officialUrl(trailer) ?: return
+    try {
+        activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .addCategory(android.content.Intent.CATEGORY_BROWSABLE))
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(activity,"Nessuna app disponibile per aprire il trailer.",android.widget.Toast.LENGTH_LONG).show()
+    } catch (_: SecurityException) {
+        android.widget.Toast.makeText(activity,"Questo dispositivo non permette di aprire il trailer.",android.widget.Toast.LENGTH_LONG).show()
     }
 }

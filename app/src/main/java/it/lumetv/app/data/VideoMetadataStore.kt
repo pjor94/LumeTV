@@ -3,6 +3,7 @@ package it.lumetv.app.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.CancellationSignal
 import it.lumetv.core.VodMediaType
 import it.lumetv.core.VodTitleCandidate
 import org.json.JSONArray
@@ -15,17 +16,21 @@ internal data class VideoLookup(val source:String,val key:String,val epoch:Long,
 internal data class VideoStoredMatch(val id:Int?,val candidates:List<VodTitleCandidate>,val manual:Boolean,
     val excluded:Boolean,val expires:Long)
 internal data class VideoStoredMetadata(val value:TmdbMetadata,val expires:Long)
+internal data class VideoFactRow(val fact:VideoCatalogFact,val fingerprint:String,val rowId:Long,val updated:Long)
 
 /** Independent of playlist databases, which are atomically replaced by imports. */
-internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"video-metadata.sqlite",null,1) {
+internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"video-metadata.sqlite",null,2) {
     override fun onConfigure(db:SQLiteDatabase){db.setMaximumSize(64L*1024*1024)}
     override fun onCreate(db:SQLiteDatabase) {
         db.execSQL("CREATE TABLE matches(source TEXT NOT NULL,local_key TEXT NOT NULL,fingerprint TEXT NOT NULL,kind TEXT NOT NULL,tmdb_id INTEGER,manual INTEGER NOT NULL,excluded INTEGER NOT NULL,candidates TEXT NOT NULL,expires INTEGER NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(source,local_key))")
-        db.execSQL("CREATE TABLE details(kind TEXT NOT NULL,tmdb_id INTEGER NOT NULL,language TEXT NOT NULL,payload TEXT NOT NULL,expires INTEGER NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(kind,tmdb_id,language))")
+        db.execSQL("CREATE TABLE details(kind TEXT NOT NULL,tmdb_id INTEGER NOT NULL,language TEXT NOT NULL,payload TEXT NOT NULL,expires INTEGER NOT NULL,updated INTEGER NOT NULL,catalog TEXT,PRIMARY KEY(kind,tmdb_id,language))")
         db.execSQL("CREATE INDEX matches_updated ON matches(manual,updated)")
         db.execSQL("CREATE INDEX details_updated ON details(updated)")
     }
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int)=Unit
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
+        // Existing details remain readable offline. Never rewrite a whole library at startup.
+        if(oldVersion<2)db.execSQL("ALTER TABLE details ADD COLUMN catalog TEXT")
+    }
 
     @Synchronized fun match(input:VideoLookup):VideoStoredMatch?=readableDatabase.rawQuery(
         "SELECT tmdb_id,candidates,manual,excluded,expires FROM matches WHERE source=? AND local_key=? AND fingerprint=? AND kind=?",
@@ -36,6 +41,35 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
     @Synchronized fun details(type:VodMediaType,id:Int):VideoStoredMetadata?=readableDatabase.rawQuery(
         "SELECT payload,expires FROM details WHERE kind=? AND tmdb_id=? AND language='it-IT'",arrayOf(type.name,id.toString())).use {c->
         if(!c.moveToFirst())null else VideoStoredMetadata(decode(JSONObject(c.getString(0))),c.getLong(1))
+    }
+    /** A single local join, never an online lookup for each catalog entry. */
+    fun catalogFacts(source:String):List<VideoCatalogFact> = associated(source).values.map {it.fact}
+    @Synchronized fun associated(source:String,previous:Map<String,VideoFactRow> = emptyMap(),
+                                signal:CancellationSignal?=null):Map<String,VideoFactRow> =
+        readableDatabase.rawQuery(
+        """SELECT m.local_key,d.rowid,d.updated,m.fingerprint,d.kind,d.tmdb_id,COALESCE(d.catalog,d.payload)
+           FROM matches m JOIN details d
+           ON d.tmdb_id=m.tmdb_id AND d.kind=m.kind AND d.language='it-IT'
+           WHERE m.source=? AND m.excluded=0""",arrayOf(source),signal).use {cursor->
+        buildMap {
+            while(cursor.moveToNext()) {
+                signal?.throwIfCanceled()
+                val key=cursor.getString(0)
+                val row=cursor.getLong(1)
+                val updated=cursor.getLong(2)
+                val fingerprint=cursor.getString(3)
+                val kind=cursor.getString(4)
+                val id=cursor.getInt(5)
+                val old=previous[key]
+                if(old!=null && old.rowId==row && old.updated==updated && old.fingerprint==fingerprint &&
+                    old.fact.tmdbId==id && old.fact.type==kind) {
+                    put(key,old)
+                    continue
+                }
+                val fact=runCatching {readFact(key,kind,id,JSONObject(cursor.getString(6)))}.getOrNull() ?: continue
+                put(key,VideoFactRow(fact,fingerprint,row,updated))
+            }
+        }
     }
     @Synchronized fun save(input:VideoLookup,match:VideoStoredMatch,metadata:TmdbMetadata?,now:Long,valid:()->Boolean) {
         if(!valid())return
@@ -49,7 +83,8 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
                 input.query.type.name,match.id,if(match.manual)1 else 0,if(match.excluded)1 else 0,candidatesJson(match.candidates).toString(),match.expires,now))
             if(metadata!=null) {
                 val ttl=if(metadata.overview.isBlank())DAY else if(metadata.inProduction)7L*DAY else 30L*DAY
-                db.execSQL("INSERT OR REPLACE INTO details VALUES(?,?,?,?,?,?)",arrayOf<Any?>(metadata.type.name,metadata.id,"it-IT",encode(metadata).toString(),now+ttl,now))
+                db.execSQL("INSERT OR REPLACE INTO details VALUES(?,?,?,?,?,?,?)",arrayOf<Any?>(metadata.type.name,metadata.id,"it-IT",
+                    encode(metadata).toString(),now+ttl,now,catalog(metadata).toString()))
             }
             db.execSQL("DELETE FROM matches WHERE manual=0 AND rowid IN (SELECT rowid FROM matches WHERE manual=0 ORDER BY updated DESC LIMIT -1 OFFSET 5000)")
             db.execSQL("DELETE FROM details WHERE rowid IN (SELECT rowid FROM details ORDER BY updated DESC LIMIT -1 OFFSET 5000)")
@@ -83,6 +118,29 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
     }
     companion object {
         const val DAY=86_400_000L
+        /** Omit synopsis, trailers, artwork, characters and recommendations from local filtering. */
+        private fun catalog(value:TmdbMetadata)=JSONObject().put("year",value.year)
+            .put("runtime",value.runtimeMinutes).put("rating",value.rating).put("popularity",value.popularity)
+            .put("collectionId",value.collectionId).put("genres",JSONArray(value.genres))
+            .put("cast",JSONArray(value.cast)).put("directors",JSONArray(value.directors))
+            .put("ids",JSONArray(value.people.mapNotNull {it.id}.distinct()))
+        private fun readFact(key:String,kind:String,id:Int,value:JSONObject):VideoCatalogFact {
+            fun strings(name:String):List<String> {
+                val array=value.optJSONArray(name) ?: return emptyList()
+                return (0 until minOf(array.length(),20)).map {array.getString(it).take(120)}
+            }
+            val ids=value.optJSONArray("ids") ?: value.optJSONArray("people")
+            return VideoCatalogFact(key=key,type=kind,tmdbId=id,
+                year=value.optInt("year").takeIf {it>0},
+                duration=value.optInt("runtime").coerceIn(0,1440)*60_000L,
+                rating=value.optDouble("rating").takeIf {it in 0.0..10.0},
+                popularity=value.optDouble("popularity").takeIf {it.isFinite() && it>=0},
+                collectionId=value.optInt("collectionId").takeIf {it>0},
+                genres=strings("genres"),people=(strings("directors")+strings("cast")).distinct(),
+                peopleIds=if(ids==null)emptyList() else (0 until minOf(ids.length(),18)).mapNotNull {i->
+                    (ids.optJSONObject(i)?.optInt("id") ?: ids.optInt(i)).takeIf {it>0}
+                }.distinct())
+        }
         internal fun candidatesJson(values:List<VodTitleCandidate>)=JSONArray().apply {values.take(20).forEach {candidate->put(JSONObject()
             .put("id",candidate.id).put("title",candidate.title).put("name",candidate.title)
             .put("original_title",candidate.originalTitle).put("original_name",candidate.originalTitle)
@@ -103,12 +161,31 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
             .put("genres",JSONArray(value.genres)).put("cast",JSONArray(value.cast)).put("directors",JSONArray(value.directors))
             .put("runtime",value.runtimeMinutes).put("poster",value.posterPath).put("backdrop",value.backdropPath).put("inProduction",value.inProduction)
             .put("trailers",TmdbTrailers.encode(value.trailers)).put("trailersLoaded",value.trailersLoaded)
+            .put("people",JSONArray().apply {value.people.take(18).forEach {person->
+                put(JSONObject().put("id",person.id).put("name",person.name).put("role",person.role).put("photo",person.photo))
+            }})
+            .put("rating",value.rating).put("votes",value.votes).put("popularity",value.popularity)
+            .put("collectionId",value.collectionId).put("collectionName",value.collectionName)
+            .put("relatedIds",JSONArray(value.relatedIds.take(30))).put("discoveryLoaded",value.discoveryLoaded)
         private fun decode(value:JSONObject):TmdbMetadata {
             fun strings(key:String)=value.getJSONArray(key).let {a->(0 until minOf(a.length(),20)).map {a.getString(it).take(120)}}
+            val people=value.optJSONArray("people")?.let {a->
+                (0 until minOf(a.length(),18)).mapNotNull {index->
+                    val person=a.optJSONObject(index) ?: return@mapNotNull null
+                    TmdbPerson(person.optInt("id").takeIf {it>0},person.optString("name").take(120),
+                        person.optString("role").take(100),person.optString("photo").take(160))
+                }
+            }.orEmpty()
+            val related=value.optJSONArray("relatedIds")?.let {a->
+                (0 until minOf(a.length(),30)).mapNotNull {a.optInt(it).takeIf {id->id>0}}
+            }.orEmpty()
             return TmdbMetadata(value.getInt("id"),VodMediaType.valueOf(value.getString("type")),value.getString("title").take(300),
                 if(value.isNull("year"))null else value.getInt("year"),value.getString("overview").take(4000),value.getString("overviewLanguage"),
                 strings("genres"),strings("cast"),strings("directors"),value.getInt("runtime"),value.getString("poster"),value.getString("backdrop"),value.getBoolean("inProduction"),
-                TmdbTrailers.parse(value.optJSONArray("trailers")),value.optBoolean("trailersLoaded",false))
+                TmdbTrailers.parse(value.optJSONArray("trailers")),value.optBoolean("trailersLoaded",false),
+                people,value.optDouble("rating").takeIf {it in 0.0..10.0},value.optInt("votes"),
+                value.optDouble("popularity").takeIf {it.isFinite() && it>=0},value.optInt("collectionId").takeIf {it>0},
+                value.optString("collectionName").take(150),related,value.optBoolean("discoveryLoaded",false))
         }
     }
 }

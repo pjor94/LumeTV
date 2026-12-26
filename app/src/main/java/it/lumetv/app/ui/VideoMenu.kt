@@ -1,0 +1,218 @@
+package it.lumetv.app.ui
+
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.text.InputFilter
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.*
+import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
+import it.lumetv.app.data.*
+import it.lumetv.app.ui.TvStyle.dp
+import it.lumetv.app.ui.mobile.MobileStyle
+import kotlinx.coroutines.*
+
+/** Small native menus. Phone sheets and TV menus share the same actions and back semantics. */
+internal class VideoMenu(private val activity:ComponentActivity,private val mobile:Boolean,private val scope:CoroutineScope) {
+    private val dialogs=mutableSetOf<ComponentDialog>()
+    fun close(){dialogs.toList().forEach {it.dismiss()}}
+    private inner class Sheet(title:String) {
+        val dialog=ComponentDialog(activity,android.R.style.Theme_Material_Dialog_NoActionBar)
+        val column=CatalogPanelStyle.column(activity,mobile,title){dialog.dismiss()}
+        val items=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL}
+        val scroll=ScrollView(activity).apply { isFillViewport=true;addView(items) }
+        var job:Job?=null
+        init {
+            column.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+            dialog.setContentView(column)
+            dialog.setOnDismissListener {job?.cancel();dialogs.remove(dialog)}
+        }
+        fun show(focus:View?=null,height:Int=560) {
+            if(activity.isDestroyed || activity.isFinishing || !scope.isActive)return
+            dialogs+=dialog
+            dialog.show()
+            dialog.window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                val config=activity.resources.configuration
+                setLayout(activity.dp((config.screenWidthDp-(if(mobile)0 else 56)).coerceIn(200,560)),
+                    activity.dp((config.screenHeightDp-(if(mobile)64 else 40)).coerceIn(168,height)))
+                if(mobile)setGravity(Gravity.BOTTOM)
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+            if(focus!=null)focus.post {if(focus.isShown && !mobile)focus.requestFocus()}
+        }
+        fun row(label:String,info:String="",action:()->Unit):OptionsRowView =
+            OptionsRowView(activity,mobile,label,info,action).also {items.addView(it,LinearLayout.LayoutParams(-1,-2))}
+        fun note(text:String)=TvStyle.text(activity,text,14f,TvStyle.muted).apply {
+            setPadding(activity.dp(8),activity.dp(8),activity.dp(8),activity.dp(12))
+            items.addView(this)
+        }
+    }
+
+    /** Long year lists are partitioned by decade. No keyboard is opened for a finite set. */
+    fun choices(title:String,options:List<String>,selected:Int=-1,description:String="",pick:(Int)->Unit) {
+        val sheet=Sheet(title)
+        if(description.isNotBlank())sheet.note(description)
+        var focus:View?=null
+        options.forEachIndexed {index,label->
+            val row=sheet.row(label,if(index==selected)"Selezionato" else "") {
+                sheet.dialog.dismiss();pick(index)
+            }
+            row.minimumHeight=activity.dp(if(mobile)54 else 48)
+            if(index==selected || index==0)focus=row
+        }
+        sheet.show(focus, (120+options.size*64+(if(description.isBlank())0 else 70)).coerceIn(220,560))
+    }
+
+    fun prompt(title:String,hint:String,initial:String="",confirm:String="Salva",onSave:(String)->Unit) {
+        val sheet=Sheet(title)
+        val field=CatalogPanelStyle.search(activity,hint){}.apply {
+            filters=arrayOf(InputFilter.LengthFilter(60));setText(initial)
+            imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setSelection(length())
+        }
+        sheet.items.addView(field,LinearLayout.LayoutParams(-1,activity.dp(52)))
+        fun save() {
+            val text=field.text.toString().trim()
+            if(text.isBlank()){field.error=hint;return}
+            sheet.dialog.dismiss();onSave(text)
+        }
+        field.setOnEditorActionListener {_,a,_->if(a==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){save();true}else false}
+        sheet.row(confirm){save()}
+        sheet.show(field,260)
+        if(mobile)field.requestFocus()
+    }
+
+    fun order(query:VideoQuery,apply:(VideoQuery)->Unit) {
+        val options=VideoOrder.entries.filterNot {
+            !query.usesFavorites && it in listOf(VideoOrder.CUSTOM,VideoOrder.SAVED_AT) ||
+            it==VideoOrder.LAST_WATCHED &&
+            query.text.isBlank() && query.shelf in listOf(VideoShelf.CONTINUE,VideoShelf.NEXT)}
+        choices("Ordina i video",options.map {it.label(query)},options.indexOf(query.order),
+            "L’anno indica l’uscita. «Aggiunti» segue l’ingresso nella lista. Dati mancanti in fondo.") {
+            apply(query.copy(order=options[it],offset=0))
+        }
+    }
+
+    fun filters(query:VideoQuery,repository:PersonalPlaylistRepository,apply:(VideoQuery)->Unit) {
+        val sheet=Sheet("Filtri video")
+        var draft=query.copy(offset=0,details=false)
+        val confirm=if(mobile)MobileStyle.button(activity,"Mostra risultati",true){}
+            else TvVideoStyle.action(activity,"Mostra risultati",it.lumetv.app.R.drawable.ic_mobile_search){}
+        confirm.tag="video_filters_apply"
+        confirm.setOnClickListener {sheet.dialog.dismiss();apply(draft)}
+        sheet.column.addView(confirm,LinearLayout.LayoutParams(-1,activity.dp(48)))
+        val rows=mutableListOf<Pair<OptionsRowView,()->String>>()
+        fun update() {
+            rows.forEach {(row,label)->row.bind(row.label,label())}
+            sheet.job?.cancel()
+            confirm.text="Mostra risultati"
+            sheet.job=scope.launch {
+                delay(180)
+                val count=try {repository.videos(draft.copy(limit=1)).total}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){return@launch}
+                ensureActive()
+                confirm.text="Mostra "+videoCount(count)
+            }
+        }
+        fun field(title:String,label:()->String,action:()->Unit) {
+            rows+=sheet.row(title,label(),action) to label
+        }
+        fun period(from:Int?,to:Int?,unknown:Boolean=false) {
+            draft=draft.copy(yearFrom=from,yearTo=to,unknownYear=unknown);update()
+        }
+        fun chooseYear(title:String,values:List<VideoYearCount>,picked:(Int)->Unit){
+            val valid=values.filter {it.year!=null}
+            if(valid.isEmpty()){toast("Nessun anno disponibile per questi filtri");return}
+            val decades=valid.groupBy {it.year!!/10*10}.toSortedMap(reverseOrder())
+            fun years(list:List<VideoYearCount>){
+                choices(title,list.map {"${it.year} · ${videoCount(it.count)}"}) {picked(list[it].year!!)}
+            }
+            if(valid.size<=18)years(valid)
+            else choices("Scegli il decennio",decades.keys.map {"$it–${it+9}"}) {years(decades.values.elementAt(it))}
+        }
+        fun <T> load(block:suspend ()->T,done:(T)->Unit) {
+            val loading=Sheet("Cerco nel catalogo")
+            loading.note("Calcolo le opzioni per i filtri selezionati…")
+            loading.show(height=190)
+            loading.job=scope.launch {
+                try {
+                    val data=block()
+                    ensureActive();loading.dialog.dismiss()
+                    if(sheet.dialog.isShowing)done(data)
+                } catch(e:CancellationException){throw e}
+                catch(_:Exception){loading.dialog.dismiss();toast("Opzioni non disponibili. Riprova.")}
+            }
+        }
+        field("Anno di uscita",{draft.periodLabel() ?: "Tutti gli anni"}) {
+            val options=listOf("Tutti gli anni","Anno preciso","Intervallo di anni","Dal 2020","2010–2019","2000–2009","Anni ’90","Prima del 1990","Senza anno")
+            choices("Anno di uscita",options){i->
+                when(i) {
+                    0->period(null,null)
+                    1,2->load({repository.videoYears(draft.copy(yearFrom=null,yearTo=null,unknownYear=false))}) {list->
+                        chooseYear(if(i==1)"Anno" else "Dal",list){from->
+                            if(i==1)period(from,from) else chooseYear("Fino al",list.filter {(it.year ?: 0)>=from}){period(from,it)}
+                        }
+                    }
+                    3->period(2020,null)
+                    4->period(2010,2019)
+                    5->period(2000,2009)
+                    6->period(1990,1999)
+                    7->period(null,1989)
+                    else->period(null,null,true)
+                }
+            }
+        }
+        field("Durata",{draft.durationLabel() ?: "Qualsiasi durata"}) {
+            val values=listOf(null to null,null to 30,null to 60,null to 90,null to 120,91 to 120,121 to null)
+            choices("Durata",listOf("Qualsiasi durata","Entro 30 minuti","Entro 60 minuti","Entro 90 minuti","Entro 2 ore","Da 91 a 120 minuti","Oltre 2 ore"),
+                description="Con un limite di tempo sono esclusi i video di durata sconosciuta."){i->
+                draft=draft.copy(minMinutes=values[i].first,maxMinutes=values[i].second,maxRemainingMinutes=null);update()
+            }
+        }
+        field("Visione",{draft.watchState?.label() ?: "Tutti"}) {
+            val values=listOf(null)+VideoWatchState.entries
+            choices("Visione",values.map {it?.label() ?: "Tutti"},values.indexOf(draft.watchState)){
+                draft=draft.copy(watchState=values[it]);update()
+            }
+        }
+        field("La mia lista",{if(draft.savedOnly || draft.shelf==VideoShelf.SAVED)"Solo salvati" else "Anche non salvati"}) {
+            draft=draft.toggleSaved();update()
+        }
+        field("Valutazione minima",{draft.minRating?.let {"★ $it / 10"} ?: "Qualsiasi voto"}) {
+            val values=listOf(null,5.0,6.0,7.0,7.5,8.0,8.5,9.0)
+            choices("Valutazione",values.map {it?.let {"Almeno $it / 10"} ?: "Qualsiasi voto"},values.indexOf(draft.minRating),
+                "I voti sono disponibili per i titoli con metadati associati.") {
+                draft=draft.copy(minRating=values[it]);update()
+            }
+        }
+        fun attribute(language:Boolean) {
+            val q=if(language)draft.copy(language=null) else draft.copy(quality=null)
+            load({if(language)repository.videoLanguages(q) else repository.videoQualities(q)}) {values->
+                val options=listOf(null)+values
+                choices(if(language)"Lingua" else "Qualità",options.map {it?.uppercase() ?: "Tutte"},
+                    options.indexOf(if(language)draft.language else draft.quality),
+                    if(values.isEmpty())"La lista non dichiara questo dato per i titoli selezionati." else "Dati dichiarati dalla lista.") {
+                    draft=if(language)draft.copy(language=options[it]) else draft.copy(quality=options[it])
+                    update()
+                }
+            }
+        }
+        field("Qualità",{draft.quality ?: "Tutte"}){attribute(false)}
+        field("Lingua",{draft.language?.uppercase() ?: "Tutte"}){attribute(true)}
+        field("Cast e regia",{draft.person ?: "Titoli identificati"}) {
+            prompt("Cast e regia","Nome della persona",draft.person.orEmpty(),"Cerca") {
+                draft=draft.copy(person=it,personId=null);update()
+            }
+        }
+        sheet.row("Azzera filtri") {draft=draft.allVideos();update()}
+        sheet.show(rows.first().first)
+        update()
+    }
+
+    fun toast(text:String){Toast.makeText(activity,text,Toast.LENGTH_SHORT).show()}
+}

@@ -14,17 +14,37 @@ internal fun VideoQuery.withoutCategory() = copy(group = null, groupAliases = em
 internal fun VideoQuery.inCategory(value: VideoCategory) = copy(group = value.name, groupAliases = value.aliases)
 internal fun VideoQuery.inCollection(kind: VodKind?, shelf: VideoShelf = VideoShelf.ALL) =
     copy(kind = kind, shelf = shelf, collapseSeries = shelf != VideoShelf.CONTINUE)
+internal fun VideoQuery.toggleSaved():VideoQuery {
+    val result=when {
+    episodeFavoritesOnly -> copy(shelf=VideoShelf.ALL,savedOnly=false,episodeFavoritesOnly=false,collapseSeries=true)
+    shelf==VideoShelf.SAVED -> copy(shelf=VideoShelf.ALL,savedOnly=false)
+    shelf==VideoShelf.ALL -> copy(shelf=VideoShelf.SAVED,savedOnly=false)
+    else -> copy(savedOnly=!savedOnly)
+    }
+    return if(!result.savedOnly && result.shelf!=VideoShelf.SAVED && order in listOf(VideoOrder.SAVED_AT,VideoOrder.CUSTOM))
+        result.copy(order=VideoOrder.PLAYLIST) else result
+}
+internal fun VideoQuery.changeType(type:VodKind?):VideoQuery {
+    val saved=shelf==VideoShelf.SAVED || savedOnly
+    return inCollection(type,if(saved)VideoShelf.SAVED else VideoShelf.ALL)
+        .copy(savedOnly=false,episodeFavoritesOnly=false,maxRemainingMinutes=null,offset=0)
+}
+internal val VideoQuery.withCriteria get()=yearFrom!=null || yearTo!=null || unknownYear || minMinutes!=null ||
+    maxMinutes!=null || maxRemainingMinutes!=null || quality!=null || language!=null || minRating!=null ||
+    watchState!=null || person!=null || personId!=null || versionKey!=null || collectionId!=null ||
+    tmdbIds.isNotEmpty() || savedOnly || episodeFavoritesOnly || hiddenOnly || includeHidden || series!=null
 internal fun VideoQuery.allVideos() = VideoQuery(text = text, details = false)
 internal val VideoQuery.isScoped get() =
-    source != null || group != null || genre != null || kind != null || shelf != VideoShelf.ALL
+    withCriteria || source != null || group != null || genre != null || kind != null || shelf != VideoShelf.ALL
 internal val VideoQuery.isHome get() =
-    text.isBlank() && group == null && genre == null && kind == null && shelf == VideoShelf.ALL && order == VideoOrder.PLAYLIST
+    !withCriteria && text.isBlank() && group == null && genre == null && kind == null && shelf == VideoShelf.ALL && order == VideoOrder.PLAYLIST
 internal fun videoCount(count: Int) = if (count == 1) "1 titolo" else "$count titoli"
 
 /** Store only a short list of raw category keys. Resolve labels and availability from the current catalog. */
 internal class VideoCategoryOrder(context: Context, genres: Boolean = false) {
     private val preferences = context.getSharedPreferences("video-category-order", Context.MODE_PRIVATE)
-    private val prefix = if (genres) "genre." else "group."
+    private val profile=it.lumetv.app.data.VideoProfiles.get(context).active.value.id
+    private val prefix = (if(profile=="default") "" else "$profile.") + if (genres) "genre." else "group."
     private fun read(key: String) = runCatching {
         val array = JSONArray(preferences.getString(prefix + key, "[]") ?: "[]")
         List(array.length().coerceAtMost(24)) { array.getString(it) }
@@ -44,7 +64,20 @@ internal class VideoCategoryOrder(context: Context, genres: Boolean = false) {
         recent = listOf(name) + (recent - name).take(5)
         save("recent", recent)
     }
-    fun priority() = (pinned + recent).distinct()
+    private var hidden=preferences.getStringSet(prefix+"hidden",emptySet()).orEmpty().toSet()
+    fun hidden(name:String)=name in hidden
+    fun hasHidden()=hidden.isNotEmpty()
+    fun hide(name:String) {
+        hidden=if(name in hidden)hidden-name else hidden+name
+        preferences.edit().putStringSet(prefix+"hidden",hidden).apply()
+    }
+    fun move(name:String,delta:Int) {
+        if(name !in pinned)return
+        val index=(pinned.indexOf(name)+delta).coerceIn(0,pinned.lastIndex)
+        pinned=(pinned-name).toMutableList().apply {add(index,name)}
+        save("pinned",pinned)
+    }
+    fun priority() = (pinned + recent).distinct().filterNot(::hidden)
     fun sorted(values: List<VideoCategory>): List<VideoCategory> {
         val ranks = priority().withIndex().associate { it.value to it.index }
         return if (ranks.isEmpty()) values else values.sortedBy { ranks[it.name] ?: Int.MAX_VALUE }

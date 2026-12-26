@@ -2,6 +2,8 @@ package it.lumetv.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
+import android.os.CancellationSignal
 import it.lumetv.app.BuildConfig
 import it.lumetv.core.*
 import kotlinx.coroutines.*
@@ -21,8 +23,75 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
     private val prefs=context.applicationContext.getSharedPreferences("video-metadata",Context.MODE_PRIVATE)
     private val work=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val generation=AtomicLong()
+    private val portraits=TmdbPortraits()
+    internal suspend fun portrait(path:String):android.graphics.Bitmap? {
+        val epoch=generation.get()
+        fun valid()=enabled && epoch==generation.get()
+        return portraits.load(path,::valid)?.takeIf {valid()}
+    }
     private val artworkGeneration=AtomicLong()
     private val serial=AtomicLong()
+    private val catalogEpoch=AtomicLong()
+    private class Projection {
+        @Volatile var rows:Map<String,VideoFactRow> = emptyMap()
+        var revision=-1L
+        var epoch=-1L
+        val titles=mutableMapOf<String,String>()
+    }
+    private val projections=ConcurrentHashMap<String,Projection>()
+    private val changes=ConcurrentHashMap<String,Long>()
+    @Volatile private var clearedAt=0L
+    val catalogVersion:Long get()=catalogEpoch.get()
+    fun catalogVersion(source:String):Long=maxOf(clearedAt,changes[source] ?: 0L)
+    /** A provider may reuse an ID on refresh. Validate only associated IDs once per import. */
+    internal fun catalogFacts(source:PlaylistStored,store:PersonalPlaylistStore,epoch:Long,
+                              signal:CancellationSignal?=null):List<VideoCatalogFact> {
+        if(!enabled)return emptyList()
+        val id=source.source.id
+        val projection=projections.getOrPut(id){Projection()}
+        return synchronized(projection) {
+            signal?.throwIfCanceled()
+            val revision=catalogVersion(id)
+            if(projection.revision!=revision){
+                projection.rows=this.store.associated(id,projection.rows,signal)
+                projection.revision=revision
+            }
+            if(projection.epoch!=epoch){
+                projection.titles.clear()
+                projection.epoch=epoch
+            }
+            val titles=projection.titles
+            val rows=projection.rows
+            titles.keys.retainAll(rows.keys)
+            val needed=rows.keys.filterNot {it in titles}
+            if(needed.isNotEmpty()){
+                SQLiteDatabase.openDatabase(store.file(id).path,null,SQLiteDatabase.OPEN_READONLY).use {db->
+                    for((series,keys) in needed.groupBy {it.startsWith("s:")})for(batch in keys.chunked(256)) {
+                        val args=batch.map {it.drop(2)}.toTypedArray()
+                        val slots=args.joinToString { "?" }
+                        val sql=if(series)"""SELECT s.series_key,r.payload FROM
+                            (SELECT series_key,MIN(position) AS position FROM video_metadata
+                             WHERE series_key IN ($slots) GROUP BY series_key) s
+                            JOIN video_metadata v ON v.position=s.position JOIN records r ON r.id=v.id AND r.active=1"""
+                        else "SELECT id,payload FROM records WHERE active=1 AND id IN ($slots)"
+                        db.rawQuery(sql,args,signal).use {cursor->
+                            while(cursor.moveToNext()){
+                                signal?.throwIfCanceled()
+                                val key=(if(series)"s:" else "i:")+cursor.getString(0)
+                                titles[key]=runCatching {
+                                    val record=store.decodeEntry(org.json.JSONObject(cursor.getString(1)),source.descriptor)
+                                    VodTitleMatcher.from(record)?.fingerprint.orEmpty()
+                                }.getOrDefault("")
+                            }
+                        }
+                        batch.forEach {if(it !in titles)titles[it]=""}
+                    }
+                }
+            }
+            if(!enabled || revision!=catalogVersion(id))emptyList()
+            else rows.values.mapNotNull {row->row.fact.takeIf {titles[it.key]==row.fingerprint}}
+        }
+    }
     private val revisions=ConcurrentHashMap<String,Long>()
     private val failures=ConcurrentHashMap<String,Pair<Long,String>>()
     private val gate=Any()
@@ -38,12 +107,20 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
 
     fun setEnabled(value:Boolean){prefs.edit().putBoolean("enabled",value).apply()}
     fun artworkRevision(item:VideoItem)="${generation.get()}:${artworkGeneration.get()}:${revisions[item.source+"|"+localKey(item)] ?: 0L}"
-    private fun touch(input:VideoLookup) {
+    private fun touch(input:VideoLookup,updated:TmdbMetadata?=null) {
+        val revision=catalogEpoch.incrementAndGet()
+        changes[input.source]=revision
+        if(updated!=null)for((id,projection) in projections) {
+            if(id!=input.source && projection.rows.values.any {row->
+                row.fact.tmdbId==updated.id && row.fact.type==updated.type.name
+            })changes[id]=revision
+        }
         if(revisions.size>=2048){artworkGeneration.incrementAndGet();revisions.clear()}
         revisions[input.source+"|"+input.key]=serial.incrementAndGet()
     }
     private fun invalidate() {
-        generation.incrementAndGet()
+        clearedAt=catalogEpoch.incrementAndGet();projections.clear();changes.clear()
+        generation.incrementAndGet();portraits.clear()
         synchronized(gate){requests.values.forEach {it.task.cancel()};requests.clear()}
         failures.clear();_updates.update {it+1}
     }
@@ -57,7 +134,7 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
         val cached=match?.id?.let {store.details(input.query.type,it)}
         val candidates=match?.candidates.orEmpty()
         if(!configured){emit(VideoMetadataState(VideoMetadataStatus.UNAVAILABLE,cached?.value,candidates));return@transformLatest}
-        val fresh=if(match?.id!=null)cached!=null && cached.expires>now() && cached.value.trailersLoaded else match!=null && match.expires>now()
+        val fresh=if(match?.id!=null)cached!=null && cached.expires>now() && cached.value.trailersLoaded && cached.value.discoveryLoaded else match!=null && match.expires>now()
         if(fresh){emit(state(match?.id,candidates,cached?.value));return@transformLatest}
         val failure=failures[input.query.fingerprint]?.takeIf {it.first>now()}
         if(failure!=null){emit(VideoMetadataState(VideoMetadataStatus.ERROR,cached?.value,candidates,failure.second));return@transformLatest}
@@ -68,7 +145,7 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
             val selected=VideoStoredMatch(result.id,result.candidates,match?.manual==true,false,
                 if(result.id!=null)Long.MAX_VALUE else now()+VideoMetadataStore.DAY)
             store.save(input,selected,result.details.takeIf {result.downloaded},now()){valid(input,epoch)}
-            if(valid(input,epoch)){touch(input);emit(state(result.id,result.candidates,result.details))}
+            if(valid(input,epoch)){touch(input,result.details.takeIf {result.downloaded});emit(state(result.id,result.candidates,result.details))}
         }catch(cancelled:CancellationException){throw cancelled}
         catch(error:Exception) {
             if(!valid(input,epoch))return@transformLatest
@@ -95,7 +172,7 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
                 val id=known ?: (if(query.imdbId.isNotBlank())candidates.singleOrNull() else VodTitleMatcher.automatic(query,candidates))?.id
                 if(id==null)return@async Result(null,candidates,null)
                 val cached=store.details(query.type,id)
-                if(cached!=null && cached.expires>now() && cached.value.trailersLoaded)Result(id,candidates,cached.value)
+                if(cached!=null && cached.expires>now() && cached.value.trailersLoaded && cached.value.discoveryLoaded)Result(id,candidates,cached.value)
                 else Result(id,candidates,service.details(query.type,id),true)
             }).also {requests[key]=it;it.task.start()}).also {it.readers++}
         }
@@ -129,11 +206,11 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
         match.id?.let {store.details(input.query.type,it)?.value}
     }
     suspend fun clearCache()=withContext(Dispatchers.IO) {
-        invalidate();store.clear();playlists.clearOnlineArtwork();_updates.update {it+1}
+        invalidate();store.clear();clearedAt=catalogEpoch.incrementAndGet();projections.clear();playlists.clearOnlineArtwork();_updates.update {it+1}
     }
-    fun removeSource(source:String) {store.removeSource(source);revisions.keys.removeAll {it.startsWith("$source|")};_updates.update {it+1}}
+    fun removeSource(source:String) {store.removeSource(source);changes[source]=catalogEpoch.incrementAndGet();projections.remove(source);revisions.keys.removeAll {it.startsWith("$source|")};_updates.update {it+1}}
     internal fun refreshFromStore()=invalidate()
-    internal fun close(){prefs.unregisterOnSharedPreferenceChangeListener(listener);work.cancel();store.close()}
+    internal fun close(){prefs.unregisterOnSharedPreferenceChangeListener(listener);work.cancel();portraits.clear();projections.clear();store.close()}
 
     companion object {
         internal fun localKey(item:VideoItem)=if(item.seriesId.isNotBlank())"s:${item.seriesId}" else "i:${item.id}"

@@ -58,6 +58,9 @@ import it.lumetv.app.update.UpdateController
 import it.lumetv.core.Channel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -149,6 +152,7 @@ class MobileActivity : ComponentActivity() {
         playback = MobilePlaybackView(this, logos, ::returnFromPlayback, ::togglePause, { zap(-1) }, { zap(1) },
             ::showChannels, ::toggleFullscreen, { current?.let(::toggleFavorite) }, ::showCurrentProgramme,
             {if(player.snapshot.channel!=null)player.resumePlayback() else current?.let { selectChannel(it) } }, ::toggleAudioOnly, ::enterPip, ::stopPlayback).apply { visibility = View.GONE }
+        playback.onOtherVersion=::otherVideoVersion
         miniPlayer = MobileMiniPlayer(this, ::openPlayback, ::togglePause, ::stopPlayback)
         browse.setMiniPlayer(miniPlayer)
         options = MobileOptionsView(this, ::closeOptions, ::chooseOption).apply {
@@ -224,6 +228,13 @@ class MobileActivity : ComponentActivity() {
         }
         setContentView(root)
         catalogPanels=it.lumetv.app.ui.PersonalCatalogPanels(this,lifecycleScope)
+        val videoProfiles=it.lumetv.app.data.VideoProfiles.get(this)
+        lifecycleScope.launch {
+            videoProfiles.active.map {it.id}.distinctUntilChanged().drop(1).collect {
+                if(player.snapshot.channel?.isVod==true)player.stop()
+                if(current?.isVod==true)current=null
+            }
+        }
         catalogPanels.beforeTrailer=player::pauseForCatalog
         catalogPanels.watchOnTv=::watchOnTv
         catalogPanels.attachVideo(browse.videoContainer,onVisibility=browse::showVideo)
@@ -438,6 +449,17 @@ class MobileActivity : ComponentActivity() {
         }))
     }
 
+    private fun otherVideoVersion() {
+        val failed=player.snapshot
+        val video=failed.channel?.takeIf {it.isVod && failed.error!=null} ?: return
+        it.lumetv.app.ui.VideoVersions(this,lifecycleScope,repository.personal,true) {alternative->
+            lifecycleScope.launch {
+                val channel=repository.personal.channel(alternative.id,alternative.source)
+                if(channel!=null && player.snapshot.channel?.id==video.id && player.snapshot.error!=null)
+                    selectVideo(channel,false)
+            }
+        }.show(video.sourceId,video.id)
+    }
     private fun selectVideo(channel:Channel,restart:Boolean)=selectTarget(channel,false,null,restart)
     private fun selectChannel(channel: Channel, restorePause: Boolean = false,archiveEvent:String?=null)=selectTarget(channel,restorePause,archiveEvent,false)
     private fun selectTarget(channel:Channel,restorePause:Boolean,archiveEvent:String?,restart:Boolean) {

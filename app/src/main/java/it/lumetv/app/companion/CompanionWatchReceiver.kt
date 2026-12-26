@@ -20,8 +20,9 @@ internal class CompanionWatchReceiver(private val scope:CoroutineScope,
     private val snapshot:()->PlaybackSnapshot,
     private val authorize:(String)->Unit,
     private val open:(Channel,Long)->Unit,
-    private val now:()->Long=android.os.SystemClock::elapsedRealtime) {
-    private class Operation(val owner:String,val id:String,val reference:WatchReference,val created:Long) {
+    private val now:()->Long=android.os.SystemClock::elapsedRealtime,
+    private val videoSelection:()->Long={0L}) {
+    private class Operation(val owner:String,val id:String,val reference:WatchReference,val created:Long,val selection:Long?) {
         var status="resolving"
         var channel:Channel?=null
         var baseline=0L
@@ -55,13 +56,14 @@ internal class CompanionWatchReceiver(private val scope:CoroutineScope,
                     return@synchronized result(it)
                 }
                 if(operations.size>=32)throw CompanionFailure(409,"watch_busy")
-                val operation=Operation(owner,id,reference,now());operations[key]=operation
+                val operation=Operation(owner,id,reference,now(),if(reference.vod)videoSelection() else null);operations[key]=operation
                 operation.job=scope.launch(Dispatchers.IO) {
                     try {
                         val channel=resolve(reference)
                         val task=kotlinx.coroutines.currentCoroutineContext();task.ensureActive()
                         onMain {synchronized(this@CompanionWatchReceiver) {
                             authorize(owner);task.ensureActive()
+                            if(stale(operation))throw CompanionFailure(409,"watch_tv_changed")
                             if(operation.status!="resolving")return@synchronized
                             operation.channel=channel;operation.baseline=snapshot().playbackRevision;operation.status="ready"
                         }}
@@ -94,7 +96,7 @@ internal class CompanionWatchReceiver(private val scope:CoroutineScope,
                     authorize(operation.owner);task.ensureActive()
                     if(operation.status!="starting")return@synchronized
                     if(now()-operation.startedAt>45_000)throw CompanionFailure(409,"watch_timeout")
-                    if(snapshot().playbackRevision!=operation.baseline)throw CompanionFailure(409,"watch_tv_changed")
+                    if(stale(operation) || snapshot().playbackRevision!=operation.baseline)throw CompanionFailure(409,"watch_tv_changed")
                     if(channel.id!=operation.channel?.id || channel.sourceId!=operation.channel?.sourceId)throw CompanionFailure(409,"watch_missing")
                     open(channel,position)
                     val opened=snapshot()
@@ -136,9 +138,10 @@ internal class CompanionWatchReceiver(private val scope:CoroutineScope,
         is CompanionFailure->error.code
         else->"watch_failed"
     }
+    private fun stale(op:Operation)=op.selection!=null && op.selection!=videoSelection()
     private fun expire() {
         operations.entries.removeAll {(_,op)->
-            if(now()-op.created>10*60_000){op.job?.cancel();true}else false
+            if(stale(op) || now()-op.created>10*60_000){op.job?.cancel();true}else false
         }
     }
     @Synchronized fun revoke(owner:String) {operations.values.filter {it.owner==owner && it.status !in setOf("started","failed")}.forEach {it.job?.cancel();it.status="failed";it.error="not_authorized"}}

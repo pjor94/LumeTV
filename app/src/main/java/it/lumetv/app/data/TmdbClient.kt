@@ -21,11 +21,16 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
+internal data class TmdbPerson(val id:Int?, val name:String, val role:String, val photo:String = "")
+
 internal data class TmdbMetadata(val id:Int,val type:VodMediaType,val title:String,val year:Int?,
     val overview:String,val overviewLanguage:String="it",val genres:List<String> = emptyList(),
     val cast:List<String> = emptyList(),val directors:List<String> = emptyList(),val runtimeMinutes:Int=0,
     val posterPath:String="",val backdropPath:String="",val inProduction:Boolean=false,
-    val trailers:List<TmdbTrailer> = emptyList(),val trailersLoaded:Boolean=true) {
+    val trailers:List<TmdbTrailer> = emptyList(),val trailersLoaded:Boolean=true,
+    val people:List<TmdbPerson> = emptyList(),val rating:Double?=null,val votes:Int=0,
+    val popularity:Double?=null,val collectionId:Int?=null,val collectionName:String="",
+    val relatedIds:List<Int> = emptyList(),val discoveryLoaded:Boolean=true) {
     override fun toString()="TmdbMetadata(type=$type,id=$id)"
 }
 
@@ -63,7 +68,7 @@ internal class TmdbClient(private val token:String,
     override suspend fun details(type:VodMediaType,id:Int):TmdbMetadata {
         require(id>0)
         val value=get("${type.apiName}/$id",mapOf(
-            "append_to_response" to if(type==VodMediaType.MOVIE)"credits,videos" else "aggregate_credits,videos",
+            "append_to_response" to if(type==VodMediaType.MOVIE)"credits,videos,recommendations" else "aggregate_credits,videos,recommendations",
             "include_video_language" to "it,en"))
         val metadata=parse(value,type,id)
         if(metadata.overview.isNotBlank())return metadata
@@ -135,17 +140,41 @@ internal class TmdbClient(private val token:String,
             require(value.getInt("id")==id)
             val movie=type==VodMediaType.MOVIE
             val credits=value.optJSONObject(if(movie)"credits" else "aggregate_credits")
-            val directors=if(movie) {
-                val crew=credits?.optJSONArray("crew")
-                (0 until minOf(crew?.length() ?: 0,2000)).mapNotNull {crew?.optJSONObject(it)?.takeIf {row->row.optString("job")=="Director"}?.let {row->text(row,"name",120)}}.distinct().take(6)
-            }else names(value.optJSONArray("created_by"),limit=6)
+            fun people(rows:JSONArray?, directing:Boolean):List<TmdbPerson> {
+                if(rows==null)return emptyList()
+                return (0 until rows.length().coerceAtMost(2000)).asSequence().mapNotNull {i->
+                    val row=rows.optJSONObject(i) ?: return@mapNotNull null
+                    if(movie && directing && row.optString("job")!="Director")return@mapNotNull null
+                    val name=text(row,"name",120).ifBlank {return@mapNotNull null}
+                    val role=when {
+                        directing -> if(movie)"Regia" else "Ideazione"
+                        movie -> text(row,"character",100)
+                        else -> row.optJSONArray("roles")?.optJSONObject(0)?.let {text(it,"character",100)}.orEmpty()
+                    }.ifBlank {"Cast"}
+                    val path=text(row,"profile_path",160).takeIf {imageUrl(it)!=null}.orEmpty()
+                    TmdbPerson(row.optInt("id").takeIf {it>0},name,role,path)
+                }.distinctBy {it.id?.toString() ?: it.name}.take(if(directing)6 else 12).toList()
+            }
+            val directors=people(if(movie)credits?.optJSONArray("crew") else value.optJSONArray("created_by"),true)
+            val cast=people(credits?.optJSONArray("cast"),false)
+            val collection=if(movie)value.optJSONObject("belongs_to_collection") else null
+            val recommendations=value.optJSONObject("recommendations")?.optJSONArray("results")
+            val related=(0 until minOf(recommendations?.length() ?: 0,30)).mapNotNull {index->
+                recommendations?.optJSONObject(index)?.takeUnless {it.optBoolean("adult")}?.optInt("id")?.takeIf {it>0 && it!=id}
+            }.distinct()
+            val votes=value.optInt("vote_count").coerceAtLeast(0)
             return TmdbMetadata(id,type,text(value,if(movie)"title" else "name"),
                 year(text(value,if(movie)"release_date" else "first_air_date")),text(value,"overview",4000),
-                genres=names(value.optJSONArray("genres"),limit=20),cast=names(credits?.optJSONArray("cast")),directors=directors,
+                genres=names(value.optJSONArray("genres"),limit=20),cast=cast.map {it.name},directors=directors.map {it.name},
                 runtimeMinutes=if(movie)value.optInt("runtime").coerceIn(0,1440) else 0,
                 posterPath=text(value,"poster_path"),backdropPath=text(value,"backdrop_path"),inProduction=value.optBoolean("in_production"),
-                trailers=TmdbTrailers.parse(value.optJSONObject("videos")?.optJSONArray("results")))
+                trailers=TmdbTrailers.parse(value.optJSONObject("videos")?.optJSONArray("results")),
+                people=directors+cast, votes=votes, rating=value.optDouble("vote_average").takeIf {votes>0 && it in 0.0..10.0},
+                popularity=value.optDouble("popularity").takeIf {it.isFinite() && it>=0},
+                collectionId=collection?.optInt("id")?.takeIf {it>0},
+                collectionName=collection?.let {text(it,"name",150)}.orEmpty(),relatedIds=related)
         }
+        internal fun portraitUrl(path:String):String? = imageUrl(path)?.replace("/w500/","/w185/")
         internal fun imageUrl(path:String,backdrop:Boolean=false):String? = path.takeIf {
             it.matches(Regex("/[A-Za-z0-9_-]+\\.(?:jpg|png|webp)"))
         }?.let {"https://image.tmdb.org/t/p/${if(backdrop)"w1280" else "w500"}$it"}

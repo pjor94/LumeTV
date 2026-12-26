@@ -1,6 +1,6 @@
 # Compatibilità delle liste personali
 
-**Lume TV 0.13.0** legge fino a 500.000 voci per sorgente, con un limite complessivo di un milione di voci importate e 256 MiB per documento. L’aggiornamento conserva le liste personali, gli identificativi, i preferiti, le impostazioni e i progressi di visione.
+**Lume TV 0.14.0** legge fino a 500.000 voci per sorgente, con un limite complessivo di un milione di voci importate e 256 MiB per documento. L’aggiornamento conserva le liste personali, gli identificativi, i preferiti, le impostazioni e i progressi di visione.
 
 ## Gestione tramite pagine
 
@@ -226,6 +226,8 @@ Nella **Guida TV** puoi scegliere un giorno precedente o successivo e cercare ne
 
 ## Video on demand
 
+Per ordinare i titoli, salvare una ricerca o spostare le raccolte della home consulta la [guida a Video](VIDEO-0.14.0.md). Per le categorie consentite ai bambini e la sincronizzazione tra dispositivi consulta la [guida ai profili](PROFILI-VIDEO.md).
+
 La voce **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video. Lume controlla l’intera lista e rispetta il tipo di contenuti scelto nelle impostazioni. Se disattivi, elimini o riclassifichi come diretta l’ultima sorgente VOD, la voce scompare. Se avevi aperto Video, torni a **Canali**.
 
 La pagina iniziale mostra le raccolte disponibili, tra cui **Continua a guardare**, **La mia lista**, **Film**, **Serie**, **Dalle tue liste** e le categorie. **Nuovi arrivi** compare se la lista fornisce la raccolta. **Mostra tutto** apre la griglia completa. Tornando da una scheda o riaprendo Video ritrovi i filtri e la posizione nella raccolta.
@@ -242,7 +244,7 @@ La ricerca mantiene la lista, la raccolta, il tipo di contenuto, la categoria e 
 | `orbita` | Mostra una scheda per serie e per sorgente, con il numero di episodi. |
 | `orbita 2x1`, `orbita s2e1` o `Orbita S02E01` | Mostra la puntata della stagione 2, episodio 1. **Guarda**, **Riprendi** e **Guarda sulla TV** usano quella puntata. **Vai alla serie** apre la raccolta. |
 
-Con testo di ricerca, **Pertinenza** dà precedenza al titolo esatto, poi ai titoli che iniziano con il testo cercato e alle parole intere. Per esempio, *Mare* precede *Mare aperto* e *Il mare lontano*. L’ordine si applica prima di caricare la prima pagina. Puoi scegliere anche **Titolo A–Z** o **Aggiunti di recente**. Gli aggiornamenti conservano la data di aggiunta dei titoli riconosciuti. I vecchi archivi senza data restano esclusi dalle novità basate sulla data.
+Con testo di ricerca, **Pertinenza** dà precedenza al titolo esatto, poi ai titoli che iniziano con il testo cercato e alle parole intere. Per esempio, *Mare* precede *Mare aperto* e *Il mare lontano*. L’ordine si applica prima di caricare la prima pagina. Con **Ordina** puoi scegliere anche **Anno · più recenti**, **Anno · meno recenti**, **Titolo A–Z** o **Aggiunti di recente**. Gli aggiornamenti conservano la data di aggiunta dei titoli riconosciuti. I vecchi archivi senza data restano esclusi dalle novità basate sulla data.
 
 ### Categorie e generi
 

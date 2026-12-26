@@ -10,10 +10,11 @@ enum class VodKind { VIDEO, MOVIE, EPISODE }
 data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String="",val seriesKey:String="",
     val season:Int?=null,val episode:Int?=null,val year:Int?=null,val duration:Long=0,
     val description:String="",val genres:List<String> = emptyList(),val poster:String="",val backdrop:String="",
-    val previewVtt:String="",val chaptersVtt:String="") {
+    val previewVtt:String="",val chaptersVtt:String="",val seriesYear:Int?=null,
+    val quality:String="",val language:String="",val rating:Double?=null,val popularity:Double?=null,
+    val people:String="",val tmdbId:Int?=null,val versionKey:String="") {
     companion object {
         private val episodeName=Regex("^(.+?)[ ._\\-]+(?:[sS](\\d{1,2})[ ._\\-]*[eE](\\d{1,3})|([0-9]{1,2})[xX]([0-9]{1,3}))(?:\\b|_)(.*)$")
-        private val releaseYear=Regex("(?:^|[ (\\[])(19[0-9]{2}|20[0-9]{2})(?:[)\\] ]|$)")
         private val movieTypes=setOf("movie","movies","film","films")
         private val episodeTypes=setOf("series","episode","episodes","tvshow")
         private val seriesGroups=setOf("serie","series","tvshow")
@@ -45,7 +46,13 @@ data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String=
                 groupWords.any {it in movieTypes}->VodKind.MOVIE
                 else->VodKind.VIDEO
             }
-            val year=number("year","release-year")?.takeIf {it in 1888..2100} ?: releaseYear.find(entry.name)?.groupValues?.get(1)?.toIntOrNull()
+            val year=VodCatalogFields.year(entry.name,values["year"],values["release-year"])
+            val seriesYear=if(series.isNotBlank())VodCatalogFields.year(series,values["series-year"]) else null
+            val item=entry.metadata.attributes
+            val tmdb=(item["tmdb-id"] ?: item["tmdb_id"]).orEmpty().trim().toIntOrNull()?.takeIf {it>0}
+            val people=listOf(value("director","regista"),value("cast","actors","actors-list")).filter {it.isNotBlank()}.joinToString(" ").take(1024)
+            val rating=value("rating","vote-average","imdb-rating").toDoubleOrNull()?.takeIf {it in 0.0..10.0}
+            val popularity=value("popularity").toDoubleOrNull()?.takeIf {it.isFinite() && it>=0}
             val key=if(series.isBlank() || kind!=VodKind.EPISODE)"" else MessageDigest.getInstance("SHA-256")
                 .digest(value("series-id","show-id").takeIf(String::isNotBlank)?.let {"id:$it"}.orEmpty().ifBlank {"name:"+series.lowercase(Locale.ROOT).replace(whitespace," ")+"|"+value("series-year")}.toByteArray())
                 .hex()
@@ -54,7 +61,10 @@ data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String=
             val duration=entry.metadata.duration?.takeIf {it.isFinite() && it>0}?.times(1000)?.toLong() ?: 0
             return VodMetadata(entry.name,kind,series,key,season,episode,year,duration,description,genres,
                 image("poster","poster-url","tvg-poster","cover","cover-url").ifBlank {entry.logo},image("backdrop","backdrop-url","fanart","fanart-url","tvg-background"),
-                image("preview-vtt","thumbnails-url","thumbnail-vtt","storyboard-url"),image("chapters-vtt","chapters-url"))
+                image("preview-vtt","thumbnails-url","thumbnail-vtt","storyboard-url"),image("chapters-vtt","chapters-url"),seriesYear,
+                VodCatalogFields.quality(value("quality","resolution","video-quality"),entry.name),
+                VodCatalogFields.language(value("language","tvg-language","audio-language","lang")),rating,popularity,
+                people,tmdb,VodCatalogFields.edition(kind,tmdb,(item["imdb-id"] ?: item["imdb_id"]).orEmpty().trim()))
         }
     }
     override fun toString()="VodMetadata(kind=$kind)"

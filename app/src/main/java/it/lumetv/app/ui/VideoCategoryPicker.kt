@@ -32,6 +32,7 @@ internal class VideoCategoryPicker(
     private val query: VideoQuery,
     private val genres: Boolean,
     private val order: VideoCategoryOrder,
+    private val orderingChanged: () -> Unit,
     private val choose: (VideoQuery) -> Unit
 ) {
     private val title = if (genres) "Generi" else "Categorie"
@@ -57,6 +58,11 @@ internal class VideoCategoryPicker(
     private var filtering: Job? = null
     private var all: List<VideoCategory> = emptyList()
     private var entries: List<VideoCategory> = emptyList()
+    private var showHidden=false
+    private val hiddenToggle=CatalogPanelStyle.button(activity,mobile,"Nascoste") {
+        showHidden=!showHidden
+        filter()
+    }.apply {visibility=View.GONE}
     private val search = CatalogPanelStyle.search(activity, "Cerca in $title") { filter() }.apply {
         setOnEditorActionListener { _, action, event ->
             when {
@@ -95,6 +101,7 @@ internal class VideoCategoryPicker(
             visibility = if (current == null) View.GONE else View.VISIBLE
         }
         header.addView(results, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(hiddenToggle,LinearLayout.LayoutParams(-2,activity.dp(48)))
         header.addView(reset, LinearLayout.LayoutParams(-2, activity.dp(48)))
         panel.addView(search, LinearLayout.LayoutParams(-1, activity.dp(48)))
         panel.addView(header, LinearLayout.LayoutParams(-1, -2))
@@ -158,8 +165,10 @@ internal class VideoCategoryPicker(
         filtering = scope.launch {
             entries = withContext(Dispatchers.Default) {
                 val values = if (text.isEmpty()) all else all.filter(VideoCategory.matching(text))
-                order.sorted(values)
+                order.sorted(values.filter {order.hidden(it.name)==showHidden})
             }
+            hiddenToggle.visibility=if(order.hasHidden())View.VISIBLE else View.GONE
+            hiddenToggle.text=if(showHidden)"Visibili" else "Nascoste"
             results.text = when {
                 text.isBlank() && selected == null && current != null -> "$current · 0 titoli"
                 entries.isEmpty() -> "Nessun risultato"
@@ -193,11 +202,22 @@ internal class VideoCategoryPicker(
 
     private fun options(value: VideoCategory) {
         val choices = CatalogPanelStyle.column(activity, mobile, value.label) { host.back() }
+        val commands=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL}
         val unpin = order.pinned(value.name)
-        choices.addView(CatalogPanelStyle.button(activity, mobile, if (unpin) "Non tenere in alto" else "Fissa in alto") {
-            order.toggle(value.name)
+        commands.addView(CatalogPanelStyle.button(activity, mobile, if (unpin) "Non tenere in alto" else "Fissa in alto") {
+            order.toggle(value.name);orderingChanged()
             host.back()
             filter(restore = true)
+        })
+        if(unpin)for(delta in listOf(-1,1)) {
+            commands.addView(CatalogPanelStyle.button(activity,mobile,if(delta<0)"Sposta su" else "Sposta giù") {
+                order.move(value.name,delta);orderingChanged();host.back();filter(restore=true)
+            })
+        }
+        commands.addView(CatalogPanelStyle.button(activity,mobile,if(order.hidden(value.name))"Rendi visibile" else "Nascondi dal menu") {
+            order.hide(value.name);orderingChanged()
+            if(!order.hasHidden())showHidden=false
+            host.back();filter(restore=true)
         })
         val picker = ContinuousPicker<VideoCategoryOrigin>(activity, scope, mobile, { origin ->
             "${sourceName(origin.source)} · ${origin.name} · ${videoCount(origin.count)}"
@@ -205,7 +225,12 @@ internal class VideoCategoryPicker(
             host.back()
             apply(value, origin)
         }
-        if (!genres && value.origins.isNotEmpty()) {
+        val origins=!genres && value.origins.isNotEmpty()
+        val scrolling=android.widget.ScrollView(activity).apply {addView(commands)}
+        choices.addView(scrolling,LinearLayout.LayoutParams(-1,if(origins)
+            activity.dp(minOf(48*commands.childCount, (activity.resources.configuration.screenHeightDp-110).coerceAtLeast(100)/2))
+            else -2))
+        if (origins) {
             choices.addView(TvStyle.text(activity, "Scegli un gruppo dalla lista", 16f, TvStyle.muted))
             choices.addView(picker.view, LinearLayout.LayoutParams(-1, 0, 1f))
             picker.bind(value.name) { offset -> value.origins.drop(offset).take(50) to value.origins.size }

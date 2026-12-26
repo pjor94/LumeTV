@@ -50,6 +50,56 @@ class VideoMetadataRepositoryTest {
         VideoMetadataRepository(context,repo,api,VideoMetadataStore(context),clock::get).also {opened+=it}
     private suspend fun resolved(meta:VideoMetadataRepository,input:VideoLookup)=withTimeout(5000) {meta.observe(input).first {it.status!=VideoMetadataStatus.LOADING}}
 
+    @Test fun `catalog exposes only associated local facts and preserves discovery while offline`() {
+        val input=VideoLookup("s","i:id",1,VodLookupQuery("Orizzonte",VodMediaType.MOVIE,2023))
+        val match=VideoStoredMatch(42,emptyList(),true,false,Long.MAX_VALUE)
+        val data=TmdbMetadata(42,VodMediaType.MOVIE,"Orizzonte",2023,"Una storia",
+            cast=listOf("Anna Rossi"),runtimeMinutes=112,people=listOf(TmdbPerson(33,"Anna Rossi","Nora","/anna.jpg")),
+            collectionId=21,collectionName="La saga",relatedIds=listOf(43,44),rating=8.4,votes=144,popularity=12.5)
+        VideoMetadataStore(context).use {store->
+            store.save(input,match,data,1){true}
+            assertTrue(store.catalogFacts("other").isEmpty())
+            val facts=store.catalogFacts("s").single()
+            assertEquals("i:id",facts.key)
+            assertEquals(listOf(33),facts.peopleIds)
+            assertEquals(21,facts.collectionId)
+            assertEquals(112*60_000L,facts.duration)
+            assertEquals(data,store.details(VodMediaType.MOVIE,42)?.value)
+            val previous=store.associated("s")
+            store.save(input.copy(key="i:other"),match.copy(id=43),data.copy(id=43),2){true}
+            val changed=store.associated("s",previous)
+            assertSame(previous.getValue(input.key),changed.getValue(input.key))
+            assertEquals(2,changed.size)
+            store.save(input,match.copy(id=null,excluded=true),null,2){true}
+            assertEquals("i:other",store.catalogFacts("s").single().key)
+        }
+    }
+
+    @Test fun `version one metadata remains searchable offline without rewriting the payload`() {
+        val query=VodLookupQuery("Orizzonte",VodMediaType.MOVIE,2023)
+        val input=VideoLookup("s","i:id",1,query)
+        val original="""{"id":42,"type":"MOVIE","title":"Orizzonte","year":2023,"runtime":112,"cast":["Anna Rossi"],"directors":["Ada Bianchi"],"genres":["Commedia"]}"""
+        context.openOrCreateDatabase("video-metadata.sqlite",Context.MODE_PRIVATE,null).use {db->
+            db.execSQL("CREATE TABLE matches(source TEXT,local_key TEXT,fingerprint TEXT,kind TEXT,tmdb_id INTEGER,manual INTEGER,excluded INTEGER,candidates TEXT,expires INTEGER,updated INTEGER,PRIMARY KEY(source,local_key))")
+            db.execSQL("CREATE TABLE details(kind TEXT,tmdb_id INTEGER,language TEXT,payload TEXT,expires INTEGER,updated INTEGER,PRIMARY KEY(kind,tmdb_id,language))")
+            db.execSQL("INSERT INTO matches VALUES('s','i:id',?,'MOVIE',42,1,0,'[]',0,1)",arrayOf(query.fingerprint))
+            db.execSQL("INSERT INTO details VALUES('MOVIE',42,'it-IT',?,0,1)",arrayOf(original))
+            db.version=1
+        }
+        VideoMetadataStore(context).use {store->
+            assertTrue(store.match(input)!!.manual)
+            val fact=store.catalogFacts("s").single()
+            assertEquals(listOf("Ada Bianchi","Anna Rossi"),fact.people)
+            assertEquals(listOf("Commedia"),fact.genres)
+            assertEquals(112*60_000L,fact.duration)
+            store.readableDatabase.rawQuery("SELECT payload,catalog FROM details",null).use {c->
+                assertTrue(c.moveToFirst())
+                assertEquals(original,c.getString(0))
+                assertTrue(c.isNull(1))
+            }
+        }
+    }
+
     @Test fun `metadata is reused across repository restarts and playback duration stays local`()=runBlocking {
         val (repo,item)=fixture();val input=repo.videoLookup(item)!!;val api=Api()
         val one=metadata(repo,api);assertEquals(VideoMetadataStatus.READY,resolved(one,input).status)
@@ -60,6 +110,25 @@ class VideoMetadataRepositoryTest {
         assertEquals("Una storia italiana",resolved(two,input).details!!.overview)
         assertEquals(0,offline.searches.get());assertEquals(0,offline.downloads.get())
     }
+    @Test fun `reusing an id for a different title cannot leak old cast into the catalog`()=runBlocking {
+        val (repo,item)=fixture()
+        val service=metadata(repo,Api())
+        val input=repo.videoLookup(item)!!
+        val previous=service.catalogVersion("other")
+        resolved(service,input)
+        assertTrue(service.catalogVersion(item.source)>0L)
+        assertEquals(previous,service.catalogVersion("other"))
+        val store=PersonalPlaylistStore(File(context.filesDir,"personal-playlists"))
+        val stored=store.read(item.source)!!
+        val cancelled=android.os.CancellationSignal().apply {cancel()}
+        assertTrue(runCatching {service.catalogFacts(stored,store,input.epoch,cancelled)}.exceptionOrNull() is android.os.OperationCanceledException)
+        assertEquals(listOf("Anna Rossi"),service.catalogFacts(stored,store,input.epoch).single().people)
+        android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,0).use {db->
+            db.execSQL("UPDATE records SET payload=replace(payload,'Orizzonte','Altro film') WHERE id=?",arrayOf(item.id))
+        }
+        assertTrue(service.catalogFacts(stored,store,input.epoch+1).isEmpty())
+    }
+
     @Test fun `playlist replacement preserves the mapping for the same reconciled title`()=runBlocking {
         val (repo,item)=fixture();val api=Api();val meta=metadata(repo,api)
         resolved(meta,repo.videoLookup(item)!!)

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0 · Una libreria Video su misura — 2026-12-26
+
+### Grandi liste su TV e smartphone
+
+- I primi titoli restano selezionabili mentre si prepara l’indice Video. Un aggiornamento del formato riutilizza il catalogo esistente durante la migrazione. Le riaperture con la stessa lista riusano l’indice su disco.
+- La home carica le raccolte aggiuntive quando diventano visibili. Le anteprime, la ricerca e i risultati paginati rispettano il profilo attivo.
+
+### Trova il titolo giusto
+
+- Da **Ordina** scegli l’anno di uscita in entrambe le direzioni, il titolo, la durata, il voto, la popolarità o l’ordine della lista. L’anno di uscita e la data di aggiunta sono distinti. I dati mancanti vanno in fondo.
+- **Filtri → Anno e altri filtri** permette di combinare anno, intervallo, durata, stato di visione, qualità, lingua, voto, cast e regia. Controlla il conteggio e salva la selezione come raccolta.
+- Prova a scrivere **commedie anni 90** e conferma la ricerca. Puoi usare la voce sui dispositivi compatibili e gestire le ricerche recenti. Le categorie fissate si possono spostare e quelle meno utili nascondere.
+
+### Scegli cosa guardare
+
+- Personalizza le righe della home Video, riprendi un film o passa alla prossima puntata. Puoi seguire una serie e salvare anche singoli episodi.
+- La scheda propone versioni alternative, persone, saghe e titoli simili quando i dati lo consentono. La disponibilità dipende dalle playlist e dai metadati associati.
+- I profili separano preferiti, raccolte e avanzamenti Video. Un profilo bambini apre solo le categorie Video consentite. La sincronizzazione tra profili adulti è facoltativa e si avvia manualmente tra telefono e TV abbinati.
+
 ## 0.13.0 · Video, ricerca e categorie — 2026-12-25
 
 ### Video si apre mentre la lista è ancora in preparazione

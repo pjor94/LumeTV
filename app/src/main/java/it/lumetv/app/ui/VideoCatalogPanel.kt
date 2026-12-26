@@ -37,10 +37,16 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private val work=CoroutineScope(scope.coroutineContext+jobs)
     private val history=PersonalPlaybackStore.get(activity)
     private val online=repository.videoMetadata
+    private val profiles=VideoProfiles.get(activity)
+    private val prefs get()=profiles.prefs
+    private val menus=VideoMenu(activity,mobile,work)
+    private var layoutVersion=0L
+    private var homeOptions:List<Pair<String,String>> = emptyList()
+    private var voiceLauncher:androidx.activity.result.ActivityResultLauncher<android.content.Intent>?=null
     // Home owns the source only. Each grid carries its own complete search and filter state.
     private var base=VideoQuery(source=saved?.getString("video_source"),details=false)
-    private val groupOrder=VideoCategoryOrder(activity)
-    private val genreOrder=VideoCategoryOrder(activity,genres=true)
+    private var groupOrder=VideoCategoryOrder(activity)
+    private var genreOrder=VideoCategoryOrder(activity,genres=true)
     private var categoriesKey:Any?=null
     private var categories:List<VideoCategory> = emptyList()
     private val arrivalsSource = MutableStateFlow(base.source)
@@ -64,7 +70,11 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         if(!mobile)contentDescription="Torna ai video"
     }
     private val searchButton=if(mobile)button("Cerca",::toggleSearch) else TvVideoStyle.action(activity,"Cerca",R.drawable.ic_mobile_search,choose=::toggleSearch)
-    private val filterButton=button("Filtri"){filtersOpen=!filtersOpen;navigation()}
+    private fun headerAction(label:String,action:()->Unit)=
+        if(mobile)button(label,action) else TvVideoStyle.action(activity,label,choose=action)
+    private val filterButton=headerAction("Filtri"){filtersOpen=!filtersOpen;navigation()}.apply {
+        setOnLongClickListener {menus.filters(commitSearch(),repository,::applyQuery);true}
+    }
     private val search:EditText=CatalogPanelStyle.search(activity,"Cerca un video") {
         if(!binding) {
             searchJob?.cancel()
@@ -93,7 +103,11 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private val categoryButtons=linkedMapOf<String,TextView>()
     private val sourceButton=button("Tutte le liste"){chooseSource()}
     private val genreButton=button("Generi"){chooseGroup(genres=true)}
-    private val orderButton=button("Ordine della lista"){chooseOrder()}
+    private val orderButton=headerAction("Ordina"){chooseOrder()}.apply {tag="video_order"}
+    private val searchTools=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL}
+    private val searchToolsScroll=HorizontalScrollView(activity).apply {
+        isHorizontalScrollBarEnabled=false;visibility=View.GONE;addView(searchTools)
+    }
     private val activeFilters=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL}
     private val summary=HorizontalScrollView(activity).apply {
         isHorizontalScrollBarEnabled=false
@@ -122,12 +136,23 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         if(mobile)header.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         else header.addView(tabs,LinearLayout.LayoutParams(0,activity.dp(44),1f))
         header.addView(searchButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)))
-        header.addView(filterButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)))
+        header.addView(orderButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)).apply {if(!mobile)marginStart=activity.dp(6)})
+        if(mobile)listOf(orderButton,searchButton,filterButton).forEach {
+            it.setPadding(activity.dp(7),0,activity.dp(7),0)
+            it.minimumWidth=activity.dp(48)
+        }
+        header.addView(filterButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)).apply {if(!mobile)marginStart=activity.dp(6)})
         view.addView(header,LinearLayout.LayoutParams(-1,-2))
         if(!mobile)view.addView(title,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(6);bottomMargin=activity.dp(5)})
         view.addView(search,LinearLayout.LayoutParams(-1,activity.dp(48)).apply {topMargin=activity.dp(6)})
+        view.addView(searchToolsScroll,LinearLayout.LayoutParams(-1,activity.dp(if(mobile)48 else 38)))
         val controls=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL}
-        controls.addView(sourceButton);controls.addView(genreButton);controls.addView(orderButton)
+        controls.addView(button("Anno e altri filtri"){
+            menus.filters(commitSearch(),repository,::applyQuery)
+        }.apply {tag="video_advanced_filters"})
+        controls.addView(genreButton);controls.addView(sourceButton)
+        controls.addView(button("Salva raccolta"){saveCollection()})
+        controls.addView(button("Profili"){profileMenu()})
         controls.addView(button("Azzera filtri"){applyQuery(filteredQuery().allVideos())})
         filters.addView(HorizontalScrollView(activity).apply {isHorizontalScrollBarEnabled=false;addView(controls)},LinearLayout.LayoutParams(-1,activity.dp(48)))
         view.addView(filters)
@@ -142,13 +167,21 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             if(mobile)categories.addView(control)
             else categories.addView(control,LinearLayout.LayoutParams(-2,activity.dp(37)).apply {marginEnd=activity.dp(5)})
         }
-        category("Tutti"){applyQuery(filteredQuery().inCollection(null))}
-        category("Film"){applyQuery(filteredQuery().inCollection(VodKind.MOVIE))}
-        category("Serie"){applyQuery(filteredQuery().inCollection(VodKind.EPISODE))}
+        fun selectType(type:VodKind?) {
+            val current=filteredQuery()
+            val next=current.changeType(type)
+            applyQuery(if(type==null && !next.isScoped && next.text.isEmpty())next.copy(order=VideoOrder.PLAYLIST)
+                else VideoRules.preferred(prefs,if(current.kind==type || current.text.isNotBlank())next else next.copy(order=VideoOrder.PLAYLIST)))
+        }
+        category("Tutti"){selectType(null)}
+        category("Film"){selectType(VodKind.MOVIE)}
+        category("Serie"){selectType(VodKind.EPISODE)}
         if(mobile)category(ALL_CATEGORIES){chooseGroup()}
-        category("La mia lista"){applyQuery(filteredQuery().inCollection(null, VideoShelf.SAVED))}
+        category("La mia lista"){applyQuery(VideoRules.preferred(prefs,filteredQuery().toggleSaved()))}
         if(!mobile)category(ALL_CATEGORIES){chooseGroup()}
+        category("Raccolte"){collectionsMenu()}
         category(ARRIVALS_LABEL,::showArrivals)
+        if(!mobile)category("Profili"){profileMenu()}
         tabs.addView(categories)
         if(mobile)view.addView(tabs,LinearLayout.LayoutParams(-1,activity.dp(48)))
         view.addView(summary,LinearLayout.LayoutParams(-1,activity.dp(if(mobile)48 else 38)));view.addView(status)
@@ -163,10 +196,11 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 if(index==legacyEpisodes)continue
                 if(route.getString("kind")=="grid")grid(readQuery(route),route.getString("label","Video"),saved=route)
                 else if(route.getString("kind")=="detail") {
-                    val item=repository.videos(VideoQuery(source=route.getString("source"),id=route.getString("id"),collapseSeries=false,limit=1)).rows.firstOrNull()
+                    val showHidden=currentQuery().hiddenOnly
+                    val item=repository.videos(VideoQuery(source=route.getString("source"),id=route.getString("id"),collapseSeries=false,limit=1,includeHidden=showHidden)).rows.firstOrNull()
                     if(item!=null) {
                         val key=route.getString("series").orEmpty()
-                        val restored=if(key.isNotEmpty())repository.videos(VideoQuery(source=item.source,series=key,limit=1)).rows.firstOrNull() ?: item else item
+                        val restored=if(key.isNotEmpty())repository.videos(VideoQuery(source=item.source,series=key,limit=1,includeHidden=showHidden)).rows.firstOrNull() ?: item else item
                         val oldSeriesRoute=routes.getOrNull(index+1)?.takeIf {next->
                             !mobile && restored.isSeries && next.getString("kind")=="grid" &&
                                 readQuery(next).let {it.series==restored.series && it.source==restored.source}
@@ -191,7 +225,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             else if(host.isOpen)refresh()
         }}
         work.launch {
-            combine(arrivalsSource, repository.videoCatalogVersion) { source, version -> source to version }
+            combine(arrivalsSource, repository.videoCatalogVersion, profiles.active) { source, version, _ -> source to version }
                 .collectLatest { (source, version) ->
                     if (arrivalsSource.value != source || repository.videoCatalogVersion.value != version) return@collectLatest
                     val query = arrivalsQuery(source)
@@ -235,7 +269,40 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private fun toggleSearch() {
         if(search.visibility==View.VISIBLE)closeSearch() else editSearch()
     }
+    private fun speak() {
+        hideKeyboard()
+        try {
+            val launcher=voiceLauncher ?: activity.activityResultRegistry.register("vod_voice",
+                androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {result->
+                if(disposed || !host.isOpen || result.resultCode!=android.app.Activity.RESULT_OK)return@register
+                val value=result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()?.trim()?.takeIf {it.isNotBlank()} ?: return@register
+                syncSearch(value.take(300));applyQuery(filteredQuery());submitSearch()
+            }.also {voiceLauncher=it}
+            launcher.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT,"Cerca un film, una serie o una persona"))
+        } catch(_:android.content.ActivityNotFoundException){menus.toast("Ricerca vocale non disponibile. Usa la tastiera.")}
+        catch(_:SecurityException){menus.toast("Ricerca vocale non autorizzata sul dispositivo.")}
+    }
+    private fun searchActions() {
+        searchTools.removeAllViews()
+        fun action(label:String,click:()->Unit) {
+            searchTools.addView(button(label,click).apply {maxWidth=activity.dp(224)},LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 38)))
+        }
+        action("Voce",::speak)
+        action("Cast e regia") {
+            menus.prompt("Cast e regia","Nome della persona",search.text.toString(),"Cerca") {name->
+                val q=filteredQuery().copy(text="",person=name,personId=null)
+                search.visibility=View.GONE;hideKeyboard();applyQuery(q)
+            }
+        }
+        val history=VideoRules.history(prefs)
+        history.forEach {value->action(value){syncSearch(value);applyQuery(filteredQuery());submitSearch()}}
+        if(history.isNotEmpty())action("Cancella cronologia"){VideoRules.clearHistory(prefs);searchActions()}
+    }
     private fun editSearch() {
+        searchActions()
         search.visibility=View.VISIBLE
         search.requestFocus()
         search.setSelection(search.length())
@@ -254,7 +321,14 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     }
     private fun submitSearch() {
         hideKeyboard()
-        commitSearch()
+        val raw=commitSearch()
+        VideoRules.remember(prefs,raw.text)
+        val intent=VideoPhrase.parse(raw)
+        if(intent!=null) {
+            search.visibility=View.GONE
+            syncSearch("")
+            applyQuery(intent)
+        }
         if(!mobile)screens.lastOrNull()?.firstResult?.invoke()
     }
     // A selector opened during the typing delay must operate on the visible text, even if dismissed.
@@ -283,11 +357,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         sourceButton.contentDescription="Lista dei video: ${sourceButton.text}"
         genreButton.text=q.genre ?: "Generi"
         genreButton.contentDescription="Genere: ${genreButton.text}"
-        orderButton.text=when(q.order){
-            VideoOrder.PLAYLIST->if(q.text.isBlank())"Ordine della lista" else "Pertinenza"
-            VideoOrder.TITLE->"Titolo A–Z"
-            VideoOrder.ADDED->"Aggiunti di recente"
-        }
+        orderButton.contentDescription="Ordina · "+q.order.label(q)
+        searchToolsScroll.visibility=if(search.visibility==View.VISIBLE && !compact)View.VISIBLE else View.GONE
         activeFilters.removeAllViews()
         fun removable(label:String,description:String,remove:()->Unit) {
             val control=button(label,remove).apply {
@@ -308,7 +379,23 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         q.source?.let {removable(sourceName(it),"Rimuovi lista ${sourceName(it)}"){applyQuery(filteredQuery().copy(source=null))}}
         group?.let {removable(it,"Rimuovi categoria $it"){applyQuery(filteredQuery().withoutCategory())}}
         q.genre?.let {removable(it,"Rimuovi genere $it"){applyQuery(filteredQuery().copy(genre=null))}}
-        if(q.order!=VideoOrder.PLAYLIST)removable(orderButton.text.toString(),"Ripristina ordinamento"){applyQuery(filteredQuery().copy(order=VideoOrder.PLAYLIST))}
+        if(q.order!=VideoOrder.PLAYLIST)removable(q.order.label(q),"Ripristina ordinamento"){
+            val next=filteredQuery().copy(order=VideoOrder.PLAYLIST);VideoRules.rememberOrder(prefs,next);applyQuery(next)
+        }
+        fun chip(value:String?,clear:VideoQuery.()->VideoQuery) {
+            if(value!=null)removable(value,"Rimuovi $value"){applyQuery(filteredQuery().clear())}
+        }
+        chip(q.periodLabel()){copy(yearFrom=null,yearTo=null,unknownYear=false)}
+        chip(q.durationLabel()){copy(minMinutes=null,maxMinutes=null,maxRemainingMinutes=null)}
+        chip(q.watchState?.label()){copy(watchState=null)}
+        chip(q.quality){copy(quality=null)}
+        chip(q.language?.uppercase()){copy(language=null)}
+        chip(q.minRating?.let {"★ $it+"}){copy(minRating=null)}
+        chip(q.person ?: q.personId?.let {"Persona"}){copy(person=null,personId=null)}
+        chip(q.collectionId?.let {"Saga"}){copy(collectionId=null)}
+        chip("Correlati".takeIf {q.tmdbIds.isNotEmpty()}){copy(tmdbIds=emptyList())}
+        chip("La mia lista".takeIf {q.savedOnly || q.shelf==VideoShelf.SAVED}){toggleSaved()}
+        chip("Nascosti".takeIf {q.hiddenOnly}){copy(hiddenOnly=false,includeHidden=false)}
         if(q.text.isNotBlank() && search.visibility!=View.VISIBLE)removable("Ricerca: ${q.text}","Cancella ricerca ${q.text}"){applyQuery(q.refine(""))}
         val show=activeFilters.childCount>0 && !filtersOpen && screens.lastOrNull()?.kind!="detail" && q.series==null
         summary.visibility=if(show)View.VISIBLE else View.GONE
@@ -345,6 +432,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 view.addView(tabs,view.indexOfChild(summary),LinearLayout.LayoutParams(-1,activity.dp(48)))
             }
         }
+        orderButton.visibility=if(detail)View.GONE else View.VISIBLE
         tabs.visibility=if(detail)View.GONE else View.VISIBLE
         if(!detail) {
             syncSearch(current.query.text)
@@ -355,19 +443,20 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }
         updateCategoryVisibility()
         filters.visibility=if(!detail && filtersOpen)View.VISIBLE else View.GONE
-        if(detail)search.visibility=View.GONE
+        if(detail){search.visibility=View.GONE;searchToolsScroll.visibility=View.GONE}
         if(!mobile)title.visibility=if(!detail && current.kind=="grid" && current.query.group==null)View.VISIBLE else View.GONE
         if(!detail){
             val selected=when {
                 current.query.shelf==VideoShelf.ARRIVALS->ARRIVALS_LABEL
-                current.query.shelf==VideoShelf.SAVED->"La mia lista"
+                current.query.shelf==VideoShelf.SAVED && current.query.kind==null->"La mia lista"
                 current.query.shelf==VideoShelf.CONTINUE->null
                 current.query.kind==VodKind.MOVIE->"Film"
                 current.query.kind==VodKind.EPISODE->"Serie"
                 else->"Tutti"
             }
             categoryButtons.forEach {(label,control)->
-                val active=label==selected || label==ALL_CATEGORIES && current.query.group!=null
+                val active=label==selected || label==ALL_CATEGORIES && current.query.group!=null ||
+                    label=="La mia lista" && (current.query.savedOnly || current.query.shelf==VideoShelf.SAVED)
                 if(mobile) {
                     control.isSelected=active
                     control.background=MobileStyle.ripple(activity,active)
@@ -406,18 +495,43 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }
         var focusedKey=saved?.getString("focus_key")
         var featured:VideoItem?=null
-        val hero=if(mobile)null else TvVideoHero(activity){featured?.let {details(it)}}
+        fun playFeatured() {
+            val item=featured ?: return
+            if(!item.isSeries)play(item,false)
+            else work.launch {
+                val target=try {repository.seriesPlaybackTarget(item)}catch(e:CancellationException){throw e}
+                    catch(_:Exception){null}
+                if(featured==item && list.isShown) {
+                    if(target==null)details(item) else play(target,false)
+                }
+            }
+        }
+        val hero=if(mobile)null else TvVideoHero(activity,::playFeatured){featured?.let {details(it)}}
+        val phoneHero=if(!mobile)null else PhoneVideoHero(activity,::playFeatured){featured?.let {details(it)}}
+        var hiddenRows=VideoRules.hidden(prefs)
+        var order=VideoRules.layout(prefs)
         var featuredSignature:String?=null
         var featuredJob:Job?=null
         var offerEntryFocus=hero!=null && focusedKey==null
+        // New rows can arrive above RecyclerView's current anchor while Android is rotating.
+        // Keep the spotlight at the top until the viewer actually starts browsing.
+        var keepFirst=mobile && saved==null
+        fun alignFirst() {
+            if(keepFirst && list.isShown && (list.adapter?.itemCount ?: 0)>0)
+                (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0,0)
+        }
+        if(mobile)list.addOnLayoutChangeListener {_,left,_,right,_,oldLeft,_,oldRight,_->
+            if(keepFirst && right-left!=oldRight-oldLeft)list.post {alignFirst()}
+        }
         lateinit var screen:Screen
         lateinit var adapter:VideoShelfAdapter
         val pending=mutableMapOf<String,Job>()
+        var rawRows:List<VideoShelfRow> = emptyList()
         var catalogVersion=repository.videoCatalogVersion.value
         var loadedKey:Any?=null;var restored=saved==null;var seenHistory=history.version.value
-        fun key():Any=listOf(repository.videoCacheKey(base),repository.videoFavoritesVersion.value,groupOrder.priority())
+        fun key():Any=listOf(repository.videoCacheKey(base),repository.videoFavoritesVersion.value,groupOrder.priority(),layoutVersion)
         fun highlight(item:VideoItem,immediate:Boolean=false) {
-            val header=hero ?: return
+            if(hero==null && phoneHero==null)return
             if(screen!==screens.lastOrNull())return
             featured=item
             val target=activity.dp(700)
@@ -427,7 +541,9 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             featuredSignature=signature
             featuredJob?.cancel()
             // The Details action and displayed title always describe the same selection.
-            header.bind(item.displayTitle,metadata(item),item.description)
+            hero?.bind(item.displayTitle,metadata(item),item.description,item.resume>0)
+            phoneHero?.bind(item,metadata(item))
+            phoneHero?.artwork(null)
             featuredJob=work.launch {
                 if(!immediate && !first)delay(185)
                 val detail=try {if(item.detailsLoaded)item else repository.videoDetails(item) ?: item}
@@ -437,19 +553,25 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     catch(cancelled:CancellationException){throw cancelled}
                     catch(_:Exception){null} else null
                 if(featuredSignature==signature && screen===screens.lastOrNull()){
-                    header.bind(detail.displayTitle,metadata(detail,cached),detail.description.ifBlank {cached?.overview.orEmpty()})
-                    if(backdrop!=null)loadBackdrop(detail,target) { bitmap->
-                        if(featuredSignature==signature && screen===screens.lastOrNull())backdrop.artwork(bitmap,true)
+                    hero?.bind(detail.displayTitle,metadata(detail,cached),detail.description.ifBlank {cached?.overview.orEmpty()},detail.resume>0)
+                    phoneHero?.bind(detail,metadata(detail,cached))
+                    if(backdrop!=null || phoneHero!=null)loadBackdrop(detail,target) { bitmap->
+                        if(featuredSignature==signature && screen===screens.lastOrNull()) {
+                            backdrop?.artwork(bitmap,true)
+                            phoneHero?.artwork(bitmap)
+                        }
                     }
                 }
             }
         }
-        fun publishRows(rows:List<VideoShelfRow>,complete:Boolean=false) {
+        fun publishRows(input:List<VideoShelfRow>,complete:Boolean=false) {
+            rawRows=input
+            val rows=arrangeVideoRows(input,order,hiddenRows)
             val firstRow=rows.firstOrNull {it.page.rows.isNotEmpty()}
-            if(firstRow!=null && hero!=null){
+            if(firstRow!=null && (hero!=null || phoneHero!=null)){
                 val candidate=firstRow.page.rows.first()
                 val selected=featured
-                if(selected==null || complete && rows.none {row->row.loading || row.page.rows.any {it.key==selected.key}})
+                if(selected==null || mobile && selected.key!=candidate.key || complete && rows.none {row->row.loading || row.page.rows.any {it.key==selected.key}})
                     highlight(candidate,immediate=true)
                 if(offerEntryFocus && host.isOpen){
                     offerEntryFocus=false
@@ -465,6 +587,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 backdrop?.artwork(null,true)
             }
             adapter.submit(rows)
+            if(keepFirst)alignFirst()
         }
         fun fetch(row:VideoShelfRow) {
             if(screen!==screens.lastOrNull() || pending[row.key]?.isActive==true)return
@@ -473,17 +596,26 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 try {
                     val page=repository.videoPreview(row.query)
                     if(screen===screens.lastOrNull()) {
-                        val next=adapter.rows.toMutableList();val index=next.indexOfFirst {it.key==row.key}
+                        val next=rawRows.toMutableList();val index=next.indexOfFirst {it.key==row.key && it.query==row.query}
                         if(index>=0){if(page.rows.isEmpty())next.removeAt(index) else next[index]=row.copy(page=page,loading=false);publishRows(next)}
                     }
-                }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){/* Other collections remain usable; reopening retries this shelf. */}
+                }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){
+                    if(screen===screens.lastOrNull()){
+                        publishRows(rawRows.filterNot {it.key==row.key && it.loading})
+                        loadedKey=null
+                    }
+                }
             }
         }
         adapter=VideoShelfAdapter(activity,mobile,artwork,{item,row->
             restored=true;focusedKey=item.key
-            if(!mobile && row.query.shelf==VideoShelf.CONTINUE && item.resume>0)play(item,false) else details(item)
-        },{row->restored=true;row.query.group?.let(groupOrder::visit);grid(row.query,row.title)},{item->focusedKey=item.key;highlight(item)},::fetch,
-            interact={restored=true;offerEntryFocus=false},featured=hero)
+            if(!mobile && row.query.shelf==VideoShelf.CONTINUE && item.resume>0) {
+                adapter.restoreFocusKey=item.key
+                adapter.restoreFocusShelf=row.key
+                play(item,false)
+            } else details(item)
+        },{row->restored=true;row.query.group?.let(groupOrder::visit);grid(if(row.key in setOf("movies","series","saved","continue"))VideoRules.preferred(prefs,row.query) else row.query,row.title)},{item->focusedKey=item.key;highlight(item)},::fetch,
+            interact={restored=true;offerEntryFocus=false},featured=hero ?: phoneHero)
         if(!mobile)adapter.restoreFocusKey=focusedKey
         adapter.restore(saved);list.adapter=adapter
         screen=Screen("home",list);push(screen)
@@ -511,11 +643,11 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     backdrop.homeVisibility(fraction)
                 }
             }
-            override fun onScrollStateChanged(view:RecyclerView,state:Int){if(state==RecyclerView.SCROLL_STATE_DRAGGING)restored=true}
+            override fun onScrollStateChanged(view:RecyclerView,state:Int){if(state!=RecyclerView.SCROLL_STATE_IDLE){restored=true;keepFirst=false}}
         })
         list.addOnItemTouchListener(object:RecyclerView.SimpleOnItemTouchListener(){
             override fun onInterceptTouchEvent(view:RecyclerView,event:android.view.MotionEvent):Boolean {
-                if(event.actionMasked==android.view.MotionEvent.ACTION_DOWN)restored=true
+                if(event.actionMasked==android.view.MotionEvent.ACTION_DOWN){restored=true;keepFirst=false}
                 return false
             }
         })
@@ -531,23 +663,15 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         screen.onShow={adapter.resume(list);featured?.let {highlight(it,immediate=true)}}
         screen.dispose={pending.values.forEach(Job::cancel);list.adapter=null}
         screen.historyChanged={
-            screen.watchLoad?.cancel();screen.watchLoad=work.launch {
-                try {
-                    val query=base.copy(shelf=VideoShelf.CONTINUE,collapseSeries=false)
-                    val page=repository.videoPreview(query)
-                    if(screen===screens.lastOrNull()) {
-                        val rows=adapter.rows.map {row->row.copy(page=repository.videoPositions(row.page))}.toMutableList();val index=rows.indexOfFirst {it.key=="continue"}
-                        val row=VideoShelfRow("continue","Continua a guardare",query,page,true)
-                        when {page.rows.isNotEmpty() && index>=0->rows[index]=row;page.rows.isNotEmpty()->rows.add(0,row);index>=0->rows.removeAt(index)}
-                        publishRows(rows,complete=true);seenHistory=history.version.value
-                    }
-                }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){}
-            }
+            // Re-evaluate only history-dependent rules. Cached static shelves are restored together.
+            loadedKey=null
+            screen.refresh()
         }
         screen.refresh=refresh@ {
             val epoch=key()
             if(loadedKey==epoch) {if(seenHistory!=history.version.value)screen.historyChanged();screen.onShow();return@refresh}
             screen.load?.cancel()
+            pending.values.forEach(Job::cancel);pending.clear()
             if(catalogVersion!=repository.videoCatalogVersion.value) {
                 catalogVersion=repository.videoCatalogVersion.value
                 screen.watchLoad?.cancel()
@@ -557,26 +681,36 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
             screen.load=work.launch {
                 val request=base
+                hiddenRows=VideoRules.hidden(prefs)
+                val preferred=VideoRules.layout(prefs)
+                val rules=VideoRules.collections(prefs)
+                order=preferred
                 val shelves=buildList {
                     fun shelf(id:String,label:String,q:VideoQuery,wide:Boolean=false) {
                         add(VideoShelfRow(id,label,q,VideoPage(emptyList(),0,false),wide))
                     }
                     shelf("continue","Continua a guardare",request.copy(shelf=VideoShelf.CONTINUE,collapseSeries=false),true)
-                    shelf("saved","La mia lista",request.copy(shelf=VideoShelf.SAVED))
+                    shelf("next","Prossima puntata",request.copy(shelf=VideoShelf.NEXT,collapseSeries=false),true)
+                    shelf("saved","La mia lista",VideoRules.preferred(prefs,request.copy(shelf=VideoShelf.SAVED)))
                     if(request.group==null)shelf("arrivals",ARRIVALS_LABEL,arrivalsQuery().copy(text=request.text))
                     shelf("movies","Film",request.copy(kind=VodKind.MOVIE))
                     shelf("series","Serie",request.copy(kind=VodKind.EPISODE))
                     shelf("all","Dalle tue liste",request)
                 }
+                homeOptions=shelves.map {it.key to it.title}
+                // Keep the active row and its nested RecyclerView attached during history refresh.
+                // Otherwise a partial cache hit removes the selected card before it can regain focus.
+                val refreshing=adapter.rows.any {it.page.rows.isNotEmpty()}
                 val rows=mutableListOf<VideoShelfRow>()
                 val missing=mutableListOf<VideoShelfRow>()
                 fun publish(complete:Boolean=false) {
-                    if(screen!==screens.lastOrNull() || key()!=epoch)return
+                    if(screen!==screens.lastOrNull() || key()!=epoch || refreshing && !complete)return
                     val order=shelves.map {it.key}
                     publishRows(rows.sortedBy {order.indexOf(it.key).takeIf {i->i>=0} ?: order.size},complete)
                     restoreScroll()
                 }
                 for(row in shelves) {
+                    if(row.key in hiddenRows)continue
                     val cached=repository.cachedVideos(row.query,true)
                     if(cached==null)missing+=row
                     else if(cached.rows.isNotEmpty())rows+=row.copy(page=cached)
@@ -586,12 +720,12 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 else if(adapter.rows.isEmpty())message("Carico le raccolte…")
                 val early=launch {
                     repository.initialVideoVersion.collectLatest {
-                        if(rows.isNotEmpty() || screen!==screens.lastOrNull() || key()!=epoch)return@collectLatest
+                        if(refreshing || rows.isNotEmpty() || screen!==screens.lastOrNull() || key()!=epoch)return@collectLatest
                         val previews=mutableListOf<VideoShelfRow>()
                         repository.initialVideos(request)?.let {page->
                             val films=page.rows.all {it.kind==VodKind.MOVIE}
                             val shelf=shelves.first {it.key==if(films)"movies" else "all"}
-                            previews+=shelf.copy(page=page)
+                            if(shelf.key !in hiddenRows)previews+=shelf.copy(page=page)
                             publishRows(previews.toList())
                             restoreScroll()
                         }
@@ -600,7 +734,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                             val page=try {repository.videoPreview(query)}
                                 catch(cancelled:CancellationException){throw cancelled}
                                 catch(_:Exception){continue}
-                            if(rows.isNotEmpty() || screen!==screens.lastOrNull() || key()!=epoch)return@collectLatest
+                            if(refreshing || rows.isNotEmpty() || screen!==screens.lastOrNull() || key()!=epoch)return@collectLatest
                             if(page.rows.isNotEmpty()) {
                                 previews+=VideoShelfRow("source:${source.id}",source.name,query,page)
                                 publishRows(previews.toList())
@@ -622,18 +756,39 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     rows.removeAll {it.key.startsWith("group:")}
                     val available=categoryChoices(base)
                     val groups=withContext(Dispatchers.Default) {
-                        groupOrder.sorted(available).asSequence().filterNot {it.name==VIDEO_ARRIVALS_GROUP}.take(6).toList()
+                        groupOrder.sorted(available).asSequence().filterNot {it.name==VIDEO_ARRIVALS_GROUP || groupOrder.hidden(it.name)}.take(6).toList()
                     }
-                    for(group in groups) {
-                        val query=base.inCategory(group)
-                        val cached=repository.cachedVideos(query,true)
-                        rows+=VideoShelfRow("group:${group.name}",group.label,query,cached ?: VideoPage(emptyList(),0,false),loading=cached==null)
+                    // Never start recommendation queries before the first interactive page.
+                    val seed=rows.firstOrNull {it.key=="continue" || it.key=="saved"}?.page?.rows?.firstOrNull()
+                        ?: try {
+                            if(withContext(Dispatchers.IO){history.snapshot().values.any {it.completed && !it.hidden}})
+                                repository.videoPreview(request.copy(watchState=VideoWatchState.WATCHED,
+                                    order=VideoOrder.LAST_WATCHED,collapseSeries=false)).rows.firstOrNull()
+                            else null
+                        } catch(e:CancellationException){throw e} catch(_:Exception){null}
+                    val genre=seed?.let {item->try {repository.videoDetails(item)?.genres?.firstOrNull()}
+                        catch(e:CancellationException){throw e}
+                        catch(_:Exception){null}}
+                    val suggestedGroup=groups.firstOrNull {groupOrder.pinned(it.name) || groupOrder.used(it.name)}
+                    val extra=discoveryRows(request,rules,groups,genre,suggestedGroup)
+                    val pinned=groups.filter {groupOrder.pinned(it.name)}.map {"group:"+it.name}
+                    val standard=listOf("continue","next","saved")+rules.map {"rule:"+it.name}+pinned+
+                        listOf("picks","arrivals","movies","series","released","updates","short","time","rated","unseen","again","all")
+                    order=(preferred+standard).distinct()
+                    homeOptions=(shelves+extra).map {it.key to it.title}.sortedBy {pair->
+                        order.indexOf(pair.first).takeIf {it>=0} ?: Int.MAX_VALUE
+                    }
+                    for(row in extra) {
+                        if(row.key in hiddenRows)continue
+                        val cached=repository.cachedVideos(row.query,true)
+                        if(cached==null)rows+=row
+                        else if(cached.rows.isNotEmpty())rows+=row.copy(page=cached,loading=false)
                     }
                     if(!disposed && screen===screens.lastOrNull() && key()==epoch) {
                         publish(complete=true);loadedKey=epoch;seenHistory=history.version.value
                         message(if(rows.isEmpty())"Nessun video disponibile con questi filtri. Apri Filtri per modificare la selezione." else "")
                         restoreScroll(complete=true)
-                        if(focusedKey==null)rows.firstOrNull()?.page?.rows?.firstOrNull()?.let {highlight(it)}
+                        if(featured==null)adapter.rows.firstOrNull()?.page?.rows?.firstOrNull()?.let {highlight(it)}
                     }
                 }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){if(screen===screens.lastOrNull())message("Preparazione interrotta. Premi qui per riprovare.",true)}
                 finally {early.cancel()}
@@ -642,7 +797,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         screen.refresh()
     }
     private fun grid(input:VideoQuery,label:String,replace:Boolean=false,saved:Bundle?=null,seriesItem:VideoItem?=null,seasonPage:Pair<List<Int>,Int>?=null) {
-        val query=input.copy(details=false)
+        val query=input.copy(details=mobile && input.series!=null)
         if(disposed)return
         if(replace && query.shelf==VideoShelf.ARRIVALS && screens.size>1) removeTop()
         else if(replace)while(screens.size>1)removeTop()
@@ -702,12 +857,14 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         val seasons=actualSeries?.let {series->VideoSeasonSelector(activity,mobile,::chooseSeason) {
             selectors().paged("Scegli la stagione",load={q,o->repository.videoSeasons(series,q,o)},label={VideoSeasonSelector.label(it)}) {chooseSeason(it)}
         }.also {selector->root.addView(selector,LinearLayout.LayoutParams(-1,-2));seasonPage?.let {selector.submit(it,query.season)}}}
-        val list=RecyclerView(activity).apply {tag="video_grid_results";layoutManager=GridLayoutManager(activity,if(mobile)3 else 6);itemAnimator=null;clipChildren=false;clipToPadding=false;isFocusable=true}
+        val episodeList=mobile && actualSeries!=null
+        val list=RecyclerView(activity).apply {tag="video_grid_results";layoutManager=GridLayoutManager(activity,if(episodeList)1 else if(mobile)3 else 6);itemAnimator=null;clipChildren=false;clipToPadding=false;isFocusable=true}
         val restored=saved ?: gridMemory[query.toString()]
         var focusedKey=restored?.getString("focus_key")
         var rotationKey=if(restored?.containsKey("rotation_anchor_set")==true)restored.getString("rotation_key") else focusedKey
         var resizing=false;var viewportWidth=0;var viewportHeight=0;var resizeEpoch=0
-        val posters=VideoPosterAdapter(activity,mobile,artwork,if(mobile)106 else 128,false,
+        val posters=VideoPosterAdapter(activity,mobile,artwork,if(episodeList)92 else if(mobile)106 else 128,false,
+            wide=episodeList,episodeRows=episodeList,
             choose={item->
                 focusedKey=item.key;rotationKey=item.key
                 if(!mobile && query.shelf==VideoShelf.CONTINUE && item.resume>0)play(item,false) else details(item)
@@ -720,6 +877,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         var resizeAnchor=position
         var waitingForFirst=false
         var resultsReady=false
+        val firstResults=CompletableDeferred<Unit>()
         fun focusFirst() {
             if(mobile || screen!==screens.lastOrNull() || !root.isShown)return
             waitingForFirst=!resultsReady
@@ -773,6 +931,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 count.minimumHeight=activity.dp(if(count.isFocusable)48 else 30)
                 recovery.visibility=if(posters.itemCount==0 && !loadFailed && query.series==null)View.VISIBLE else View.GONE
                 resultsReady=true
+                if(!loadFailed)firstResults.complete(Unit)
                 if(waitingForFirst)focusFirst()
             }
         }}
@@ -781,21 +940,22 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             val manager=list.layoutManager as GridLayoutManager
             val first=manager.findFirstVisibleItemPosition().coerceAtLeast(0);val last=manager.findLastVisibleItemPosition().coerceAtLeast(first)
             // Keep the pre-rotation title while Android remeasures the old card shape.
-            if(!resizing && list.width==viewportWidth && list.height==viewportHeight && posters.wide==(mobile && activity.resources.configuration.screenHeightDp<480))
+            if(!resizing && list.width==viewportWidth && list.height==viewportHeight && posters.wide==(episodeList || mobile && activity.resources.configuration.screenHeightDp<480))
                 resizeAnchor=catalog.indexOf {it.key==rotationKey}?.takeIf {it in first..last} ?: first
             catalog.viewport(first,last)
         }
             override fun onScrollStateChanged(view:RecyclerView,state:Int){if(state==RecyclerView.SCROLL_STATE_DRAGGING){rotationKey=null;resizeEpoch++;resizing=false}}
         })
         list.addOnLayoutChangeListener {_,left,topEdge,right,bottom,oldLeft,oldTop,oldRight,oldBottom->
-            val short=mobile && activity.resources.configuration.screenHeightDp<480
+            val short=episodeList || mobile && activity.resources.configuration.screenHeightDp<480
             if((right-left!=oldRight-oldLeft || bottom-topEdge!=oldBottom-oldTop || posters.wide!=short) && right>left) {
                 val manager=list.layoutManager as GridLayoutManager
                 val anchor=catalog.indexOf {it.key==rotationKey} ?: resizeAnchor
                 val epoch=++resizeEpoch;resizing=true;viewportWidth=right-left;viewportHeight=bottom-topEdge
                 val available=(right-left)/activity.resources.displayMetrics.density
                 val minimum=if(short)156 else if(mobile)if(activity.resources.configuration.fontScale>1.2f)138 else 112 else if(activity.resources.configuration.fontScale>1.2f)156 else 136
-                val columns=(available/minimum).toInt().coerceIn(2,8);val width=(available/columns).toInt()-14
+                val columns=if(episodeList)1 else (available/minimum).toInt().coerceIn(2,8)
+                val width=if(episodeList)if(available<390)82 else 116 else (available/columns).toInt()-14
                 manager.spanCount=columns;posters.width=width;posters.wide=short;posters.notifyDataSetChanged()
                 list.post {
                     if(epoch==resizeEpoch && screen in screens && list.isShown)manager.scrollToPositionWithOffset(anchor,0)
@@ -823,6 +983,23 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                         global.text="Cerca in tutti i video ($total)"
                     }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){}
                 }
+                if(query.text.length in 4..70 && !query.text.all {it.isDigit()})launch {
+                    // Corrections never replace a literal result or scan the library as Kotlin objects.
+                    firstResults.await()
+                    if(posters.itemCount!=0 || suggestion.visibility==View.VISIBLE)return@launch
+                    try {
+                        val sample=query.text.trim().take(3)
+                        val candidates=repository.videos(query.copy(text=sample,limit=50,offset=0,details=false))
+                        val closest=VideoPhrase.correction(query.text,candidates.rows.map {it.displayTitle})
+                        if(closest!=null && posters.itemCount==0 && screen===screens.lastOrNull() && suggestion.visibility!=View.VISIBLE) {
+                            suggestion.text="Intendevi $closest?"
+                            suggestion.visibility=View.VISIBLE
+                            suggestion.setOnClickListener {
+                                syncSearch(closest);applyQuery(query.refine(closest));VideoRules.remember(prefs,closest)
+                            }
+                        }
+                    }catch(e:CancellationException){throw e}catch(_:Exception){}
+                }
                 if(query.shelf!=VideoShelf.ARRIVALS)try {
                     val options=categoryChoices(query)
                     val match=withContext(Dispatchers.Default) {
@@ -830,8 +1007,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                         options.firstOrNull {it.name!=query.group && it.label.equals(query.text,true)}
                             ?: options.firstOrNull {it.name!=query.group && matches(it)}
                     }
-                    suggestion.visibility=if(match!=null)View.VISIBLE else View.GONE
                     if(match!=null) {
+                        suggestion.visibility=View.VISIBLE
                         suggestion.text="Apri categoria ${match.label}"
                         suggestion.setOnClickListener {
                             groupOrder.visit(match.name)
@@ -877,7 +1054,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private fun catalogError(list:RecyclerView)=(list.adapter as? VideoPosterAdapter)?.catalog?.hasError==true
     private fun details(item:VideoItem,saved:Bundle?=null) {
         if(disposed)return
-        val inlineSeries=!mobile && item.isSeries
+        val showingHidden=screens.lastOrNull()?.query?.hiddenOnly==true
+        val inlineSeries=!mobile && item.isSeries && !showingHidden
         val compactTv=!mobile && (activity.resources.configuration.screenHeightDp<510 || activity.resources.configuration.fontScale>1.15f)
         val scroll=if(inlineSeries)null else ScrollView(activity).apply {
             isFillViewport=true
@@ -908,11 +1086,13 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }
         val screen=Screen("detail",root,label=if(item.isSeries)"Serie" else "Dettagli",item=item);push(screen)
         backdrop?.artwork(null,false)
-        val query=if(item.isSeries)VideoQuery(source=item.source,series=item.series,limit=1) else VideoQuery(source=item.source,id=item.id,collapseSeries=false,limit=1)
+        val query=if(item.isSeries)VideoQuery(source=item.source,series=item.series,limit=1,includeHidden=showingHidden)
+            else VideoQuery(source=item.source,id=item.id,collapseSeries=false,limit=1,includeHidden=showingHidden)
         var value=repository.cachedVideos(query)?.rows?.firstOrNull() ?: item
         var target=value;var targetReady=!item.isSeries;var stamp:Any?=null;var actionStamp:Any?=null
         var nextEpisode:VideoItem?=null;var editing=false
         var seasons:Pair<List<Int>,Int>?=null
+        var targetPosition=0
         var onlineState:VideoMetadataState?=null
         var trailerPlayer:TrailerPlayerDialog?=null
         var onlineInput:VideoLookup?=null
@@ -920,10 +1100,15 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         var onlineStamp:Any?=null
         var startOnline:()->Unit={}
         var imageJob:Job?=null;var imageBinding=""
+        var backdropJob:Job?=null
         val episodesState=saved?.getBundle("video_inline_episodes")
         var firstFocus=episodesState?.getBoolean("list_focus")!=true
         var scrollPosition=saved?.getInt("detail_scroll") ?: 0;var scrollRestored=false
         val image=if(mobile)ImageView(activity).apply {scaleType=ImageView.ScaleType.FIT_CENTER;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO} else null
+        val scene=if(mobile)ImageView(activity).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        } else null
         val copy=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL}
         val copyWidth=activity.dp((activity.resources.configuration.screenWidthDp*.49f).toInt().coerceAtLeast(250))
         val name=if(mobile)TvStyle.text(activity,"",24f,bold=true).apply {maxLines=5;ViewCompat.setAccessibilityHeading(this,true)}
@@ -939,14 +1124,31 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         val source=TvStyle.text(activity,"",13f,TvStyle.muted)
         copy.addView(name,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2))
         copy.addView(meta,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2).apply {topMargin=activity.dp(10)})
-        if(image!=null){
-            val row=LinearLayout(activity).apply {gravity=Gravity.TOP;orientation=LinearLayout.HORIZONTAL}
+        if(image!=null && scene!=null){
+            val row=LinearLayout(activity).apply {
+                gravity=Gravity.CENTER_VERTICAL;orientation=LinearLayout.HORIZONTAL
+                val inset=activity.dp(12)
+                setPadding(inset,activity.dp(18),inset,activity.dp(18))
+                background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(0xB00B1018.toInt(),0xEC0B1018.toInt()))
+            }
             val poster=FrameLayout(activity).apply {background=TvStyle.rounded(TvStyle.surface,activity.dp(12).toFloat());clipToOutline=true}
+            poster.addView(TvStyle.text(activity,item.displayTitle,14f,bold=true).apply {
+                maxLines=4;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.CENTER
+                setPadding(activity.dp(6),0,activity.dp(6),0)
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },FrameLayout.LayoutParams(-1,-1))
             poster.addView(image,FrameLayout.LayoutParams(-1,-1))
-            row.addView(poster,LinearLayout.LayoutParams(activity.dp(108),activity.dp(162)).apply {marginEnd=activity.dp(16)})
+            val posterWidth=if(activity.resources.configuration.screenWidthDp<400)88 else 108
+            row.addView(poster,LinearLayout.LayoutParams(activity.dp(posterWidth),activity.dp(posterWidth*3/2)).apply {marginEnd=activity.dp(12)})
             copy.addView(source,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(10)})
             row.addView(copy,LinearLayout.LayoutParams(0,-2,1f))
-            presentation.addView(row)
+            presentation.addView(FrameLayout(activity).apply {
+                background=TvStyle.rounded(TvStyle.surface,activity.dp(16).toFloat())
+                clipToOutline=true
+                addView(scene,FrameLayout.LayoutParams(-1,-1))
+                addView(row,FrameLayout.LayoutParams(-1,-2))
+            }, LinearLayout.LayoutParams(-1,-2))
         }else presentation.addView(copy)
         var plotExpanded=saved?.getBoolean("detail_plot_expanded")==true
         val plot=TvStyle.text(activity,"",if(mobile)16f else 17f).apply {
@@ -978,7 +1180,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }
         screen.interceptBack={closeExtra(true)}
         val resume=TvStyle.text(activity,"",14f,TvStyle.muted).apply {visibility=View.GONE;maxLines=4;ellipsize=TextUtils.TruncateAt.END}
-        val progress=if(mobile || inlineSeries)null else ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply {
+        val progress=if(inlineSeries)null else ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply {
             tag="video_detail_progress"
             max=1000
             progressTintList=ColorStateList.valueOf(TvStyle.accent)
@@ -1012,7 +1214,13 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         val episodes=if(inlineSeries)TvVideoEpisodes(activity,repository,artwork,work,episodesState,{details(it)}) {series,chooseSeason->
             selectors().paged("Scegli la stagione",load={text,offset->repository.videoSeasons(series,text,offset)},label={VideoSeasonSelector.label(it)},choose=chooseSeason)
         }.also {content.addView(it.view,LinearLayout.LayoutParams(-1,0,1f).apply {topMargin=activity.dp(9)})} else null
-        val credits=TvStyle.text(activity,"",14f,TvStyle.muted).apply {tag="video_cast";visibility=View.GONE}
+        val credits=VideoDiscovery(activity,work,repository,artwork,mobile,{selection,label->
+            if(inlineSeries && host.currentView!==view)host.back()
+            grid(selection,label)
+        },{selection->
+            if(inlineSeries && host.currentView!==view)host.back()
+            details(selection)
+        })
         val onlineStatus=TvStyle.text(activity,"",13f,TvStyle.muted).apply {
             tag="video_metadata_status";visibility=View.GONE;accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -1029,7 +1237,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }.apply {tag="video_metadata_match";visibility=View.GONE;maxLines=2;ellipsize=null}
         if(!inlineSeries){
             if(!mobile)content.addView(source,LinearLayout.LayoutParams(-2,-2).apply {topMargin=activity.dp(25)})
-            content.addView(credits,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(20)})
+            content.addView(credits,LinearLayout.LayoutParams(-1,-2))
             content.addView(onlineStatus,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(16)})
             content.addView(correct,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2).apply {topMargin=activity.dp(4)})
         }
@@ -1045,6 +1253,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
             info.addView(TvVideoStyle.title(activity,32f).apply {text=value.displayTitle})
             if(inlineSeries){
+                credits.bind(value,onlineState?.details)
                 for(field in listOf(plot,source,credits,onlineStatus,correct)){
                     (field.parent as? android.view.ViewGroup)?.removeView(field)
                     if(field===plot){plot.maxLines=20;plot.maxWidth=Int.MAX_VALUE}
@@ -1070,25 +1279,25 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
             val extra=onlineState?.details
             val trailers=TrailerPlaybackQueue.candidates(extra?.trailers.orEmpty())
+            val official=extra?.trailers?.firstOrNull {TmdbTrailers.officialUrl(it)!=null}
             if(!online.enabled || onlineState?.status==VideoMetadataStatus.EXCLUDED)trailerPlayer?.dismiss()
             name.text=value.displayTitle
             val numbered=seasons?.let {it.second-if(0 in it.first)1 else 0} ?: 0
             meta.text=listOfNotNull(
-                "${numbered} ${if(numbered==1)"stagione" else "stagioni"}".takeIf {inlineSeries && numbered>0},
+                "${numbered} ${if(numbered==1)"stagione" else "stagioni"}".takeIf {value.isSeries && numbered>0},
                 metadata(value,extra).takeIf(String::isNotBlank)
             ).joinToString(" · ")
             meta.visibility=if(!mobile && meta.text.isBlank())View.GONE else View.VISIBLE
-            source.text=repository.state.value.firstOrNull {it.id==value.source}?.name.orEmpty()
+            source.text=listOfNotNull(repository.state.value.firstOrNull {it.id==value.source}?.name,
+                value.quality.takeIf(String::isNotBlank),value.language.takeIf(String::isNotBlank),
+                "Serie seguita".takeIf {!value.isSeries && value.seriesSaved}).joinToString(" · ")
             val description=value.description.ifBlank {
                 extra?.overview?.takeIf(String::isNotBlank)?.let {if(extra.type==VodMediaType.TV && !value.isSeries)"Trama della serie\n$it" else it}.orEmpty()
             }
             if(plot.text.toString()!=description)plot.text=description
             plot.visibility=if(description.isBlank())View.GONE else View.VISIBLE
             if(description.isBlank())plotToggle?.visibility=View.GONE
-            credits.text=listOfNotNull(extra?.directors?.takeIf {it.isNotEmpty()}?.let {
-                (if(extra.type==VodMediaType.MOVIE)"Regia: " else "Ideazione: ")+it.joinToString(", ")
-            },extra?.cast?.takeIf {it.isNotEmpty()}?.let {"Cast: "+it.take(8).joinToString(", ")}).joinToString("\n\n")
-            credits.visibility=if(credits.text.isBlank())View.GONE else View.VISIBLE
+            if(!showingHidden && (!inlineSeries || credits.isAttachedToWindow))credits.bind(value,extra)
             onlineStatus.text=when(onlineState?.status) {
                 VideoMetadataStatus.LOADING->"Carico le informazioni…"
                 VideoMetadataStatus.READY->"Informazioni da TMDB"+if(value.description.isBlank() && extra?.overviewLanguage=="en" && extra.overview.isNotBlank())" · Trama in inglese" else ""
@@ -1106,9 +1315,17 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             val binding=artwork.bindingKey(value,!mobile,artworkTarget)
             if(binding!=imageBinding || imageJob==null) {
                 imageJob?.cancel()
-                if(binding!=imageBinding)image?.setImageDrawable(null)
+                backdropJob?.cancel()
+                if(binding!=imageBinding){
+                    image?.setImageDrawable(null)
+                    scene?.setImageDrawable(null)
+                }
                 imageBinding=binding
                 val current=value
+                if(scene!=null)backdropJob=artwork.request(current,true,768) {bitmap->
+                    if(screen===screens.lastOrNull() && imageBinding==binding && bitmap!=null && bitmap.width>bitmap.height)
+                        scene.setImageBitmap(bitmap)
+                }
                 imageJob=if(image!=null)artwork.request(current,targetPx=artworkTarget){bitmap->
                     if(screen in screens && imageBinding==binding && bitmap!=null)image.setImageBitmap(bitmap)
                 }else if(backdrop!=null)work.launch {
@@ -1117,15 +1334,28 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     }
                 }else null
             }
+            if(showingHidden){
+                watchRow.visibility=View.GONE
+                if(actions.childCount==0){
+                    val label="Mostra di nuovo"
+                    val restore=if(mobile)button(label){hideVideo(value)}
+                        else TvVideoStyle.action(activity,label,0,true){hideVideo(value)}
+                    restore.tag="video_hide_title"
+                    actions.addView(restore,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2))
+                    if(!mobile)restore.post {if(screen===screens.lastOrNull() && host.isOpen)restore.requestFocus()}
+                }
+                return
+            }
             val nextAction=listOf(value.saved,targetReady,target.id,target.season,target.episode,target.resume>0,target.completed,
-                value.isSeries,value.hiddenFromContinue,nextEpisode?.id,editing,description.isNotBlank(),trailers)
+                value.isSeries,value.seriesSaved,value.episodeSaved,value.versionKey,value.versions,
+                value.hiddenFromContinue,nextEpisode?.id,editing,description.isNotBlank(),trailers,official)
             if(actionStamp!=nextAction) {
                 val hadFocus=actions.hasFocus() || extraActions.hasFocus()
                 val focusTag=(actions.findFocus() ?: extraActions.findFocus())?.tag
                 actions.removeAllViews();extraActions.removeAllViews()
                 fun action(label:String,tag:String,secondary:Boolean=false,icon:Int=0,choose:()->Unit):TextView{
                     val bar=if(mobile)when(tag) {
-                        "video_play","video_open_series","video_restart","video_episodes"->actions
+                        "video_play","video_open_series","video_restart","video_episodes","video_versions"->actions
                         else->extraActions
                     } else if(secondary)extraActions else actions
                     return (if(mobile)button(label,choose) else TvVideoStyle.action(activity,label,icon,tag=="video_play",choose=choose)).apply {
@@ -1157,11 +1387,18 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                         catch(_:Exception){if(screen===screens.lastOrNull())message("Impossibile aprire la serie. Riprova.")}
                     }
                 }
+                if(value.versionKey.isNotEmpty() && value.versions>1) {
+                    action("Versioni (${value.versions})","video_versions") {
+                        VideoVersions(activity,work,repository,mobile) {alternative->
+                            if(screen===screens.lastOrNull() && host.isOpen)details(alternative)
+                        }.show(value)
+                    }
+                }
                 trailers.firstOrNull()?.let {trailer->
                     action(trailer.label,"video_trailer",icon=R.drawable.ic_tv_video_play){
                         if(trailerPlayer?.isShowing!=true){
                             hideKeyboard();beforeTrailer()
-                            TrailerPlayerDialog(activity,value.displayTitle,trailers,mobile).also {dialog->
+                            TrailerPlayerDialog(activity,value.displayTitle,extra?.trailers ?: trailers,mobile).also {dialog->
                                 trailerPlayer=dialog
                                 dialog.setOnDismissListener {
                                     if(trailerPlayer===dialog)trailerPlayer=null
@@ -1172,6 +1409,11 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                             }
                         }
                     }.apply {isEnabled=!editing;contentDescription="${trailer.label}: ${value.displayTitle}"}
+                }
+                if(official!=null && trailers.isEmpty() && !VideoProfiles.get(activity).active.value.kids) {
+                    action("Trailer ufficiale su ${official.site}","video_trailer_official") {
+                        openOfficialTrailer(activity,official)
+                    }
                 }
                 if(mobile && watchOnTv!=null)action("Guarda sulla TV","video_watch_tv") {
                     val chosen=target
@@ -1184,14 +1426,29 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 }
                 if(target.resume>0)action("Dall’inizio","video_restart",secondary=true){play(target,true)}
                 nextEpisode?.let {next->action("Guarda episodio successivo","video_next",secondary=true){play(next,false)}.contentDescription="Guarda episodio successivo: ${next.title}"}
-                val savedLabel=if(value.saved)"Rimuovi dalla mia lista" else "Aggiungi alla mia lista"
-                action(if(mobile)savedLabel else if(value.saved)"Nella mia lista" else "La mia lista","video_saved",
-                    icon=if(value.saved)R.drawable.ic_mobile_heart else R.drawable.ic_remote_plus) {
-                    work.launch {try {if(value.isSeries)repository.toggleSavedSeries(value) else repository.channel(value.id,value.source)?.let(toggleFavorite);screen.refresh()}catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){message("Impossibile aggiornare La mia lista. Riprova.",true)}}
-                }.apply {if(!mobile)contentDescription=savedLabel}
+                val save=value.savePresentation(mobile)
+                action(save.label,"video_saved",icon=if(save.active)R.drawable.ic_mobile_heart else R.drawable.ic_remote_plus) {
+                    val chosen=value
+                    change {
+                        if(chosen.isSeries)repository.toggleSavedSeries(chosen)
+                        else repository.channel(chosen.id,chosen.source)?.let(toggleFavorite)
+                            ?: error("Titolo non disponibile")
+                    }
+                }.apply {contentDescription=save.description}
+                if(save.active)action("Porta in cima alla mia lista","video_priority",secondary=true) {
+                    val previous=VideoSaves.order(prefs)
+                    val ordered=listOf(value.key)+(previous-value.key)
+                    prefs.edit().putString(VideoSaves.ORDER,org.json.JSONArray(ordered).toString()).apply()
+                    VideoRules.rememberOrder(prefs,VideoQuery(shelf=VideoShelf.SAVED,order=VideoOrder.CUSTOM))
+                    menus.toast("Spostato in cima · Ordine personale")
+                }
                 if(value.isSeries && mobile)action("Stagioni ed episodi","video_episodes") {
-                    grid(VideoQuery(source=value.source,series=value.series,season=seasons?.let {VideoSeasonSelector.initialSeason(it.first,target,it.second)},collapseSeries=false),
-                        "Episodi",seriesItem=value,seasonPage=seasons)
+                    val selectedSeason=seasons?.let {VideoSeasonSelector.initialSeason(it.first,target,it.second)}
+                    val anchor=if(targetPosition>0 && !target.isSeries) Bundle().apply {
+                        putInt("position",targetPosition);putString("focus_key",target.key)
+                    } else null
+                    grid(VideoQuery(source=value.source,series=value.series,season=selectedSeason,collapseSeries=false),
+                        "Episodi",seriesItem=value,seasonPage=seasons,saved=anchor)
                 }
                 if(!value.isSeries){
                     action(if(value.completed)"Segna come non visto" else "Segna come visto","video_watched",secondary=true) {
@@ -1203,6 +1460,9 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 }
                 if(!mobile && (inlineSeries || description.isNotBlank())){
                     action(if(inlineSeries)"Informazioni sulla serie" else "Trama completa","video_information",secondary=true,choose=::showInformation)
+                }
+                if(value.isSeries || value.kind==VodKind.MOVIE) {
+                    action("Nascondi questo titolo","video_hide_title",secondary=true){hideVideo(value)}
                 }
                 if(extraArea!=null && extraActions.childCount>0){
                     action("","video_more_actions",icon=R.drawable.ic_mobile_more){
@@ -1221,7 +1481,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
             val duration=target.watchedDuration.takeIf {it>0} ?: target.duration
             resume.text=listOfNotNull(when {
-                target.resume>0 && progress!=null->videoRemaining(target.resume,duration) ?: "Riprendi da ${videoTime(target.resume)}"
+                target.resume>0 && progress!=null && !mobile->videoRemaining(target.resume,duration) ?: "Riprendi da ${videoTime(target.resume)}"
                 target.resume>0->"Riprendi da ${videoTime(target.resume)}"+(if(value.isSeries)" · ${target.title}" else "")
                 value.isSeries && targetReady->if(target.completed)"Episodi già visti · ${target.title}" else "Da vedere · ${target.title}"
                 value.completed->"Visto"
@@ -1234,7 +1494,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 bar.visibility=if(playingProgress)View.VISIBLE else View.GONE
                 if(playingProgress)bar.progress=(target.resume.toDouble()/duration*1000).toInt().coerceIn(0,1000)
             }
-            episodes?.bind(value,target,seasons,history.version.value)
+            episodes?.bind(value,target,seasons,history.version.value,targetPosition)
             if(scroll!=null && !scrollRestored && value.detailsLoaded)scroll.post {scroll.scrollTo(0,scrollPosition);scrollRestored=true}
         }
         startOnline={
@@ -1253,10 +1513,10 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 }
             }
         }
-        screen.onHide={trailerPlayer?.dismiss();imageJob?.cancel();imageJob=null;onlineJob?.cancel();onlineJob=null;episodes?.hide()}
+        screen.onHide={trailerPlayer?.dismiss();imageJob?.cancel();imageJob=null;backdropJob?.cancel();onlineJob?.cancel();onlineJob=null;episodes?.hide();credits.clear()}
         screen.onShow={episodes?.show();bind();startOnline()}
         screen.restore={episodes?.restoreFocus()}
-        screen.dispose={trailerPlayer?.dismiss();imageJob?.cancel();onlineJob?.cancel();episodes?.close()}
+        screen.dispose={trailerPlayer?.dismiss();imageJob?.cancel();backdropJob?.cancel();onlineJob?.cancel();episodes?.close();credits.clear()}
         screen.save={out->
             scroll?.let {out.putInt("detail_scroll",it.scrollY)}
             explicitEpisode?.let {out.putString("detail_explicit_episode",it)}
@@ -1272,18 +1532,32 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             if(cached!=null){value=cached;if(!value.isSeries)target=value;bind()}
             screen.load?.cancel();screen.load=work.launch {
                 try {
-                    val current=cached ?: repository.videoDetails(item) ?: run {content.visibility=View.GONE;message("Il titolo non è più disponibile. Torna ai video per aggiornare la selezione.");return@launch}
-                    val selected=if(current.isSeries){
+                    val current=cached ?: (if(showingHidden)repository.videos(query).rows.firstOrNull() else repository.videoDetails(item))
+                        ?: run {content.visibility=View.GONE;message("Il titolo non è più disponibile. Torna ai video per aggiornare la selezione.");return@launch}
+                    val selected=if(current.isSeries && !showingHidden){
                         explicitEpisode?.let {id->
                             repository.videos(VideoQuery(source=current.source,id=id,collapseSeries=false,limit=1)).rows
                                 .firstOrNull {it.seriesId==current.series}
                         } ?: repository.seriesPlaybackTarget(current) ?: current
                     }else current
-                    val seasonPage=if(current.isSeries)repository.videoSeasons(current) else null
+                    val seasonPage=if(current.isSeries && !showingHidden)repository.videoSeasons(current) else null
+                    if(seasonPage!=null && !selected.isSeries) {
+                        val season=VideoSeasonSelector.initialSeason(seasonPage.first,selected,seasonPage.second)
+                        targetPosition=try {repository.episodePosition(selected,season)}
+                            catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){0}
+                    }
                     val following=if(!current.isSeries && current.seriesId.isNotBlank())repository.nextEpisode(current.source,current.id) else null
                     if(screen===screens.lastOrNull()) {
-                        value=current;target=selected;seasons=seasonPage;nextEpisode=following;targetReady=true;stamp=nextStamp;content.visibility=View.VISIBLE;message("");bind()
+                        val editions=if(current.versionKey==item.versionKey)maxOf(item.versions,current.versions) else current.versions
+                        value=current.copy(versions=editions);target=selected;seasons=seasonPage;nextEpisode=following;targetReady=true;stamp=nextStamp;content.visibility=View.VISIBLE;message("");bind()
                         startOnline()
+                        if(!showingHidden && editions<=1 && current.versionKey.isNotBlank()) {
+                            val page=try {repository.videos(VideoQuery(versionKey=current.versionKey,details=false,limit=1))}
+                                catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){null}
+                            if(page!=null && page.total>1 && screen===screens.lastOrNull()) {
+                                value=value.copy(versions=page.total);bind()
+                            }
+                        }
                     }
                 }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){message("Impossibile aprire il titolo. Premi qui per riprovare.",true)}
             }
@@ -1296,6 +1570,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         item.seriesTitle.takeIf {!item.isSeries && it.isNotBlank() && !item.title.contains(it,ignoreCase=true)},
         (if(item.isSeries)extra?.year else item.year ?: extra?.year?.takeIf {item.kind==VodKind.MOVIE})?.toString(),
         if(item.isSeries)"${item.episodes} ${if(item.episodes==1)"episodio" else "episodi"}" else null,
+        (extra?.rating ?: item.rating)?.let {"★ ${it.videoScore()}/10"},
+        (extra?.popularity ?: item.popularity)?.let {"Popolarità ${it.videoScore()}"},
         (item.duration/60_000).takeIf {it>0 && !item.isSeries}?.let {"$it min"}
             ?: extra?.runtimeMinutes?.takeIf {it>0 && !item.isSeries && item.kind==VodKind.MOVIE}?.let {"$it min"},
         item.genres.ifEmpty {extra?.genres.orEmpty()}.take(3).joinToString(" · ").takeIf(String::isNotBlank)).joinToString(" · ")
@@ -1322,8 +1598,16 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         if(!hasArtwork)display(null)
     }
     private fun currentQuery(): VideoQuery = screens.lastOrNull()?.takeIf { it.kind=="grid" }?.query ?: base
-    private fun filteredQuery(): VideoQuery =
-        if (search.visibility==View.VISIBLE) currentQuery().refine(search.text.toString()) else currentQuery()
+    private fun filteredQuery(): VideoQuery {
+        val current=currentQuery()
+        if(search.visibility!=View.VISIBLE)return current
+        val next=current.refine(search.text.toString())
+        return when {
+            current.text.isBlank() && next.text.isNotBlank()->next.copy(order=VideoOrder.PLAYLIST)
+            current.text.isNotBlank() && next.text.isBlank()->VideoRules.preferred(prefs,next)
+            else->next
+        }
+    }
 
     private fun applyQuery(next: VideoQuery) {
         if(disposed) return
@@ -1352,6 +1636,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         query.group!=null->videoGroupLabel(query)
         query.shelf==VideoShelf.SAVED->"La mia lista"
         query.shelf==VideoShelf.CONTINUE->"Continua a guardare"
+        query.shelf==VideoShelf.NEXT->"Prossima puntata"
+        query.hiddenOnly->"Titoli nascosti"
         query.kind==VodKind.MOVIE->"Film"
         query.kind==VodKind.EPISODE->"Serie"
         else->"Tutti i video"
@@ -1396,22 +1682,160 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private fun chooseGroup(genres: Boolean=false) {
         val current=commitSearch()
         val query=if(!genres && current.shelf==VideoShelf.ARRIVALS)current.inCollection(null) else current
-        VideoCategoryPicker(activity,work,host,mobile,repository,query,genres,if(genres)genreOrder else groupOrder,::applyQuery).show()
+        VideoCategoryPicker(activity,work,host,mobile,repository,query,genres,if(genres)genreOrder else groupOrder,::refreshLayout,::applyQuery).show()
     }
 
+    private fun profileMenu() {
+        VideoProfileDialog.show(activity,work) {
+            if(!disposed)resetProfile()
+        }
+    }
+
+    private fun resetProfile() {
+        menus.close()
+        searchJob?.cancel()
+        search.visibility=View.GONE
+        searchTools.removeAllViews()
+        filtersOpen=false
+        categoriesKey=null;categories=emptyList()
+        groupOrder=VideoCategoryOrder(activity)
+        genreOrder=VideoCategoryOrder(activity,genres=true)
+        gridMemory.clear();homeOptions=emptyList()
+        hasArrivals=false;updateCategoryVisibility()
+        base=VideoQuery(details=false)
+        backdrop?.artwork(null,true)
+        home(reset=true)
+        gridMemory.clear()
+    }
+
+    private fun refreshLayout() {
+        layoutVersion++
+        screens.firstOrNull()?.takeIf {it===screens.lastOrNull()}?.refresh?.invoke()
+    }
+
+    private fun hideVideo(item:VideoItem) {
+        val key="vod14.hiddenTitles"
+        val current=prefs.getStringSet(key,emptySet()).orEmpty()
+        if(item.key in current) {
+            prefs.edit().putStringSet(key,current-item.key).apply()
+            menus.toast("Titolo di nuovo visibile")
+        } else {
+            prefs.edit().putStringSet(key,current+item.key).apply()
+            menus.toast("Nascosto. Puoi ripristinarlo da Raccolte.")
+        }
+        layoutVersion++
+        home(reset=true)
+    }
+
+    private fun saveCollection() {
+        val query=commitSearch()
+        if(query.isHome || query.hiddenOnly) {
+            menus.toast("Scegli un genere, un filtro o un ordine prima di salvare.")
+            return
+        }
+        menus.prompt("Salva raccolta","Nome della raccolta"){name->
+            val rules=VideoRules.collections(prefs)
+            fun save() {
+                if(rules.size>=24 && rules.none {it.name==name}) {
+                    menus.toast("Hai già 24 raccolte. Rimuovine una prima di continuare.")
+                    return
+                }
+                VideoRules.save(prefs,listOf(VideoRule(name,query.copy(offset=0,limit=50,details=false)))+rules)
+                filtersOpen=false;navigation();refreshLayout()
+                menus.toast("Raccolta salvata · $name")
+            }
+            if(rules.any {it.name==name})menus.choices(name,listOf("Sostituisci raccolta","Annulla")){if(it==0)save()}
+            else save()
+        }
+    }
+
+    private fun collectionsMenu() {
+        val rules=VideoRules.collections(prefs)
+        val actions=mutableListOf<Pair<String,()->Unit>>()
+        fun entry(name:String,block:()->Unit) {actions+=name to block}
+        fun open(query:VideoQuery,label:String) {
+            closeSearch();filtersOpen=false
+            if(!query.isHome)grid(query,label) else applyQuery(query)
+        }
+        if(!currentQuery().isHome)entry("Salva raccolta",::saveCollection)
+        rules.forEach {rule->entry(rule.name){open(rule.query,rule.name)}}
+        entry("Stasera · Commedie entro 90 min"){
+            open(base.copy(kind=VodKind.MOVIE,genre="Commedia",yearFrom=2020,maxMinutes=90,
+                watchState=VideoWatchState.UNWATCHED,order=VideoOrder.YEAR_DESC),"Stasera")
+        }
+        entry("Finisci in 30 minuti"){
+            open(base.copy(shelf=VideoShelf.CONTINUE,collapseSeries=false,maxRemainingMinutes=30),"Finisci in 30 minuti")
+        }
+        entry("Episodi salvati"){
+            open(base.copy(shelf=VideoShelf.SAVED,kind=VodKind.EPISODE,collapseSeries=false,episodeFavoritesOnly=true),"Episodi salvati")
+        }
+        entry("Cronologia di visione"){
+            open(base.copy(watchState=VideoWatchState.WATCHED,order=VideoOrder.LAST_WATCHED,collapseSeries=false),"Visti")
+        }
+        if(prefs.getStringSet("vod14.hiddenTitles",emptySet()).orEmpty().isNotEmpty())entry("Titoli nascosti"){
+            open(base.copy(includeHidden=true,hiddenOnly=true),"Titoli nascosti")
+        }
+        entry("Personalizza la home",::customizeHome)
+        if(rules.isNotEmpty())entry("Gestisci raccolte"){
+            menus.choices("Gestisci raccolte",rules.map {it.name}){index->
+                val rule=rules[index]
+                menus.choices(rule.name,listOf("Rinomina","Elimina raccolta","Annulla")){choice->
+                    fun change(newName:String?) {
+                        if(newName!=null && rules.any {it.name==newName}) {menus.toast("Nome già in uso");return}
+                        val updated=rules.toMutableList()
+                        if(newName==null)updated.removeAt(index) else updated[index]=rule.copy(name=newName)
+                        VideoRules.save(prefs,updated);refreshLayout()
+                    }
+                    if(choice==0)menus.prompt("Rinomina","Nome della raccolta",rule.name){change(it)}
+                    if(choice==1)change(null)
+                }
+            }
+        }
+        entry("Profili · "+profiles.active.value.name,::profileMenu)
+        menus.choices("Raccolte",actions.map {it.first}){actions[it].second()}
+    }
+
+    private fun customizeHome() {
+        val hidden=VideoRules.hidden(prefs)
+        val order=VideoRules.layout(prefs)
+        val sorted=homeOptions.sortedBy {order.indexOf(it.first).takeIf {i->i>=0} ?: Int.MAX_VALUE}
+        val labels=sorted.map {(key,label)->if(key in hidden)"$label · nascosta" else label}
+        menus.choices("Personalizza home",labels+"Ripristina ordine e visibilità"){index->
+            if(index==sorted.size) {
+                VideoRules.setLayout(prefs,emptyList(),emptySet());refreshLayout()
+            } else {
+                val (key,title)=sorted[index]
+                val choices=listOf("Sposta in cima","Sposta su","Sposta giù",if(key in hidden)"Mostra" else "Nascondi")
+                menus.choices(title,choices){action->
+                    val keys=sorted.map {it.first}.toMutableList()
+                    var removed=hidden
+                    if(action==3) {
+                        removed=if(key in hidden)hidden-key else hidden+key
+                        if(listOf("all","movies","series").all {it in removed}) {
+                            menus.toast("Mantieni almeno una riga tra Film, Serie e Dalle tue liste")
+                            return@choices
+                        }
+                    } else {
+                        keys.removeAt(index)
+                        keys.add(when(action){0->0;1->(index-1).coerceAtLeast(0);else->(index+1).coerceAtMost(keys.size)},key)
+                    }
+                    VideoRules.setLayout(prefs,keys,removed);refreshLayout()
+                }
+            }
+        }
+    }
     private fun chooseOrder() {
         val query=commitSearch()
-        val choices=listOf(VideoOrder.PLAYLIST to if(query.text.isBlank())"Ordine della lista" else "Pertinenza",
-            VideoOrder.TITLE to "Titolo A–Z",VideoOrder.ADDED to "Aggiunti di recente")
-        selectors().paged("Ordina i video",load={text,offset->
-            val rows=choices.filter {it.second.contains(text,true)}
-            rows.drop(offset).take(50) to rows.size
-        },label={it.second}) {applyQuery(query.copy(order=it.first))}
+        menus.order(query) { next->
+            VideoRules.rememberOrder(prefs,next)
+            applyQuery(next)
+        }
     }
     // An ambiguous label or a source-specific choice must retain its original group name.
     private fun videoGroupLabel(query:VideoQuery):String =
         categories.firstOrNull {it.name==query.group && it.aliases==query.groupAliases}?.label ?: query.group.orEmpty()
     fun save(out:Bundle) {
+        out.putString("video_profile",profiles.active.value.id)
         writeQuery(out,base);out.putBoolean("video_filters",filtersOpen)
         out.putBundle("video_grid_memory",Bundle().apply {gridMemory.forEach {(key,value)->putBundle(key,value)}})
         screens.firstOrNull()?.let {screen->out.putBundle("video_home",Bundle().also(screen.save))}
@@ -1420,16 +1844,19 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             screen.item?.let {putString("source",it.source);putString("id",it.id);putString("series",it.series)}
         }}))
     }
-    fun close(){disposed=true;while(screens.isNotEmpty())removeTop();backdrop?.show(null);jobs.cancel();artwork.close()}
+    fun close(){disposed=true;menus.close();voiceLauncher?.unregister();while(screens.isNotEmpty())removeTop();backdrop?.show(null);jobs.cancel();artwork.close()}
     companion object {
         const val TAG="lume_video_catalog"
         private const val ARRIVALS_LABEL="Nuovi arrivi"
         private const val ALL_CATEGORIES="Tutte le categorie"
-        private fun readQuery(saved:Bundle?)=VideoQuery(source=saved?.getString("video_source"),group=saved?.getString("video_group"),text=saved?.getString("video_query").orEmpty(),
+        private fun readQuery(saved:Bundle?)=saved?.getString("video_rule")?.let {
+            runCatching {VideoRules.decode(org.json.JSONObject(it))}.getOrNull()
+        } ?: VideoQuery(source=saved?.getString("video_source"),group=saved?.getString("video_group"),text=saved?.getString("video_query").orEmpty(),
             genre=saved?.getString("video_genre"),groupAliases=saved?.getStringArrayList("video_aliases").orEmpty(),
             kind=saved?.getString("video_kind")?.let {runCatching {VodKind.valueOf(it)}.getOrNull()},shelf=saved?.getString("video_shelf")?.let {runCatching {VideoShelf.valueOf(it)}.getOrNull()} ?: VideoShelf.ALL,
             order=saved?.getString("video_order")?.let {runCatching {VideoOrder.valueOf(it)}.getOrNull()} ?: VideoOrder.PLAYLIST,series=saved?.getString("video_series"),season=saved?.getInt("video_season")?.takeIf {saved.containsKey("video_season")},collapseSeries=saved?.getBoolean("video_collapse",true) ?: true)
         private fun writeQuery(out:Bundle,q:VideoQuery) {
+            out.putString("video_rule",VideoRules.encode(q).toString())
             out.putString("video_genre",q.genre)
             out.putStringArrayList("video_aliases",ArrayList(q.groupAliases))
             out.putString("video_source",q.source);out.putString("video_group",q.group);out.putString("video_query",q.text);out.putString("video_kind",q.kind?.name);out.putString("video_shelf",q.shelf.name);out.putString("video_order",q.order.name);out.putString("video_series",q.series);q.season?.let {out.putInt("video_season",it)};out.putBoolean("video_collapse",q.collapseSeries)}

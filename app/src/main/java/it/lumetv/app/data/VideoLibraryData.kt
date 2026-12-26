@@ -5,6 +5,7 @@ import android.os.CancellationSignal
 import android.database.sqlite.SQLiteDatabase
 import it.lumetv.core.VodMetadata
 import it.lumetv.core.VodKind
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,15 +18,60 @@ import kotlin.coroutines.resumeWithException
 
 /** Read snapshots are protected per source; an import never queues all Video reads behind its global state mutex. */
 internal class VideoLibraryData(private val store:PersonalPlaylistStore,private val history:PersonalPlaybackStore,
-    private val prefs:SharedPreferences,private val progress:(String,Int,Int)->Unit) {
+    private val fallbackPrefs:SharedPreferences,private val profiles:VideoProfiles?=null,
+    private val metadata:(()->VideoMetadataRepository)?=null,private val progress:(String,Int,Int)->Unit) {
+    private val prefs get()=profiles?.prefs ?: fallbackPrefs
+    private val active get()=profiles?.active?.value
+    private val hidden get()=prefs.getStringSet("vod14.hiddenTitles",emptySet()).orEmpty()
+    private data class Facts(val epoch:Long,val revision:Long,val values:Map<String,VideoCatalogFact>)
+    private val catalogCache=ConcurrentHashMap<String,Facts>()
+    private fun catalogRevision(query:VideoQuery,force:Boolean=false):Long {
+        if(!force && !query.needsCatalogFacts)return 0L
+        val repository=metadata?.invoke() ?: return 0L
+        return query.source?.let {repository.catalogVersion(it)} ?: repository.catalogVersion
+    }
+    /** Called under the source read lock, after checking the page or category cache. */
+    private fun enrich(indexed:List<VideoSource>,snapshot:List<Source>,query:VideoQuery,
+                       signal:CancellationSignal,force:Boolean=false):List<VideoSource> {
+        if(!force && !query.needsCatalogFacts)return indexed
+        val repository=metadata?.invoke() ?: return indexed
+        return indexed.mapIndexed {index,source->
+            signal.throwIfCanceled()
+            val id=source.id
+            val epoch=snapshot[index].epoch
+            val revision=repository.catalogVersion(id)
+            val facts=catalogCache[id]?.takeIf {it.epoch==epoch && it.revision==revision}?.values ?: try {
+                VideoPerformance.measure("catalog_facts") {
+                    repository.catalogFacts(source.stored,store,epoch,signal).associateBy {it.key}
+                }.also {catalogCache[id]=Facts(epoch,revision,it)}
+            } catch(_:android.database.sqlite.SQLiteException){emptyMap()}
+            if(facts.isEmpty())source else source.copy(facts=facts)
+        }
+    }
+    private suspend fun indexed(snapshot:List<Source>,profile:VideoProfile?,query:VideoQuery):List<VideoSource> {
+        val exclusions=hidden
+        val ranks=when {
+            !query.ordersSaves -> emptyMap()
+            query.order==VideoOrder.SAVED_AT -> VideoSaves.dates(prefs)
+            else -> VideoSaves.order(prefs).mapIndexed {i,key->key to (Int.MAX_VALUE-i).toLong()}.toMap()
+        }
+        return snapshot.map {source->
+            val id=source.stored.source.id
+            val allowed=if(profile?.kids==true)profile.allowedGroups[id].orEmpty() else null
+            val info=prepare(source)
+            VideoSource(source.stored,info,allowed,hidden=exclusions.asSequence()
+                .filter {it.startsWith("$id:")}.map {it.substringAfter(':')}.toSet(),saveRanks=ranks)
+        }
+    }
     private data class Source(val stored:PlaylistStored,val epoch:Long)
     private data class Ready(val epoch:Long,val bytes:Long,val modified:Long,val info:VideoIndexInfo)
     private data class Request(val sources:List<Pair<String,Long>>,val files:List<Pair<Long,Long>>,val query:VideoQuery,
-        val favorites:Set<String>,val series:Set<String>,val history:Long,val preview:Boolean)
+        val favorites:Set<String>,val series:Set<String>,val history:Long,val preview:Boolean,
+        val profile:VideoProfile?,val exclusions:Set<String>,val metadataVersion:Long,val saveRevision:Long)
     private val locks=ConcurrentHashMap<String,ReentrantReadWriteLock>()
     private val work=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val preparing=mutableMapOf<Pair<String,Long>,Deferred<VideoIndexInfo>>()
-    private data class Start(val epoch:Long,val rows:List<VideoItem>)
+    private data class Start(val epoch:Long,val profile:VideoProfile?,val rows:List<VideoItem>)
     private val starts=ConcurrentHashMap<String,Start>()
     val initialVersion=MutableStateFlow(0L)
     private val activeProgress=linkedMapOf<String,PlaylistClassificationProgress>()
@@ -34,15 +80,15 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     private val _version=MutableStateFlow(0L)
     val version=_version.asStateFlow()
     private val _favorites=MutableStateFlow(0L)
-    val favoritesVersion=_favorites.asStateFlow()
+    val favoritesVersion=profiles?.version ?: _favorites.asStateFlow()
     private var epoch=0L
     private val cacheLock=Any()
     private val pages=object:LinkedHashMap<Request,VideoPage>(32,.75f,true){}
     private data class FacetRequest(val request:Request,val genres:Boolean)
     private val facets=LinkedHashMap<FacetRequest,List<VideoCategory>>(8,.75f,true)
     private val counts=object:LinkedHashMap<Request,Int>(64,.75f,true){}
-    private val listener=SharedPreferences.OnSharedPreferenceChangeListener {_,key->if(key=="favorites" || key=="video_saved_series")_favorites.value++}
-    init {prefs.registerOnSharedPreferenceChangeListener(listener)}
+    private val listener=SharedPreferences.OnSharedPreferenceChangeListener {_,key->if(key=="favorites" || key=="video_saved_series" || key=="vod14.savedOrder" || key=="vod14.savedAt")_favorites.value++}
+    init {if(profiles==null)prefs.registerOnSharedPreferenceChangeListener(listener)}
     fun update(all:Collection<PlaylistStored>,available:Set<String>,changed:Set<String>) {
         val old=sources
         val next=all.filter {it.source.id in available}.associate {stored->
@@ -56,6 +102,7 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
             synchronized(cacheLock){pages.clear();counts.clear();facets.clear()};_version.value++
         }
         ready.keys.retainAll(next.keys)
+        catalogCache.keys.retainAll(next.keys)
         starts.keys.retainAll(next.keys)
         // Do not block opening the live catalog, or index tiny unused playlists.
         for((id,source) in next)if(old[id]?.epoch!=source.epoch && (source.stored.source.count>=2048 || next.size>1 && next.values.any {it.stored.source.count>=2048})) {
@@ -69,20 +116,30 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     fun epoch(source:String):Long?=sources[source]?.epoch
     internal fun clearReadCache()=synchronized(cacheLock){pages.clear();counts.clear();facets.clear()}
     internal fun cacheState()=synchronized(cacheLock){mapOf("pages" to pages.size,"rows" to pages.values.sumOf {it.rows.size},"counts" to counts.size)}
-    fun key(query:VideoQuery):Any=listOf(_version.value,if(query.shelf==VideoShelf.SAVED)_favorites.value else 0L,if(query.shelf==VideoShelf.CONTINUE)history.version.value else 0L)
-    private fun selected(q:VideoQuery)=sources.values.filter {q.source==null || q.source==it.stored.source.id}
+    fun key(query:VideoQuery):Any=listOf(_version.value,active,profiles?.version?.value,hidden,
+        catalogRevision(query),if(query.usesFavorites)favoritesVersion.value else 0L,
+        if(query.usesHistory)history.version.value else 0L)
+    private fun selected(q:VideoQuery):List<Source> {
+        val profile=active
+        return sources.values.filter {source->
+            val id=source.stored.source.id
+            (q.source==null || q.source==id) && (profile?.kids!=true || !profile.allowedGroups[id].isNullOrEmpty())
+        }
+    }
     private fun valid(snapshot:List<Source>)=snapshot.all {sources[it.stored.source.id]?.epoch==it.epoch}
-    private fun request(snapshot:List<Source>,q:VideoQuery,preview:Boolean,files:Boolean=true):Request = Request(
+    private fun request(snapshot:List<Source>,q:VideoQuery,preview:Boolean,files:Boolean=true,forceFacts:Boolean=false):Request = Request(
         snapshot.map {it.stored.source.id to it.epoch},if(files)snapshot.map {store.file(it.stored.source.id).let {f->f.length() to f.lastModified()}} else emptyList(),q,
         prefs.getStringSet("favorites",emptySet()).orEmpty(),prefs.getStringSet("video_saved_series",emptySet()).orEmpty(),
-        if(q.shelf==VideoShelf.CONTINUE)history.version.value else 0L,preview)
-    private fun countKey(r:Request)=r.copy(query=r.query.copy(offset=0,limit=0,details=false,order=VideoOrder.PLAYLIST),favorites=if(r.query.shelf==VideoShelf.SAVED)r.favorites else emptySet(),series=if(r.query.shelf==VideoShelf.SAVED)r.series else emptySet(),preview=false)
+        if(q.usesHistory)history.version.value else 0L,preview,active,hidden,catalogRevision(q,forceFacts),
+        if(q.ordersSaves)favoritesVersion.value else 0L)
+    private fun countKey(r:Request)=r.copy(query=r.query.copy(offset=0,limit=0,details=false,order=VideoOrder.PLAYLIST),
+        favorites=if(r.query.usesFavorites)r.favorites else emptySet(),series=if(r.query.usesFavorites)r.series else emptySet(),preview=false)
     fun cached(q:VideoQuery,preview:Boolean=false):VideoPage? {
         val r=request(selected(q),q,preview,false)
         // File metadata is deliberately not touched by the UI thread. The read path validates it before publishing.
         val page=synchronized(cacheLock){pages.entries.lastOrNull {it.key.copy(files=emptyList())==r}?.value} ?: return null
         val positions=history.cachedPositions() ?: return null
-        return decorate(page,positions)
+        return decorate(page,positions).takeIf {r.profile==active}
     }
     private fun remember(r:Request,page:VideoPage) = synchronized(cacheLock) {
         pages[r]=page
@@ -127,41 +184,74 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
         if(current==null)progress("",0,-1) else progress(current.name,current.processed,current.total)
     }
 
-    /** Bounded preview from committed records. No credentials or stream addresses leave the store. */
+    private fun VideoItem.previewAllowed(profile:VideoProfile?,exclusions:Set<String>):Boolean =
+        profile?.allows(source,groups)!=false && "$source:$id" !in exclusions &&
+            (seriesId.isEmpty() || "$source:$seriesId" !in exclusions)
+
+    /** Read a bounded set of committed rows, even while the old VOD index is being
+     * replaced. A child profile seeks into its own categories using the playlist
+     * membership index. Never fall back to the unrestricted query on an empty match. */
     private fun seed(source:Source,db:SQLiteDatabase) {
         val stored=source.stored
         if(stored.source.count<2048)return
-        val filter=if(stored.settings.contentOverride==null)" AND content='VOD'" else ""
+        val id=stored.source.id
+        val profile=active
+        val allowed=if(profile?.kids==true)profile.allowedGroups[id].orEmpty() else null
+        if(allowed?.isEmpty()==true)return
+        val exclusions=hidden
+        val filter=if(stored.settings.contentOverride==null)" AND r.content='VOD'" else ""
         val films=mutableListOf<VideoItem>()
         val other=mutableListOf<VideoItem>()
-        db.rawQuery("SELECT id,payload FROM records WHERE active=1$filter ORDER BY position LIMIT 64",null).use {c->
-            while(films.size<16 && c.moveToNext()) {
-                val entry=store.decodeEntry(JSONObject(c.getString(1)),stored.descriptor)
-                val v=VodMetadata.from(entry)
-                val target=if(v.kind==VodKind.MOVIE)films else other
-                if(target.size<16)target+=VideoItem(c.getString(0),stored.source.id,v.title,v.kind,
-                    season=v.season,episode=v.episode,year=v.year,duration=v.duration,description=v.description,
-                    genres=v.genres,groups=entry.groups.toList())
+        val seen=hashSetOf<String>()
+        val fields="r.id,r.payload,r.groups_json"
+        var remaining=64
+        fun read(sql:String,args:Array<String>?) {
+            db.rawQuery(sql,args).use {c->
+                while(remaining>0 && films.size<16 && c.moveToNext()) {
+                    remaining--
+                    val channel=c.getString(0)
+                    if(!seen.add(channel) || "$id:$channel" in exclusions)continue
+                    val groups=JSONArray(c.getString(2)).let {array->List(array.length()){array.getString(it)}}
+                    if(profile?.allows(id,groups)==false)continue
+                    val entry=store.decodeEntry(JSONObject(c.getString(1)),stored.descriptor)
+                    if(profile?.allows(id,entry.groups)==false)continue
+                    val v=VodMetadata.from(entry)
+                    val target=if(v.kind==VodKind.MOVIE)films else other
+                    val item=VideoItem(channel,id,v.title,v.kind,seriesTitle=v.seriesTitle,seriesId=v.seriesKey,
+                        season=v.season,episode=v.episode,year=v.year,duration=v.duration,description=v.description,
+                        genres=v.genres,groups=if(allowed==null)groups else groups.filter {it in allowed})
+                    if(target.size<16 && item.previewAllowed(profile,exclusions))target+=item
+                }
             }
         }
+        if(allowed==null)read("SELECT $fields FROM records r WHERE r.active=1$filter ORDER BY r.position LIMIT 64",null)
+        else for(group in allowed.take(16)) {
+            if(remaining==0 || films.size==16)break
+            read("""SELECT $fields FROM (SELECT position FROM record_groups
+                WHERE group_name=? ORDER BY position LIMIT 64) g
+                CROSS JOIN records r ON r.position=g.position WHERE r.active=1$filter ORDER BY g.position""",arrayOf(group))
+        }
         val rows=films.ifEmpty {other}
-        if(rows.isEmpty() || !valid(listOf(source)))return
+        if(rows.isEmpty() || !valid(listOf(source)) || active!=profile)return
         history.snapshot()
-        starts[stored.source.id]=Start(source.epoch,rows)
+        starts[id]=Start(source.epoch,profile,rows)
         synchronized(starts){initialVersion.value++}
     }
 
     fun initial(q:VideoQuery):VideoPage? {
         if(q!=VideoQuery(source=q.source,details=q.details))return null
+        val profile=active
+        val exclusions=hidden
         val snapshot=selected(q)
         if(snapshot.all {ready[it.stored.source.id]?.epoch==it.epoch})return null
         val items=snapshot.sortedBy {it.stored.source.id}.flatMap {source->
             val id=source.stored.source.id
-            starts[id]?.takeIf {it.epoch==source.epoch && ready[id]?.epoch!=it.epoch}?.rows.orEmpty()
-        }.take(16)
+            starts[id]?.takeIf {it.epoch==source.epoch && it.profile==profile && ready[id]?.epoch!=it.epoch}?.rows.orEmpty()
+        }.filter {it.previewAllowed(profile,exclusions)}.take(16)
         if(items.isEmpty())return null
         val favorites=prefs.getStringSet("favorites",emptySet()).orEmpty()
         return positions(VideoPage(items.map {it.copy(saved=it.id in favorites)},items.size,false))
+            .takeIf {active==profile && exclusions==hidden && valid(snapshot)}
     }
 
     /** Return only ready sources while another list is still preparing. */
@@ -173,11 +263,15 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     }
 
     fun provisionalDetail(item:VideoItem):VideoItem? {
+        val profile=active
+        val exclusions=hidden
         val source=sources[item.source] ?: return null
         if(ready[item.source]?.epoch==source.epoch)return null
-        val raw=starts[item.source]?.takeIf {it.epoch==source.epoch}?.rows?.find {it.id==item.id} ?: return null
+        val raw=starts[item.source]?.takeIf {it.epoch==source.epoch && it.profile==profile}?.rows?.find {it.id==item.id} ?: return null
+        if(!raw.previewAllowed(profile,exclusions))return null
         val saved=item.id in prefs.getStringSet("favorites",emptySet()).orEmpty()
         return positions(VideoPage(listOf(raw.copy(saved=saved)),1)).rows.single()
+            .takeIf {profile==active && exclusions==hidden && valid(listOf(source))}
     }
 
     private suspend fun prepare(source:Source):VideoIndexInfo {
@@ -190,17 +284,22 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
             try {
                 operation.ensureActive();if(!valid(listOf(source)))throw CancellationException("Video source changed")
                 ready[id]?.takeIf {it.epoch==source.epoch && it.bytes==file.length() && it.modified==file.lastModified()}?.let {return@async it.info}
+                ready.remove(id)
                 val info=try {
                     VideoPerformance.measure("prepare") {
-                        VideoCatalogIndex.build(store,source.stored,file,{operation.ensureActive()},
-                            {name,n,total->report(id,PlaylistClassificationProgress(name,n,total))},
-                            betweenChunks={
-                                // Let metadata-only writers and raw artwork reads through at durable boundaries.
-                                lock.unlock()
-                                lock.lock()
-                                operation.ensureActive()
-                                if(!valid(listOf(source)))throw CancellationException("Video source changed")
-                            },onStart={db->seed(source,db)})
+                        val check={operation.ensureActive()}
+                        val notify={name:String,n:Int,total:Int->report(id,PlaylistClassificationProgress(name,n,total))}
+                        val checkpoint={
+                            // Let metadata-only writers and raw artwork reads through at durable boundaries.
+                            lock.unlock()
+                            lock.lock()
+                            operation.ensureActive()
+                            if(!valid(listOf(source)))throw CancellationException("Video source changed")
+                        }
+                        val start={db:SQLiteDatabase->seed(source,db)}
+                        VideoIndexMigration.migrate(store,source.stored,check,notify,checkpoint,start)
+                            ?: VideoCatalogIndex.build(store,source.stored,file,check,notify,
+                                betweenChunks=checkpoint,onStart=start)
                     }
                 }finally {report(id,null)}
                 ready[id]=Ready(source.epoch,file.length(),file.lastModified(),info)
@@ -225,22 +324,25 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     suspend fun page(q:VideoQuery,preview:Boolean=false):VideoPage = withContext(Dispatchers.IO) {
         for(attempt in 0..2) {
             val snapshot=selected(q)
-            if(snapshot.isEmpty() || q.group=="" || q.shelf==VideoShelf.SAVED && prefs.getStringSet("favorites",emptySet()).isNullOrEmpty() && prefs.getStringSet("video_saved_series",emptySet()).isNullOrEmpty() ||
+            if(snapshot.isEmpty() || q.group=="" || q.usesFavorites && prefs.getStringSet("favorites",emptySet()).isNullOrEmpty() && prefs.getStringSet("video_saved_series",emptySet()).isNullOrEmpty() ||
+                q.shelf==VideoShelf.NEXT && history.snapshot().none {(key,p)->p.completed && snapshot.any {it.stored.source.id==key.first}} ||
                 q.shelf==VideoShelf.CONTINUE && history.snapshot().none {(key,p)->p.position>=5000 && !p.completed && !p.hidden && snapshot.any {it.stored.source.id==key.first}})return@withContext VideoPage(emptyList(),0,!preview)
-            val indexed=snapshot.map {VideoSource(it.stored,prepare(it))}
+            val profile=active
+            val indexed=indexed(snapshot,profile,q)
             val value=sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
-                if(!valid(snapshot))return@readLocked null
+                if(!valid(snapshot) || profile!=active)return@readLocked null
                 val request=request(snapshot,q,preview)
                 val cached=synchronized(cacheLock){pages[request]}
                 val raw=if(cached!=null){VideoPerformance.count("page_cache_hit");cached} else {
                     val known=synchronized(cacheLock){counts[countKey(request)]}
                     if(known!=null)VideoPerformance.count("count_cache_hit")
-                    val result=store.videoPage(indexed,q,history.database(),request.favorites,request.series,signal,known,preview)
-                    if(valid(snapshot))remember(request,result);result
+                    val selected=enrich(indexed,snapshot,q,signal)
+                    val result=store.videoPage(selected,q,history.database(),request.favorites,request.series,signal,known,preview)
+                    if(valid(snapshot) && profile==active && request.profile==profile)remember(request,result);result
                 }
-                if(!valid(snapshot))return@readLocked null
+                if(!valid(snapshot) || profile!=active)return@readLocked null
                 val positions=history.snapshot()
-                decorate(raw,positions)
+                decorate(raw,positions).takeIf {profile==active}
             }}
             if(value!=null)return@withContext value
         }
@@ -251,20 +353,24 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     })
     fun positions(page:VideoPage)=history.cachedPositions()?.let {decorate(page,it)} ?: page
     suspend fun <T> readSource(id:String,indexed:Boolean=true,action:(PlaylistStored,CancellationSignal)->T):T? = withContext(Dispatchers.IO) {
+        val profile=active
         val snapshot=sources[id] ?: return@withContext null;if(indexed)prepare(snapshot)
-        sql {signal->readLocked(listOf(id),signal){if(valid(listOf(snapshot)))action(snapshot.stored,signal) else null}}
+        sql {signal->readLocked(listOf(id),signal){if(profile==active && valid(listOf(snapshot)))action(snapshot.stored,signal).takeIf {active==profile} else null}}
     }
     suspend fun categories(q:VideoQuery,genres:Boolean):List<VideoCategory> = withContext(Dispatchers.IO) {
         val snapshot=selected(q)
         if(snapshot.isEmpty())return@withContext emptyList()
-        val indexed=snapshot.map {VideoSource(it.stored,prepare(it))}
+        val profile=active
+        val indexed=indexed(snapshot,profile,q)
         sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
-            if(!valid(snapshot))return@readLocked emptyList()
-            val r=countKey(request(snapshot,q,false))
+            if(!valid(snapshot) || active!=profile)return@readLocked emptyList()
+            val r=countKey(request(snapshot,q,false,forceFacts=genres))
             val key=FacetRequest(r,genres)
             synchronized(cacheLock){facets[key]}?.let {return@readLocked it}
-            val result=store.videoCategories(indexed,q,genres,history.database(),r.favorites,r.series,signal)
+            val selected=enrich(indexed,snapshot,q,signal,force=genres)
+            val result=store.videoCategories(selected,q,genres,history.database(),r.favorites,r.series,signal)
             // Bound retained choices, particularly on TVs with small heaps.
+            if(profile!=active || r.profile!=profile)return@readLocked emptyList()
             if(result.size<=3000 && valid(snapshot))synchronized(cacheLock) {
                 facets[key]=result
                 while(facets.size>8 || facets.values.sumOf {it.size}>6000)facets.remove(facets.keys.first())
@@ -272,10 +378,32 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
             result
         }}
     }
+    suspend fun years(q:VideoQuery):List<VideoYearCount> =
+        options(q.copy(yearFrom=null,yearTo=null,unknownYear=false),VideoFacet.YEAR)
+            .map {VideoYearCount(it.key.toIntOrNull(),it.value)}.sortedByDescending {it.year}
+    suspend fun languages(q:VideoQuery):List<String> =
+        options(q.copy(language=null),VideoFacet.LANGUAGE).keys.sorted()
+    suspend fun qualities(q:VideoQuery):List<String> =
+        options(q.copy(quality=null),VideoFacet.QUALITY).keys.sortedBy {listOf("4K","FHD","HD","SD").indexOf(it)}
+    private suspend fun options(q:VideoQuery,facet:VideoFacet):Map<String,Int> = withContext(Dispatchers.IO) {
+        val profile=active
+        val snapshot=selected(q)
+        if(snapshot.isEmpty())return@withContext emptyMap()
+        val indexed=indexed(snapshot,profile,q)
+        sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
+            if(!valid(snapshot) || active!=profile)return@readLocked emptyMap()
+            val r=request(snapshot,q,false)
+            val selected=enrich(indexed,snapshot,q,signal,force=facet==VideoFacet.YEAR)
+            val result=store.videoOptions(selected,q,facet,history.database(),r.favorites,r.series,signal)
+            if(active==profile && r.profile==profile)result else emptyMap()
+        }}
+    }
     suspend fun groups(q:VideoQuery,limit:Int=6):List<String> = withContext(Dispatchers.IO) {
-        val snapshot=selected(q);val indexed=snapshot.map {VideoSource(it.stored,prepare(it))}
+        if(active?.kids==true || hidden.isNotEmpty())return@withContext categories(q,false).map {it.name}.take(limit)
+        val snapshot=selected(q);val profile=active
+        val indexed=indexed(snapshot,profile,q)
         sql {signal->readLocked(snapshot.map {it.stored.source.id},signal){
-            if(!valid(snapshot))return@readLocked emptyList()
+            if(!valid(snapshot) || active!=profile)return@readLocked emptyList()
             indexed.flatMap {source->android.database.sqlite.SQLiteDatabase.openDatabase(store.file(source.id).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
                 db.rawQuery("SELECT g.name FROM video_groups g WHERE g.id<>0 AND EXISTS(SELECT 1 FROM video_titles t WHERE t.scope=? AND t.group_id=g.id) ORDER BY g.name COLLATE NOCASE,g.name LIMIT ?",arrayOf(source.scope.toString(),limit.toString()),signal).use {c->buildList {while(c.moveToNext())add(c.getString(0))}}
             }}.distinct().sortedWith(::groupOrder).take(limit)

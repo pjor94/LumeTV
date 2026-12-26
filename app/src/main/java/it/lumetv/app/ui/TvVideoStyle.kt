@@ -211,7 +211,7 @@ internal class TvVideoBackdrop(context: Context) : View(context) {
 }
 
 /** A single contextual header in the scrollable Video shelves. */
-internal class TvVideoHero(context: Context, openDetails: () -> Unit) : LinearLayout(context) {
+internal class TvVideoHero(context: Context, play: () -> Unit, openDetails: () -> Unit) : LinearLayout(context) {
     private val compact = resources.configuration.screenHeightDp < 510 || resources.configuration.fontScale > 1.15f
     private val copyWidth = context.dp((resources.configuration.screenWidthDp * .46f).toInt().coerceAtLeast(250))
     private val title = TvVideoStyle.title(context, if (compact) 35f else 50f, if (compact) 1 else 2).apply {
@@ -224,6 +224,7 @@ internal class TvVideoHero(context: Context, openDetails: () -> Unit) : LinearLa
     private val plot = TvStyle.text(context, "", if (compact) 15f else 16f).apply {
         maxWidth = copyWidth; maxLines = if (compact) 1 else 2; ellipsize = TextUtils.TruncateAt.END
     }
+    private val watch=TvVideoStyle.action(context,"Guarda",R.drawable.ic_tv_video_play,primary=true,choose=play)
     val details = TvVideoStyle.action(context, "Dettagli", R.drawable.ic_tv_video_info, choose = openDetails)
 
     init {
@@ -235,10 +236,15 @@ internal class TvVideoHero(context: Context, openDetails: () -> Unit) : LinearLa
         addView(title, LayoutParams(-2, -2))
         addView(meta, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 5 else 8) })
         addView(plot, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 5 else 7) })
-        addView(details, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 7 else 10) })
+        val actions=LinearLayout(context)
+        actions.addView(watch)
+        actions.addView(details,LayoutParams(-2,-2).apply {marginStart=context.dp(10)})
+        addView(actions, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 7 else 10) })
     }
 
-    fun bind(name: String, metadata: String, description: String) {
+    fun bind(name: String, metadata: String, description: String, resume:Boolean=false) {
+        watch.text=if(resume)"Riprendi" else "Guarda"
+        watch.contentDescription="${watch.text} $name"
         title.text = name
         meta.text = metadata
         meta.visibility = if (metadata.isBlank()) GONE else VISIBLE

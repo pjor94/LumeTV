@@ -1,0 +1,237 @@
+package it.lumetv.app.ui
+
+import android.graphics.drawable.StateListDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.activity.ComponentActivity
+import androidx.core.view.ViewCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import it.lumetv.app.data.*
+import it.lumetv.app.ui.TvStyle.dp
+import it.lumetv.core.VodKind
+import it.lumetv.core.VodMediaType
+import kotlinx.coroutines.*
+
+/** Only locally playable titles enter the rows. A TMDB recommendation is never a stream. */
+internal class VideoDiscovery(
+    private val activity:ComponentActivity,
+    private val scope:CoroutineScope,
+    private val repository:PersonalPlaylistRepository,
+    private val artwork:VideoArtworkRepository,
+    private val mobile:Boolean,
+    private val browse:(VideoQuery,String)->Unit,
+    private val details:(VideoItem)->Unit
+) : LinearLayout(activity) {
+    private var key:Any?=null
+    private var job:Job?=null
+    private val lists=mutableListOf<RecyclerView>()
+    private var pending:(()->Unit)?=null
+    // Keep an identity, not a child view or bitmap, while another detail or grid is open.
+    private var returnTo:String?=null
+
+    init {
+        tag="video_cast"
+        orientation=VERTICAL
+        visibility=GONE
+        clipChildren=false
+    }
+
+    private fun title(value:String, action:(()->Unit)?=null) {
+        val heading=TvStyle.text(activity,value,if(mobile)19f else 21f,bold=true).apply {
+            maxLines=2
+            ellipsize=TextUtils.TruncateAt.END
+            ViewCompat.setAccessibilityHeading(this,true)
+        }
+        val row=LinearLayout(activity).apply {
+            gravity=Gravity.CENTER_VERTICAL
+            addView(heading,LayoutParams(0,-2,1f))
+            if(action!=null)addView(CatalogPanelStyle.button(activity,mobile,"Mostra tutto"){
+                returnTo="all:$value"
+                action()
+            }.apply {
+                contentDescription="Mostra tutto, $value"
+                if(returnTo=="all:$value")post {
+                    if(isShown && returnTo=="all:$value"){
+                        returnTo=null
+                        if(!mobile)requestFocus()
+                    }
+                }
+            })
+        }
+        addView(row,LayoutParams(-1,-2).apply {topMargin=activity.dp(16)})
+        visibility=VISIBLE
+    }
+
+    private fun horizontal(content:RecyclerView.Adapter<*>,anchors:List<String>) {
+        val list=RecyclerView(activity).apply {
+            layoutManager=LinearLayoutManager(activity,RecyclerView.HORIZONTAL,false)
+            itemAnimator=null
+            adapter=content
+            clipToPadding=false
+            setPadding(0,activity.dp(6),0,activity.dp(6))
+        }
+        lists+=list
+        addView(list,LayoutParams(-1,-2))
+        val saved=returnTo ?: return
+        val position=anchors.indexOf(saved)
+        if(position<0)return
+        (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position,0)
+        list.addOnLayoutChangeListener(object:View.OnLayoutChangeListener {
+            override fun onLayoutChange(view:View,l:Int,t:Int,r:Int,b:Int,ol:Int,ot:Int,or:Int,ob:Int) {
+                if(returnTo!=saved || !list.isShown)return
+                val card=list.findViewHolderForAdapterPosition(position)?.itemView ?: return
+                list.removeOnLayoutChangeListener(this)
+                returnTo=null
+                if(!mobile)card.post {if(card.isShown)card.requestFocus()}
+            }
+        })
+    }
+
+    private fun showTitles(label:String, query:VideoQuery, items:List<VideoItem>) {
+        if(items.isEmpty())return
+        title(label) {browse(query,label)}
+        val visible=items.take(10)
+        horizontal(VideoPosterAdapter(activity,mobile,artwork,if(mobile)108 else 122,choose={item->
+            returnTo="title:${item.key}"
+            details(item)
+        }).also {it.items=visible},visible.map {"title:${it.key}"})
+    }
+
+    fun bind(item:VideoItem, metadata:TmdbMetadata?) {
+        val signature=listOf(item.key,item.genres,item.groups,metadata,repository.videoCatalogVersion.value)
+        if(signature==key)return
+        clear()
+        key=signature
+        val people=metadata?.displayPeople().orEmpty()
+        if(people.isNotEmpty()) {
+            title(if(metadata?.type==VodMediaType.TV)"Cast e ideazione" else "Cast e regia")
+            horizontal(People(people),people.map {it.anchor()})
+        }
+        val genre=item.genres.firstOrNull() ?: metadata?.genres?.firstOrNull()
+        val group=item.groups.firstOrNull {it!=VIDEO_ARRIVALS_GROUP}
+        if(metadata?.collectionId==null && metadata?.relatedIds.isNullOrEmpty() && genre==null && group==null)return
+        pending={
+            job=scope.launch {
+                // Yield first layout and playback focus before querying optional rows.
+                delay(240)
+                val seen=hashSetOf(item.key)
+                val type=item.kind
+                suspend fun titles(query:VideoQuery):List<VideoItem> {
+                    return try {
+                        repository.videoPreview(query).rows.filter {
+                            (item.versionKey.isBlank() || it.versionKey!=item.versionKey) &&
+                                (item.seriesId.isBlank() || it.seriesId!=item.seriesId || it.source!=item.source) &&
+                                seen.add(it.key)
+                        }
+                    } catch(cancelled:CancellationException){throw cancelled}
+                    catch(_:Exception){emptyList()}
+                }
+                metadata?.collectionId?.let {id->
+                    val query=VideoQuery(kind=VodKind.MOVIE,collectionId=id,details=false,order=VideoOrder.YEAR_ASC)
+                    val matches=titles(query)
+                    val label=metadata.collectionName.ifBlank {"Altri film della saga"}
+                    if(matches.isEmpty())title(label) {browse(query,label)}
+                    else showTitles(label,query,matches)
+                }
+                if(!metadata?.relatedIds.isNullOrEmpty()) {
+                    val query=VideoQuery(kind=type,tmdbIds=metadata!!.relatedIds,details=false)
+                    val matches=titles(query)
+                    if(matches.isNotEmpty()) {
+                        showTitles("Simili nelle tue liste",query,matches)
+                        return@launch
+                    }
+                }
+                val query=when {
+                    genre!=null -> VideoQuery(kind=type,genre=genre,details=false)
+                    group!=null -> VideoQuery(kind=type,group=group,details=false)
+                    else -> return@launch
+                }
+                showTitles("Altri titoli · ${genre ?: group}",query,titles(query))
+            }
+        }
+        if(isAttachedToWindow)start()
+    }
+
+    private fun start() {pending?.invoke();pending=null}
+    override fun onAttachedToWindow() {super.onAttachedToWindow();start()}
+    override fun onDetachedFromWindow() {super.onDetachedFromWindow();clear()}
+    fun clear() {
+        pending=null
+        job?.cancel();job=null
+        lists.forEach {it.adapter=null}
+        lists.clear()
+        removeAllViews()
+        key=null
+        visibility=GONE
+    }
+
+    private inner class Portrait : RecyclerView.ViewHolder(LinearLayout(activity).apply {
+        orientation=VERTICAL
+        gravity=Gravity.CENTER_HORIZONTAL
+        isFocusable=true
+        isClickable=true
+        layoutParams=RecyclerView.LayoutParams(activity.dp(if(mobile)111 else 133),-2)
+        setPadding(activity.dp(6),activity.dp(8),activity.dp(6),activity.dp(8))
+        TvStyle.buttonSemantics(this)
+        background=StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused),TvStyle.rounded(TvStyle.surface,activity.dp(12).toFloat(),TvStyle.white,activity.dp(2)))
+            addState(intArrayOf(android.R.attr.state_pressed),TvStyle.rounded(TvStyle.raised,activity.dp(12).toFloat()))
+        }
+    }) {
+        var request:Job?=null
+        val initials=TvStyle.text(activity,"",21f,TvStyle.accent,true).apply {gravity=Gravity.CENTER}
+        val picture=ImageView(activity).apply {scaleType=ImageView.ScaleType.CENTER_CROP}
+        val name=TvStyle.text(activity,"",14f,bold=true).apply {maxLines=2;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.CENTER}
+        val role=TvStyle.text(activity,"",12f,TvStyle.muted).apply {maxLines=2;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.CENTER}
+        init {
+            val size=activity.dp(if(mobile)74 else 84)
+            val photo=FrameLayout(activity).apply {
+                background=TvStyle.rounded(TvStyle.raised,size/2f)
+                clipToOutline=true
+                addView(initials,FrameLayout.LayoutParams(-1,-1))
+                addView(picture,FrameLayout.LayoutParams(-1,-1))
+            }
+            (itemView as LinearLayout).apply {
+                addView(photo,LayoutParams(size,size))
+                addView(name,LayoutParams(-1,-2).apply {topMargin=activity.dp(7)})
+                addView(role,LayoutParams(-1,-2).apply {topMargin=activity.dp(3)})
+                listOf(photo,name,role).forEach {it.importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS}
+            }
+        }
+    }
+
+    private fun TmdbPerson.anchor()="person:$id:$name:$role"
+    private inner class People(val people:List<TmdbPerson>) : RecyclerView.Adapter<Portrait>() {
+        override fun getItemCount()=people.size
+        override fun onCreateViewHolder(parent:ViewGroup,type:Int)=Portrait()
+        override fun onBindViewHolder(holder:Portrait,position:Int){
+            val person=people[position]
+            holder.name.text=person.name
+            holder.role.text=person.role
+            holder.itemView.contentDescription="${person.name}, ${person.role}. Filmografia nelle tue liste"
+            holder.itemView.setOnClickListener {
+                returnTo=person.anchor()
+                browse(VideoQuery(person=person.name,personId=person.id,details=false),person.name)
+            }
+            holder.initials.text=person.name.split(' ').filter(String::isNotBlank).take(2).joinToString("") {it.take(1)}.uppercase()
+            holder.picture.setImageDrawable(null)
+            holder.request?.cancel()
+            if(person.photo.isNotBlank())holder.request=scope.launch {
+                val bitmap=repository.videoMetadata.portrait(person.photo)
+                if(bitmap!=null && isActive)holder.picture.setImageBitmap(bitmap)
+            }
+        }
+        override fun onViewRecycled(holder:Portrait) {holder.request?.cancel();holder.picture.setImageDrawable(null)}
+    }
+}
+
+internal fun TmdbMetadata.displayPeople():List<TmdbPerson> = people.ifEmpty {
+    directors.map {TmdbPerson(null,it,if(type==VodMediaType.MOVIE)"Regia" else "Ideazione")} +
+        cast.map {TmdbPerson(null,it,"Cast")}
+}

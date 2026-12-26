@@ -20,6 +20,14 @@ internal object TmdbTrailers {
     private val youtubeId = Regex("[A-Za-z0-9_-]{11}")
     private val vimeoId = Regex("[0-9]{1,12}")
 
+    /** Build the external destination only from validated provider IDs, never from a playlist URL. */
+    fun officialUrl(trailer:TmdbTrailer):String? = when {
+        !trailer.official -> null
+        trailer.site=="YouTube" && youtubeId.matches(trailer.key) -> "https://www.youtube.com/watch?v=${trailer.key}"
+        trailer.site=="Vimeo" && vimeoId.matches(trailer.key) -> "https://vimeo.com/${trailer.key}"
+        else -> null
+    }
+
     fun ranked(values: List<TmdbTrailer>): List<TmdbTrailer> = values
         .filter { it.language in setOf("it", "en") && when (it.site) {
             "YouTube" -> youtubeId.matches(it.key)

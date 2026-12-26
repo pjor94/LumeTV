@@ -63,13 +63,20 @@ class VideoCatalogTest {
         val saved=repo.videos(VideoQuery(shelf=VideoShelf.SAVED)).rows.single();assertEquals(series.series,saved.series);assertTrue(saved.saved)
         repo.toggleSavedSeries(saved);assertEquals(0,repo.videos(VideoQuery(shelf=VideoShelf.SAVED)).total)
     }
-    @Test fun `legacy favorites are reused and removing a saved series clears its episode favorites`()=runTest {
+    @Test fun `legacy favorites are reused and unfollowing a series keeps individually saved episodes`()=runTest {
         val repo=repo();repo.save("Mista",repo.prepareFile(mixed))
         val all=repo.videos(VideoQuery(collapseSeries=false)).rows;val ids=all.filter {it.kind==VodKind.EPISODE || it.kind==VodKind.MOVIE}.map {it.id}.toSet()
         context.getSharedPreferences("lume",0).edit().putStringSet("favorites",ids).commit()
         val saved=repo.videos(VideoQuery(shelf=VideoShelf.SAVED));assertEquals(2,saved.total)
-        repo.toggleSavedSeries(saved.rows.single {it.isSeries})
-        assertEquals(listOf("Zeta"),repo.videos(VideoQuery(shelf=VideoShelf.SAVED)).rows.map {it.title})
+        val series=saved.rows.single {it.isSeries}
+        assertFalse(series.seriesSaved)
+        repo.toggleSavedSeries(series)
+        val followed=repo.videos(VideoQuery(shelf=VideoShelf.SAVED)).rows.single {it.isSeries}
+        assertTrue(followed.seriesSaved)
+        repo.toggleSavedSeries(followed)
+        val remaining=repo.videos(VideoQuery(shelf=VideoShelf.SAVED,collapseSeries=false)).rows
+        assertEquals(ids,remaining.map {it.id}.toSet())
+        assertTrue(remaining.none {it.seriesSaved})
     }
     @Test fun `global title order and paging work across every source without duplicate or missing rows`()=runTest {
         val repo=repo()

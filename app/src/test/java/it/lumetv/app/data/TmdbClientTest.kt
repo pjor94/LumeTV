@@ -38,7 +38,7 @@ class TmdbClientTest {
             assertEquals(listOf("Anna Rossi","Luca Verdi"),details.cast);assertEquals(listOf("Ada Bianchi"),details.directors)
             assertEquals(122,details.runtimeMinutes)
             val url=server.takeRequest().requestUrl!!
-            assertEquals("credits,videos",url.queryParameter("append_to_response"))
+            assertEquals("credits,videos,recommendations",url.queryParameter("append_to_response"))
             assertEquals("it,en",url.queryParameter("include_video_language"))
         }
     }
@@ -48,8 +48,38 @@ class TmdbClientTest {
             val details=client(server).details(VodMediaType.TV,7)
             assertEquals(listOf("Anna Rossi"),details.cast);assertEquals(listOf("Ada Bianchi"),details.directors)
             assertEquals(0,details.runtimeMinutes);assertTrue(details.inProduction)
-            assertEquals("aggregate_credits,videos",server.takeRequest().requestUrl!!.queryParameter("append_to_response"))
+            assertEquals("aggregate_credits,videos,recommendations",server.takeRequest().requestUrl!!.queryParameter("append_to_response"))
         }
+    }
+    @Test fun `movie discovery retains roles and rejects unrelated destinations or adult titles`() {
+        val data=JSONObject(movie).put("vote_count",143).put("vote_average",8.5).put("popularity",39.5)
+            .put("belongs_to_collection",JSONObject("""{"id":11,"name":"La saga"}"""))
+            .put("recommendations",JSONObject("""{"results":[{"id":42},{"id":1},{"id":1},{"id":2,"adult":true},{"id":3}]}"""))
+        data.getJSONObject("credits").getJSONArray("cast").getJSONObject(0)
+            .put("id",77).put("character","Nora").put("profile_path","/anna.jpg")
+        data.getJSONObject("credits").getJSONArray("cast").getJSONObject(1)
+            .put("profile_path","https://other.invalid/luca.jpg")
+        val details=TmdbClient.parse(data,VodMediaType.MOVIE,42)
+        assertEquals(11,details.collectionId)
+        assertEquals("La saga",details.collectionName)
+        assertEquals(listOf(1,3),details.relatedIds)
+        assertEquals(8.5,details.rating!!,0.001)
+        assertEquals(39.5,details.popularity!!,0.001)
+        assertEquals("Regia",details.people.first().role)
+        assertEquals(TmdbPerson(77,"Anna Rossi","Nora","/anna.jpg"),details.people[1])
+        assertEquals("https://image.tmdb.org/t/p/w185/anna.jpg",TmdbClient.portraitUrl(details.people[1].photo))
+        assertTrue(details.people.last().photo.isBlank())
+        assertNull(TmdbClient.parse(data.put("vote_count",0),VodMediaType.MOVIE,42).rating)
+    }
+
+    @Test fun `external trailers require an official reference and validated provider id`() {
+        val trailer=TmdbTrailer("AAAAAAAAAAA","YouTube","it",official=true)
+        assertEquals("https://www.youtube.com/watch?v=AAAAAAAAAAA",TmdbTrailers.officialUrl(trailer))
+        assertEquals("https://vimeo.com/777",TmdbTrailers.officialUrl(trailer.copy(site="Vimeo",key="777")))
+        assertNull(TmdbTrailers.officialUrl(trailer.copy(official=false)))
+        assertNull(TmdbTrailers.officialUrl(trailer.copy(key="abc&extra=1")))
+        assertNull(TmdbTrailers.officialUrl(trailer.copy(site="Other")))
+        assertNull(TmdbTrailers.officialUrl(trailer.copy(site="Vimeo",key="777?x=5")))
     }
     @Test fun `missing Italian overview falls back to English while preserving Italian genres`()=runBlocking {
         MockWebServer().use {server->

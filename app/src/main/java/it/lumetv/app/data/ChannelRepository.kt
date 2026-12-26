@@ -116,8 +116,14 @@ class ChannelRepository(context: Context, private val http: Transport) {
         }
     }
 
-    fun isFavorite(channel: Channel) = channel.id in favoriteIds
+    fun isFavorite(channel: Channel):Boolean {
+        if(!channel.isVod)return channel.id in favoriteIds
+        val profiles=VideoProfiles.get(app)
+        return profiles.active.value.allows(channel.sourceId,channel.groups) &&
+            channel.id in profiles.prefs.getStringSet("favorites",emptySet()).orEmpty()
+    }
     fun toggleFavorite(channel: Channel): Boolean {
+        if(channel.isVod)return toggleVideoFavorite(channel)
         val added = synchronized(IntegrationStore.cacheLock) {
         val ids = favoriteIds.toMutableSet()
         val added = if (channel.id in ids) { ids.remove(channel.id); false } else { ids.add(channel.id); true }
@@ -127,6 +133,23 @@ class ChannelRepository(context: Context, private val http: Transport) {
         IntegrationStore.changed(app)
         personalization.favoriteChanged(channel,added)
         return added
+    }
+
+    fun toggleVideoFavorite(channel:Channel):Boolean {
+        require(channel.isVod)
+        val profiles=VideoProfiles.get(app)
+        val selection=profiles.selection
+        val scoped=profiles.prefs
+        if(!profiles.active.value.allows(channel.sourceId,channel.groups))return false
+        return synchronized(IntegrationStore.cacheLock) {
+            if(selection!=profiles.selection || scoped!==profiles.prefs)return@synchronized false
+            val ids=scoped.getStringSet("favorites",emptySet()).orEmpty().toMutableSet()
+            val added=if(ids.remove(channel.id))false else ids.add(channel.id)
+            val editor=scoped.edit().putStringSet("favorites",ids)
+            VideoSaves.change(scoped,editor,channel.sourceId+":"+channel.id,added)
+            editor.apply()
+            added
+        }
     }
 
 }

@@ -102,7 +102,10 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     val classification:StateFlow<PlaylistClassificationProgress?> = _classification.asStateFlow()
     private val _videoProgress=MutableStateFlow<PlaylistClassificationProgress?>(null)
     val videoProgress=_videoProgress.asStateFlow()
-    private val videoData=VideoLibraryData(store,PersonalPlaybackStore.get(app),app.getSharedPreferences("lume",Context.MODE_PRIVATE)) {name,done,total->_videoProgress.value=if(total<0)null else PlaylistClassificationProgress(name,done,total)}
+    private val profiles=VideoProfiles.get(app)
+    private fun allowedGroups(source:String)=profiles.active.value.let { if(it.kids)it.allowedGroups[source].orEmpty() else null }
+    private fun allowedVideo(channel:Channel)=!channel.isVod || profiles.active.value.allows(channel.sourceId,channel.groups)
+    private val videoData=VideoLibraryData(store,PersonalPlaybackStore.get(app),app.getSharedPreferences("lume",Context.MODE_PRIVATE),profiles=profiles,metadata={videoMetadata}) {name,done,total->_videoProgress.value=if(total<0)null else PlaylistClassificationProgress(name,done,total)}
     val videoCatalogVersion=videoData.version
     val videoFavoritesVersion=videoData.favoritesVersion
     fun videoCacheKey(query:VideoQuery):Any=videoData.key(query)
@@ -126,6 +129,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                     if(c.moveToFirst())store.decodeEntry(JSONObject(c.getString(0)),stored.descriptor) else null
                 }
             } ?: return@readSource null
+            if(!profiles.active.value.allows(item.source,entry.groups)) return@readSource null
             val query=it.lumetv.core.VodTitleMatcher.from(entry) ?: return@readSource null
             val attributes=entry.metadata.defaults+entry.metadata.attributes
             VideoLookup(item.source,VideoMetadataRepository.localKey(item),videoData.epoch(item.source) ?: return@readSource null,query,
@@ -177,18 +181,27 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         load()
         return videoData.categories(query,genres)
     }
+    internal suspend fun videoYears(query:VideoQuery)=videoData.years(query)
+    internal suspend fun videoLanguages(query:VideoQuery)=videoData.languages(query)
+    internal suspend fun videoQualities(query:VideoQuery)=videoData.qualities(query)
     suspend fun videoGroups(query:VideoQuery):List<String> {load();return videoData.groups(query)}
     suspend fun videoDetails(item:VideoItem):VideoItem? = videoData.provisionalDetail(item) ?: videos(if(item.isSeries)VideoQuery(source=item.source,series=item.series,limit=1) else VideoQuery(source=item.source,id=item.id,collapseSeries=false,limit=1)).rows.firstOrNull()
+    internal suspend fun episodePosition(item:VideoItem,season:Int?):Int {
+        load()
+        return videoData.readSource(item.source) {stored,signal->
+            store.episodePosition(stored,item,season,signal,allowedGroups(item.source))
+        } ?: 0
+    }
     suspend fun nextEpisode(source:String,id:String):VideoItem? {
         load()
-        val next=videoData.readSource(source){stored,signal->store.nextEpisodeId(stored,id,signal)} ?: return null
+        val next=videoData.readSource(source){stored,signal->store.nextEpisodeId(stored,id,signal,allowedGroups(source))} ?: return null
         return videos(VideoQuery(source=source,id=next,collapseSeries=false,limit=1,details=false)).rows.firstOrNull()
     }
     suspend fun seriesPlaybackTarget(item:VideoItem):VideoItem? {
         require(item.isSeries)
         load()
         val history=PersonalPlaybackStore.get(app)
-        val next=videoData.readSource(item.source){stored,signal->store.seriesPlaybackId(stored,item.series,history.database(),signal)} ?: return null
+        val next=videoData.readSource(item.source){stored,signal->store.seriesPlaybackId(stored,item.series,history.database(),signal,allowedGroups(item.source))} ?: return null
         return videos(VideoQuery(source=item.source,id=next,collapseSeries=false,limit=1,details=false)).rows.firstOrNull()
     }
     suspend fun setVideoCompleted(item:VideoItem,completed:Boolean)=editVideoHistory(item){duration->
@@ -198,13 +211,25 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         PersonalPlaybackStore.get(app).hide(item.source,it.lumetv.core.PlaybackTarget(item.id,it.lumetv.core.PlaybackMode.VOD),hidden);Unit
     }
     private suspend fun editVideoHistory(item:VideoItem,edit:(Long)->Unit) {
-        require(!item.isSeries);load()
+        require(!item.isSeries)
+        val (selection,profile)=synchronized(profiles){profiles.selection to profiles.active.value}
+        load()
         val changed=videoData.readSource(item.source){stored,signal->
-            android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
+            if(profile.kids){
+                // Check the actual record, not the categories carried by a stale details card.
+                val channel=store.displayChannel(stored,item.id)
+                if(channel==null || !channel.isVod || !profile.allows(item.source,channel.groups))return@readSource false
+            }
+            val duration=android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
                 val content=if(stored.settings.contentOverride==null)" AND content='VOD'" else ""
                 db.rawQuery("SELECT duration FROM video_items WHERE id=?$content",arrayOf(item.id),signal).use {c->
-                    if(c.moveToFirst()){edit(c.getLong(0));true}else false
+                    if(c.moveToFirst())c.getLong(0) else null
                 }
+            } ?: return@readSource false
+            synchronized(profiles) {
+                signal.throwIfCanceled()
+                if(selection!=profiles.selection || profile!=profiles.active.value)false
+                else {edit(duration);true}
             }
         } ?: false
         if(!changed)throw IOException("Il titolo non è più disponibile. Riapri i video.")
@@ -212,25 +237,36 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     suspend fun videoSeasons(item:VideoItem,query:String="",offset:Int=0):Pair<List<Int>,Int> {
         load();return videoData.readSource(item.source){stored,signal->
             android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
-                val filter="series_key=?"+if(stored.settings.contentOverride==null)" AND content='VOD'" else ""
+                val allowed=allowedGroups(item.source)
+                if(allowed?.isEmpty()==true)return@readSource emptyList<Int>() to 0
+                val filter="series_key=?" + (if(stored.settings.contentOverride==null)" AND content='VOD'" else "") +
+                    (allowed?.let {" AND position IN (SELECT position FROM record_groups WHERE group_name IN (${it.joinToString { "?" }}))"} ?: "")
                 val sql="SELECT DISTINCT COALESCE(season,0) AS season FROM video_items WHERE $filter"
-                val all=db.rawQuery("SELECT season FROM ($sql) WHERE CAST(season AS TEXT) LIKE ? ORDER BY season",arrayOf(item.series,"%${query.take(20)}%"),signal).use {c->buildList {while(c.moveToNext())add(c.getInt(0))}}
+                val all=db.rawQuery("SELECT season FROM ($sql) WHERE CAST(season AS TEXT) LIKE ? ORDER BY season",(listOf(item.series)+allowed.orEmpty()+"%${query.take(20)}%").toTypedArray(),signal).use {c->buildList {while(c.moveToNext())add(c.getInt(0))}}
                 all.drop(offset.coerceAtLeast(0)).take(50) to all.size
             }
         } ?: (emptyList<Int>() to 0)
     }
     suspend fun toggleSavedSeries(item:VideoItem) {
-        require(item.isSeries);load();withContext(Dispatchers.IO){mutex.withLock {
-            val prefs=app.getSharedPreferences("lume",Context.MODE_PRIVATE)
-            val values=prefs.getStringSet("video_saved_series",emptySet()).orEmpty().toMutableSet()
-            val favorites=prefs.getStringSet("favorites",emptySet()).orEmpty().toMutableSet()
-            if(item.saved) {
-                values.remove(item.key)
-                android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
-                    db.rawQuery("SELECT id FROM video_metadata WHERE series_key=?",arrayOf(item.series)).use {c->while(c.moveToNext())favorites.remove(c.getString(0))}
+        require(item.isSeries)
+        val selection=profiles.selection
+        val prefs=profiles.prefs
+        load();withContext(Dispatchers.IO){mutex.withLock {
+            if(profiles.active.value.kids){
+                val channel=sources[item.source]?.takeIf {it.source.enabled}?.let {store.displayChannel(it,item.id)}
+                if(channel==null || !channel.isVod || !allowedVideo(channel))throw IOException("Serie non disponibile.")
+            }
+            synchronized(it.lumetv.app.integration.IntegrationStore.cacheLock) {
+                if(selection!=profiles.selection || prefs!==profiles.prefs)throw IOException("Il profilo è cambiato.")
+                val values=prefs.getStringSet("video_saved_series",emptySet()).orEmpty().toMutableSet()
+                if(!values.remove(item.key)){
+                    if(values.size>=5000)throw IOException("La mia lista contiene già 5.000 serie. Rimuovine una prima di aggiungerne altre.")
+                    values+=item.key
                 }
-            }else {if(values.size>=5000)throw IOException("La mia lista contiene già 5.000 serie. Rimuovine una prima di aggiungerne altre.");values+=item.key}
-            prefs.edit().putStringSet("video_saved_series",values).putStringSet("favorites",favorites).commit();_version.value++
+                val editor=prefs.edit().putStringSet("video_saved_series",values)
+                VideoSaves.change(prefs,editor,item.key,item.key in values)
+                if(!editor.commit())throw IOException("Impossibile salvare la serie.")
+            }
         }}
     }
     internal suspend fun videoArtwork(item:VideoItem,backdrop:Boolean):PersonalArtwork? {
@@ -241,6 +277,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                     db.rawQuery("SELECT payload FROM records WHERE id=? AND active=1",arrayOf(item.id),signal).use cursor@ {c->
                         if(!c.moveToFirst())return@cursor null
                         val entry=store.decodeEntry(JSONObject(c.getString(0)),stored.descriptor)
+                        if(!profiles.active.value.allows(item.source,entry.groups)) return@cursor null
                         val art=it.lumetv.core.VodMetadata.from(entry)
                         val url=PersonalLogoPolicy.url(if(backdrop)art.backdrop else art.poster,context.settings.artworkHttp) ?: return@cursor null
                         val headers=it.lumetv.core.PlaylistHeaders.merge(entry.headers.filterKeys {it.equals("User-Agent",true)},context.settings.rule(PlaylistResource.LOGO).headers)
@@ -294,21 +331,21 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     suspend fun channel(id:String,source:String?=null):Channel? {
         load();return withContext(Dispatchers.IO){mutex.withLock {
             sources.values.asSequence().filter {it.source.enabled && (source==null || it.source.id==source)}
-                .mapNotNull {store.displayChannel(it,id)}.firstOrNull()
+                .mapNotNull {store.displayChannel(it,id)}.firstOrNull(::allowedVideo)
         }}
     }
     internal suspend fun watchReference(channel:Channel):WatchReference {
         load();return withContext(Dispatchers.IO){mutex.withLock {
             val task=kotlinx.coroutines.currentCoroutineContext();task.ensureActive()
             val stored=sources[channel.sourceId]?.takeIf {it.source.enabled} ?: throw WatchMatchException("watch_missing")
-            if(personalization.isHidden(channel))throw WatchMatchException("watch_missing")
+            if(!allowedVideo(channel) || personalization.isHidden(channel))throw WatchMatchException("watch_missing")
             watchCatalog.reference(stored,channel){task.ensureActive()}
         }}
     }
     internal suspend fun resolveWatch(reference:WatchReference):Channel {
         load();return withContext(Dispatchers.IO){mutex.withLock {
             val task=kotlinx.coroutines.currentCoroutineContext()
-            watchCatalog.resolve(sources.values.filter {it.source.enabled},reference,personalization::isHidden){task.ensureActive()}
+            watchCatalog.resolve(sources.values.filter {it.source.enabled},reference,{personalization.isHidden(it) || !allowedVideo(it)}){task.ensureActive()}
         }}
     }
     suspend fun next(current:Channel,direction:Int,ids:Set<String>?=null):Channel? {
@@ -361,6 +398,8 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
             val pair=sources.values.asSequence().filter {it.source.enabled}.mapNotNull {s->store.entry(s.source.id,id)?.let {s to it}}.firstOrNull()
                 ?: throw SourceException("Il contenuto personale non è più disponibile.")
             val (s,entry)=pair
+            if((s.settings.contentOverride ?: entry.metadata.contentKind)==PlaylistContentKind.VOD && !profiles.active.value.allows(s.source.id,entry.groups))
+                throw SourceException("Video non disponibile per questo profilo.")
             val context=requestContext(s.source.id) ?: throw SourceException("La lista è stata disattivata.")
             PersonalEntrySnapshot(s.source,s.settings,entry,context,s.settings.contentOverride ?: entry.metadata.contentKind)
         }}

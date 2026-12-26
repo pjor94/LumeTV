@@ -2,7 +2,7 @@
 
 Lume TV permette di guardare le dirette italiane sul telefono, con comandi touch, preferiti e palinsesto. La stessa APK comprende anche l’interfaccia per telecomando: se usi una TV, consulta la [guida per Android TV e Google TV](GUIDA-ANDROID-TV.md).
 
-Questa guida descrive **Lume TV 0.13.0**, con liste personali, libreria Video, radio in background, mini player, Picture in Picture e pagina Opzioni. La stessa APK supporta anche Android TV e Google TV. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV.
+Questa guida descrive **Lume TV 0.14.0**, con liste personali, libreria Video, radio in background, mini player, Picture in Picture e pagina Opzioni. La stessa APK supporta anche Android TV e Google TV. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV.
 
 La funzione **Canali nella Home**, dalla versione 0.8.0, compare nelle Opzioni soltanto sui dispositivi TV, anche quando si usa l’interfaccia Smartphone. Sui telefoni non pubblica canali. Vedi la [guida per Android TV](GUIDA-ANDROID-TV.md#canali-nella-home).
 
@@ -93,6 +93,8 @@ L’apertura del selettore documenti segue le normali regole di riproduzione in 
 
 ## Video on demand
 
+Per ordinare i titoli, salvare una ricerca o spostare le raccolte della home consulta la [guida a Video](VIDEO-0.14.0.md). Per le categorie consentite ai bambini e la sincronizzazione tra dispositivi consulta la [guida ai profili](PROFILI-VIDEO.md).
+
 **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
 
 ### Trovare un titolo
@@ -101,7 +103,7 @@ Tocca **Film**, **Serie** o **La mia lista**. **Mostra tutto** apre una raccolta
 
 - Tocca **Categorie**, cerca un gruppo e selezionalo. Conferma con **Mostra 90 titoli**, dove il numero cambia in base alla selezione.
 - I tre puntini accanto a una categoria permettono di scegliere **Fissa in alto** o di aprire il gruppo di una singola lista. Le categorie fissate e quelle usate di recente compaiono per prime.
-- In **Filtri** scegli lista, genere e ordinamento. Usa la **×** accanto a un filtro per rimuoverlo. **Nuovi arrivi** compare se la lista offre questa raccolta. Con **Indietro** torni alla ricerca precedente.
+- Con **Ordina** scegli l’ordine dei titoli. In **Filtri** scegli lista, genere, anno e durata. Usa la **×** accanto a un filtro per rimuoverlo. **Nuovi arrivi** compare se la lista offre questa raccolta. Con **Indietro** torni alla ricerca precedente.
 - Puoi omettere gli accenti, invertire le parole o aggiungere l’anno al titolo. Per la seconda stagione, primo episodio di *Orbita*, cerca `Orbita 2x1` o `Orbita S2E1`. **Guarda S2 E1** avvia quella puntata. **Vai alla serie** apre la scheda della serie.
 - Se non trovi il titolo, scegli **Modifica ricerca**. Quando hai limitato la ricerca, **Cerca in tutti i video** mantiene il testo e rimuove i filtri.
 
@@ -146,7 +148,7 @@ Sono necessari un gestore documenti compatibile e spazio temporaneo per la verif
 
 Serve uno **smartphone con Android 6.0 o successivo**, collegato a Internet, e un’APK che includa il supporto smartphone.
 
-1. Scarica [LumeTV-0.13.0.apk](https://github.com/pjor94/LumeTV/releases/download/v0.13.0/LumeTV-0.13.0.apk), oppure compila il [codice corrente](../README.md#compilazione). La build debug si trova in `app/build/outputs/apk/debug/app-debug.apk`.
+1. Scarica [LumeTV-0.14.0.apk](https://github.com/pjor94/LumeTV/releases/download/v0.14.0/LumeTV-0.14.0.apk), oppure compila il [codice corrente](../README.md#compilazione). La build debug si trova in `app/build/outputs/apk/debug/app-debug.apk`.
 2. Trasferisci il file sul telefono e aprilo dal gestore file. Se Android lo richiede, autorizza quel programma a installare applicazioni.
 3. Conferma l’installazione e apri **Lume TV**.
 4. Nella sezione **Canali**, tocca il nome del canale che vuoi guardare.

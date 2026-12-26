@@ -35,7 +35,9 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
         val target=embedded ?: host
         if(video!=null && target.parked){target.resume();video?.refresh();return}
         if(video!=null && target.isOpen)return
-        val restored=pendingVideo ?: lastVideo;pendingVideo=null
+        val profile=it.lumetv.app.data.VideoProfiles.get(activity).active.value.id
+        val restored=(pendingVideo ?: lastVideo)?.takeIf {it.getString("video_profile","default")==profile}
+        pendingVideo=null
         val artwork=it.lumetv.app.data.VideoArtworkRepository(activity,repository,it.lumetv.app.data.HttpClient(),scope)
         val panel=VideoCatalogPanel(activity,scope,repository,artwork,toggleFavorite,choose,mobile,target,restored,watchOnTv,videoBackdrop,{beforeTrailer()})
         if(repository.videoSources.value.isEmpty()){panel.close();return}

@@ -55,6 +55,9 @@ import it.lumetv.core.MediaKind
 import it.lumetv.core.PlaybackMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -250,6 +253,13 @@ class TvActivity : ComponentActivity() {
         showingOptions = savedInstanceState?.getBoolean("tv_options", false) ?: false
         buildUi()
         catalogPanels=it.lumetv.app.ui.PersonalCatalogPanels(this,lifecycleScope)
+        val videoProfiles=it.lumetv.app.data.VideoProfiles.get(this)
+        lifecycleScope.launch {
+            videoProfiles.active.map {it.id}.distinctUntilChanged().drop(1).collect {
+                if(tvPlayer.snapshot.channel?.isVod==true)tvPlayer.stop()
+                if(current?.isVod==true)current=null
+            }
+        }
         catalogPanels.beforeTrailer=tvPlayer::pauseForCatalog
         catalogPanels.attachVideo(videoContainer,videoBackdrop){active->
             showingVideo=active;liveCatalogContent.visibility=if(active)View.GONE else View.VISIBLE
@@ -1365,6 +1375,17 @@ class TvActivity : ComponentActivity() {
         catalogPanels.library(repository.personal,logos,repository::isFavorite,::toggleVideoFavorite,::selectVideo)
     }
     private fun restoreVideoPanel(){catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleVideoFavorite,::selectVideo)}
+    private fun otherVideoVersion() {
+        val failed=tvPlayer.snapshot
+        val video=failed.channel?.takeIf {it.isVod && failed.error!=null} ?: return
+        it.lumetv.app.ui.VideoVersions(this,lifecycleScope,repository.personal,false) {alternative->
+            lifecycleScope.launch {
+                val channel=repository.personal.channel(alternative.id,alternative.source)
+                if(channel!=null && tvPlayer.snapshot.channel?.id==video.id && tvPlayer.snapshot.error!=null)
+                    selectVideo(channel,false)
+            }
+        }.show(video.sourceId,video.id)
+    }
     private fun selectVideo(channel:Channel,restart:Boolean) {
         launchGeneration++
         selectTarget(channel,null,initialPosition=if(restart)0L else null)
@@ -1603,6 +1624,8 @@ class TvActivity : ComponentActivity() {
             showCatalog()
             if(videoError && !catalogPanels.resume())openVideoLibrary()
         })
+        if(videoError)buttons.addView(TvStyle.button(this,"Altre versioni",action=::otherVideoVersion),
+            LinearLayout.LayoutParams(-2,-2).apply {leftMargin=dp(10)})
         errorBox.addView(buttons)
         errorBox.visibility = View.VISIBLE
         if (!liveChannels.isOpen) retry.requestFocus()

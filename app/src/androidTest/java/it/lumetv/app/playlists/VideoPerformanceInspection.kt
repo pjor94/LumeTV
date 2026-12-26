@@ -51,7 +51,10 @@ object VideoPerformanceInspection {
         input.bufferedWriter().use {out->out.appendLine("#EXTM3U");repeat(count){i->
             val episode=i%5>=3;val group=if(count==200000)"Categoria ${(i%1000).toString().padStart(3,'0')}" else "Categoria ${(i%20).toString().padStart(2,'0')}"
             val title=if(replace && i==0)"Titolo aggiornato" else if(episode)"Orbita ${(i/20).toString().padStart(6,'0')} S01E${(i%20+1).toString().padStart(2,'0')}" else "Orizzonte ${i.toString().padStart(6,'0')}"
-            out.appendLine("#EXTINF:-1 type=\"${if(episode)"series" else "movie"}\" group-title=\"$group\" year=\"2023\" genre=\"Avventura\" plot=\"Trama sintetica per la misura delle prestazioni del catalogo.\",$title")
+            // Keep the 0.13 migration case readable, but exercise missing dates and deep ties on fresh installs.
+            val year=if(i%11==0)"" else "year=\"${1950+i%77}\""
+            val seconds=if(i%17==0)-1 else (60+i%95)*60
+            out.appendLine("#EXTINF:$seconds type=\"${if(episode)"series" else "movie"}\" group-title=\"$group\" $year genre=\"Avventura\" plot=\"Trama sintetica per la misura delle prestazioni del catalogo.\",$title")
             out.appendLine("https://invalid.example.org/video/$i.mp4")
         }}
         try {timed("import") {io {repo.prepareFile(input).use {repo.save("Catalogo $count",it,if(replace)repo.state.value.single {it.name=="Catalogo $count"}.id else null)}}}}finally {input.delete()}
@@ -230,6 +233,36 @@ object VideoPerformanceInspection {
                 val search=System.nanoTime()
                 check(repo.videos(query.copy(text="Orizzonte 00000")).rows.isNotEmpty())
                 report.put("search_ms",elapsed(search))
+                val years=repo.videoYears(query)
+                check(years.sumOf {it.count}==120000)
+                report.put("years",years.size).put("unknown_year",years.find {it.year==null}?.count ?: 0)
+                for(order in listOf(VideoOrder.YEAR_DESC, VideoOrder.YEAR_ASC)) {
+                    val sorted=query.copy(order=order)
+                    val a=System.nanoTime()
+                    val firstPage=repo.videos(sorted)
+                    report.put(order.name+"_first_ms",elapsed(a))
+                    val b=System.nanoTime()
+                    val deep=repo.videos(sorted.copy(offset=100000))
+                    report.put(order.name+"_deep_ms",elapsed(b))
+                    val tail=repo.videos(sorted.copy(offset=119950))
+                    check(firstPage.total==120000 && deep.total==120000 && tail.total==120000)
+                    val samples=firstPage.rows+deep.rows+tail.rows
+                    check(samples.distinctBy {it.key}.size==150)
+                    check(samples.zipWithNext().all { (prev,next)->
+                        val x=prev.year;val y=next.year
+                        y==null || x!=null && if(order==VideoOrder.YEAR_DESC)x>=y else x<=y
+                    })
+                    if(years.any {it.year==null})check(tail.rows.last().year==null)
+                }
+                val t2=System.nanoTime()
+                val filtered=repo.videos(query.copy(yearFrom=2020,maxMinutes=90,genre="Avventura",watchState=VideoWatchState.UNWATCHED))
+                report.put("combined_filter_ms",elapsed(t2)).put("combined_filter_count",filtered.total)
+                if(years.size>1)check(filtered.total>0)
+                check(filtered.rows.all {(it.year ?: 0)>=2020 && it.duration in 1L..5_400_000L})
+                val before=VideoPerformance.snapshot()
+                repeat(4){repo.videos(query.copy(order=VideoOrder.YEAR_DESC))}
+                check(before["index_start"]==VideoPerformance.snapshot()["index_start"])
+
             }
             report.put("phases",JSONObject(VideoPerformance.snapshot()))
             report.put("database_bytes",File(context.filesDir,"personal-playlists/$source.sqlite").length())

@@ -1,0 +1,62 @@
+# Profili Video su TV e smartphone
+
+Da Lume TV 0.14.0, apri **Video → Raccolte → Profili** per scegliere chi guarda. Su TV trovi anche **Profili** nella barra Video. Su Android TV e Google TV usa le frecce e **OK** del telecomando fisico. Sullo smartphone tocca il nome del profilo.
+
+## Prima configurazione
+
+Il profilo **Principale** conserva la cronologia, i preferiti e le serie salvate prima dell’aggiornamento. Puoi rinominarlo da **Gestisci profili**. Sono disponibili fino a 10 profili su ciascun dispositivo, compreso quello principale.
+
+1. Seleziona **Aggiungi profilo**, scegli un nome e premi **Salva**.
+2. Seleziona il nuovo nome nell’elenco. La dicitura **In uso** identifica il profilo attivo. Lume ricorda la scelta alla riapertura.
+3. Usa **Gestisci profili** per rinominare o eliminare un profilo. Prima di eliminarlo passa a un altro profilo. Il profilo principale è sempre disponibile.
+
+Ogni profilo ha i propri avanzamenti, titoli visti, preferiti Video, serie seguite, raccolte, ricerche recenti e impostazioni della home Video. Le playlist restano condivise. Se elimini un profilo, perdi i suoi dati locali. Il backup tradizionale della cronologia e dei preferiti Video riguarda il profilo principale.
+
+## Configurare un profilo bambini
+
+1. Da un profilo adulto scegli **Aggiungi profilo bambini**. Al primo utilizzo imposta e conferma un PIN da 4 a 8 cifre.
+2. Scrivi il nome e scegli **Scegli categorie**. Cerca una categoria o una playlist e seleziona le righe consentite. Controlla la playlist indicata accanto a ogni nome.
+3. Premi **Salva** e seleziona il profilo appena creato. Verifica quali titoli sono disponibili prima di lasciare il dispositivo al bambino.
+
+**Senza categorie selezionate, tutti i Video sono bloccati.** Un titolo con più categorie è visibile quando almeno una è consentita per quella playlist. Due playlist con la stessa categoria richiedono due selezioni distinte. Per modificare l’elenco, torna a un profilo adulto e apri **Gestisci profili → nome del bambino → Categorie consentite**.
+
+Il filtro si basa sulle categorie dichiarate dalla playlist. Un titolo aggiunto a una categoria già autorizzata diventa visibile. Controlla i contenuti dopo gli aggiornamenti della lista. Le nuove categorie richiedono un’autorizzazione esplicita.
+
+**Il profilo bambini filtra solo il catalogo Video.** L’accesso alle altre sezioni e alle impostazioni dell’app rimane libero. Chi può modificare la classificazione della playlist, per esempio scegliendo **Tipo dei contenuti → Tutte dirette**, può aprire quei contenuti fuori da Video. Lume non verifica l’età consigliata dei titoli.
+
+Il PIN è unico per i profili bambini del dispositivo. Per uscire da un profilo bambini occorre inserirlo anche se si passa a un altro profilo bambini. Dopo cinque errori attendi un minuto. Per cambiarlo usa **Cambia PIN bambini** da un profilo adulto e inserisci il PIN attuale. Conservalo in un luogo sicuro. I profili adulti sono liberamente selezionabili da un altro profilo adulto.
+
+## Unire i dati fra telefono e TV
+
+La sincronizzazione è manuale e riguarda i due profili adulti attivi. Controlla quale profilo è selezionato su ciascun dispositivo, anche quando i nomi coincidono. I dati dei due profili si uniscono in entrambe le direzioni.
+
+### Prerequisiti
+
+- Installa Lume 0.14.0 o successiva su entrambi i dispositivi e collegali alla stessa rete locale IPv4. La TV può usare Wi-Fi o Ethernet. Tieni Lume aperta in primo piano.
+- Abbina il telefono da **Opzioni → Collega telefono** sulla TV e **Telecomando** sullo smartphone. Segui la [guida al collegamento](GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv).
+- Attiva le stesse playlist sui due dispositivi. Per una lista da file, usa la stessa copia. Puoi trasferirla prima con **Telecomando → Invia lista alla TV**. Con una lista da URL mantieni lo stesso indirizzo e le stesse impostazioni di accesso.
+
+### Procedura
+
+1. Sulla **TV** apri **Video → Profili → Sincronizza con il telefono**. Verifica il nome del telefono e la data di abbinamento. Selezionalo e premi **Consenti** con il telecomando fisico. Lascia aperta la finestra di attesa.
+2. Sul **telefono** apri **Video → Profili → Sincronizza con la TV**. Seleziona la TV controllando anche l’indirizzo di rete. Conferma con **Sincronizza**.
+3. Attendi il riepilogo su entrambi i dispositivi. I conteggi mostrano le modifiche locali e possono quindi essere diversi.
+
+La TV autorizza un solo scambio con il telefono scelto per un massimo di cinque minuti. Per interrompere l’attesa premi **Annulla**. Il cambio di profilo, la disattivazione del collegamento sulla TV o la revoca dell’abbinamento invalidano l’autorizzazione. Ogni nuova sincronizzazione richiede una nuova conferma. La funzione è disattivata nei profili bambini.
+
+### Quali dati cambiano
+
+| Dati | Regola applicata |
+|---|---|
+| Cronologia e ripresa | Per ogni titolo vale l’aggiornamento più recente, incluso lo stato visto e la rimozione da Continua. Il titolo in riproduzione sul dispositivo ricevente viene saltato. Mantieni data e ora corrette sui due dispositivi. |
+| Film, episodi preferiti e serie seguite | I due elenchi si uniscono. I nuovi elementi importati conservano la data di salvataggio, quando disponibile. L’ordine personalizzato rimane locale. Un elemento rimosso da una sola parte può ricomparire se è ancora salvato sull’altra. |
+| Raccolte | Si trasferiscono nome e criteri, compreso il testo eventualmente salvato nel filtro. Se il nome esiste già, ogni dispositivo mantiene la propria versione. Massimo 24 raccolte. |
+| Dati locali | Profili, PIN, categorie consentite, cronologia delle ricerche, personalizzazione della home e titoli nascosti dal catalogo restano sul dispositivo. |
+
+Il trasferimento usa la connessione locale cifrata del telecomando. Le corrispondenze si basano su impronte della lista e delle voci. La sincronizzazione non trasferisce file video, playlist, credenziali di accesso o indirizzi degli stream. I dati dei profili non vengono caricati su un servizio cloud.
+
+### Se manca un titolo o la connessione si interrompe
+
+Le voci mancanti o con più corrispondenze vengono saltate. Controlla le playlist attive, gli eventuali duplicati e la disponibilità degli episodi su entrambi i dispositivi. Se la TV ha cambiato indirizzo, riconnettila dal **Telecomando** sul telefono e ripeti la procedura.
+
+Ogni scambio supporta fino a 15.000 voci e 6 MiB di dati per dispositivo. La cronologia ha un limite di 5.000 voci. L’importazione conserva i dati già presenti se lo spazio è esaurito. In caso di interruzione, uno dei dispositivi potrebbe avere già applicato le modifiche. Ripeti la sincronizzazione con gli stessi due profili per completarla.

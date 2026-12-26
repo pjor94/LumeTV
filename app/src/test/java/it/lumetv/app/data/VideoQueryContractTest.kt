@@ -46,14 +46,17 @@ class VideoQueryContractTest {
                 q.group?.let {filters+="r.position IN (SELECT position FROM $schema.record_groups WHERE group_name=?)";args+=it}
                 if(q.text.isNotBlank()) {val text="%"+q.text.take(300).replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";filters+="(m.title LIKE ? ESCAPE '\\' OR m.series_title LIKE ? ESCAPE '\\')";args+=text;args+=text}
                 q.kind?.let {filters+="m.kind=?";args+=it.name};q.series?.let {filters+="m.series_key=?";args+=it};q.season?.let {filters+="COALESCE(m.season,0)=CAST(? AS INTEGER)";args+=it.toString()}
-                val saved="(r.id IN (SELECT id FROM favorites) OR '$id:'||m.series_key IN (SELECT id FROM saved_series))"
+                val episodeSaved="r.id IN (SELECT id FROM favorites)"
+                val seriesSaved="'$id:'||m.series_key IN (SELECT id FROM saved_series)"
+                val saved="($episodeSaved OR $seriesSaved)"
+                val badge=if(collapsed)"CASE WHEN m.series_key<>'' THEN $seriesSaved ELSE $episodeSaved END" else episodeSaved
                 when(q.shelf){VideoShelf.CONTINUE->filters+="w.position>=5000 AND w.completed=0";VideoShelf.SAVED->filters+=saved;VideoShelf.ADDED->filters+="a.added>0";else->Unit}
                 val display=if(collapsed)"CASE WHEN m.series_key<>'' THEN 's:'||m.series_key ELSE 'i:'||r.id END" else "r.id"
                 val title=if(collapsed)"CASE WHEN m.series_key<>'' THEN m.series_title ELSE m.title END" else "m.title"
-                "SELECT '$id' AS source,r.id,r.position,$display AS display_key,$title AS sort_title,COALESCE(m.season,0) AS season,COALESCE(m.episode,0) AS episode,a.added,COALESCE(w.updated,0) AS watched,$saved AS saved FROM $schema.records r JOIN $schema.video_metadata m ON m.id=r.id LEFT JOIN $schema.video_added a ON a.id=r.id LEFT JOIN history.watch w ON w.source='$id' AND w.channel=r.id AND w.mode='VOD' AND w.event='' WHERE ${filters.joinToString(" AND ")}"
+                "SELECT '$id' AS source,r.id,r.position,$display AS display_key,$title AS sort_title,COALESCE(m.season,0) AS season,COALESCE(m.episode,0) AS episode,a.added,COALESCE(w.updated,0) AS watched,$badge AS saved FROM $schema.records r JOIN $schema.video_metadata m ON m.id=r.id LEFT JOIN $schema.video_added a ON a.id=r.id LEFT JOIN history.watch w ON w.source='$id' AND w.channel=r.id AND w.mode='VOD' AND w.event='' WHERE ${filters.joinToString(" AND ")}"
             }.joinToString(" UNION ALL ")
-            val prefix="WITH base AS ($base), grouped AS (SELECT source,display_key,COUNT(*) AS episodes,MAX(saved) AS any_saved,MIN(position) AS first_position FROM base GROUP BY source,display_key), result AS (SELECT b.*,g.episodes,g.any_saved,g.first_position FROM base b JOIN grouped g ON b.source=g.source AND b.display_key=g.display_key AND b.position=g.first_position)"
-            val order=when {q.series!=null && !collapsed->"season,episode,first_position";q.shelf==VideoShelf.CONTINUE->"watched DESC";q.order==VideoOrder.TITLE->"sort_title COLLATE NOCASE";q.order==VideoOrder.ADDED || q.shelf==VideoShelf.ADDED->"added DESC";sources.size==1->"first_position";else->"source,first_position"}
+            val prefix="WITH base AS ($base), grouped AS (SELECT source,display_key,COUNT(*) AS episodes,MAX(saved) AS any_saved,MAX(added) AS last_added,MIN(position) AS first_position FROM base GROUP BY source,display_key), result AS (SELECT b.*,g.last_added,g.episodes,g.any_saved,g.first_position FROM base b JOIN grouped g ON b.source=g.source AND b.display_key=g.display_key AND b.position=g.first_position)"
+            val order=when {q.series!=null && !collapsed->"season,episode,first_position";q.shelf==VideoShelf.CONTINUE && q.order==VideoOrder.PLAYLIST->"watched DESC";q.order==VideoOrder.TITLE->"sort_title COLLATE NOCASE";q.order==VideoOrder.ADDED || q.shelf==VideoShelf.ADDED->"last_added DESC";sources.size==1->"first_position";else->"source,first_position"}
             val total=db.rawQuery("$prefix SELECT COUNT(*) FROM result",args.toTypedArray()).use {it.moveToFirst();it.getInt(0)}
             val rows=db.rawQuery("$prefix SELECT source,id,episodes,any_saved FROM result ORDER BY $order,source,id LIMIT ? OFFSET ?",(args+q.limit.toString()+q.offset.toString()).toTypedArray()).use {c->buildList {while(c.moveToNext())add(Triple(c.getString(0),c.getString(1),c.getInt(2) to (c.getInt(3)!=0)))}}
             Expected(total,rows)
@@ -72,11 +75,14 @@ class VideoQueryContractTest {
         val series=repo.videos(VideoQuery(source=forced,kind=VodKind.EPISODE)).rows.last()
         prefs.edit().putStringSet("favorites",favorites).putStringSet("video_saved_series",setOf("$forced:${series.series}")).commit()
         items.take(7).forEachIndexed {i,item->PersonalPlaybackStore.get(context).write(item.source,PlaybackTarget(item.id,PlaybackMode.VOD),if(i%2==0)21_000 else 3000,180_000,completed=i==4)}
+        // This oracle replays the pre-0.14 shelves and orders. NEXT has no legacy equivalent.
+        val legacyShelves=VideoShelf.entries.filterNot {it==VideoShelf.NEXT}
+        val legacyOrders=listOf(VideoOrder.PLAYLIST, VideoOrder.TITLE, VideoOrder.ADDED)
         val queries=buildList {
-            for(source in listOf(null,first,forced))for(group in listOf(null,"A","B"))for(kind in listOf(null,VodKind.MOVIE,VodKind.EPISODE))for(shelf in VideoShelf.entries)for(order in VideoOrder.entries)
+            for(source in listOf(null,first,forced))for(group in listOf(null,"A","B"))for(kind in listOf(null,VodKind.MOVIE,VodKind.EPISODE))for(shelf in legacyShelves)for(order in legacyOrders)
                 add(VideoQuery(source=source,group=group,kind=kind,shelf=shelf,order=order,limit=9,offset=1))
-            for(text in listOf("100%_","Orbita 0","S02","inesistente","\\"))for(group in listOf(null,"A","B"))for(shelf in VideoShelf.entries)add(VideoQuery(text=text,group=group,shelf=shelf))
-            for(season in listOf(1,2))for(group in listOf(null,"A","B"))for(collapse in listOf(true,false))for(shelf in VideoShelf.entries)add(VideoQuery(source=forced,series=series.series,season=season,group=group,collapseSeries=collapse,shelf=shelf))
+            for(text in listOf("100%_","Orbita 0","S02","inesistente","\\"))for(group in listOf(null,"A","B"))for(shelf in legacyShelves)add(VideoQuery(text=text,group=group,shelf=shelf))
+            for(season in listOf(1,2))for(group in listOf(null,"A","B"))for(collapse in listOf(true,false))for(shelf in legacyShelves)add(VideoQuery(source=forced,series=series.series,season=season,group=group,collapseSeries=collapse,shelf=shelf))
             items.take(8).forEach {item->add(VideoQuery(source=item.source,id=item.id));add(VideoQuery(source=item.source,id=item.id,shelf=VideoShelf.SAVED))}
             add(VideoQuery(group=""));add(VideoQuery(group="",shelf=VideoShelf.SAVED))
         }

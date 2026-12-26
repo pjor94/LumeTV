@@ -33,7 +33,7 @@ internal class CompanionTvController(private val activity:ComponentActivity,priv
     private val watch=CompanionWatchReceiver(scope,{reference->repository.resolveWatch(reference)},
         {action->onMain(action)}, {player.snapshot}, {owner->
             CompanionProtocol.authorizeControl(active && store.enabled,store.peers().any {CompanionProtocol.same(it.tokenHash,owner)})
-        },openWatch)
+        },openWatch,videoSelection={it.lumetv.app.data.VideoProfiles.get(activity).selection})
     private var identity:CompanionIdentity?=null
     @Volatile private var pairing:CompanionPairing?=null
     @Volatile private var server:CompanionHttp?=null
@@ -69,7 +69,7 @@ internal class CompanionTvController(private val activity:ComponentActivity,priv
     fun decide(ticket:String,allow:Boolean){
         try {pairing?.decide(ticket,allow)}catch(_:CompanionFailure){pairing?.decide(ticket,false);message="Rimuovi un telefono autorizzato prima di aggiungerne un altro.";changed()}
     }
-    fun revoke(id:String){val peer=store.peers().firstOrNull {it.id==id};store.revoke(id);peer?.let {playlists.revoke(it.tokenHash);watch.revoke(it.tokenHash)};changed()}
+    fun revoke(id:String){val peer=store.peers().firstOrNull {it.id==id};store.revoke(id);peer?.let {playlists.revoke(it.tokenHash);watch.revoke(it.tokenHash);CompanionVideoSync.revoke(it.tokenHash)};changed()}
     private suspend fun reconcile() {
         if(!active || !store.enabled){if(server!=null)stop();return}
         val address=runCatching {CompanionNetwork.address(activity)}.getOrNull()
@@ -108,6 +108,7 @@ internal class CompanionTvController(private val activity:ComponentActivity,priv
         listenerGeneration++
         playlists.reset()
         watch.reset()
+        CompanionVideoSync.revoke()
         server?.close();server=null;endpoint=null
         advertisement?.let {runCatching {manager.unregisterService(it)}};advertisement=null
         multicast?.let {runCatching {it.release()}};multicast=null
@@ -125,7 +126,15 @@ internal class CompanionTvController(private val activity:ComponentActivity,priv
                 onMain {
                     CompanionProtocol.authorizeControl(active && store.enabled && serving==listenerGeneration,store.authorized(request.token))
                     if(p.acknowledge(request.token))onPaired()
+                    if(request.path=="/v1/command" && it.lumetv.app.ui.VideoProfileAlert.visible)
+                        throw CompanionFailure(409,"physical_approval_required")
                     if(request.path=="/v1/state")playback.state() else playback.command(CompanionProtocol.digest(request.token.toByteArray()),request.body)
+                }
+            }
+            "POST" to CompanionVideoSync.PATH -> {
+                CompanionProtocol.authorizeControl(active && store.enabled && serving==listenerGeneration,store.authorized(request.token))
+                CompanionVideoSync.receive(CompanionProtocol.digest(request.token.toByteArray()),request.body) {
+                    CompanionProtocol.authorizeControl(active && store.enabled && serving==listenerGeneration,store.authorized(request.token))
                 }
             }
             else -> if(request.method=="POST" && request.path in PLAYLIST_PATHS) {

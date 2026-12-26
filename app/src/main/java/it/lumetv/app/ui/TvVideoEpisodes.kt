@@ -77,7 +77,8 @@ internal class TvVideoEpisodes(
         })
     }
 
-    fun bind(item: VideoItem, target: VideoItem, seasons: Pair<List<Int>, Int>?, historyVersion: Long) {
+    fun bind(item: VideoItem, target: VideoItem, seasons: Pair<List<Int>, Int>?, historyVersion: Long,
+        targetPosition:Int = 0) {
         series = item
         if (seasons == null) return
         val previous = choice
@@ -85,6 +86,11 @@ internal class TvVideoEpisodes(
             explicitSeason = false
             choice = VideoSeasonSelector.initialSeason(seasons.first, target, seasons.second)
             if (initialized && previous != choice) resetSeasonPosition()
+            if ((!initialized || previous != choice) && !target.isSeries && targetPosition>0) {
+                startPosition=targetPosition
+                startTop=0
+                focusedKey=target.key
+            }
             initialized = true
         }
         if (seasons != seasonPage || previous != choice) {
