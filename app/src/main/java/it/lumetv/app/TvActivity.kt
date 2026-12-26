@@ -1735,7 +1735,7 @@ class TvActivity : ComponentActivity() {
         val order = repository.live.order(catalogSource,catalogGroup)
         return listOfNotNull(
             liveChannelCount(count),
-            personalQuery.takeIf { it.isNotBlank() }?.let { "«$it»" },
+            personalQuery.takeIf { it.isNotBlank() }?.let { "Ricerca «$it»" },
             catalogGroup.takeIf { all },
             order.label.takeIf { sortButton.isVisible },
             repository.live.quality(catalogSource)?.takeIf { all }?.let(it.lumetv.app.data.LiveMatching::qualityLabel),
