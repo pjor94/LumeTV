@@ -51,7 +51,7 @@ class VideoInitialProfileTest {
         SQLiteDatabase.openDatabase(store.file(id).path,null,SQLiteDatabase.OPEN_READONLY).use {db->
             db.rawQuery("SELECT id,payload FROM records WHERE name=?",arrayOf(title)).use {cursor->
                 assertTrue(cursor.moveToFirst())
-                val value=if(series)VodMetadata.from(store.decodeEntry(JSONObject(cursor.getString(1)))).seriesKey
+                val value=if(series)VodMetadata.from(store.decodeEntry(JSONObject(PlaylistPayload.read(cursor,1)))).seriesKey
                     else cursor.getString(0)
                 "$id:$value"
             }

@@ -11,7 +11,7 @@ from threading import Thread
 import time
 
 from smoke_playback import Device, FILES, PACKAGE, ROOT, fixture
-from smoke_playlist_compatibility import playlist_actions
+from smoke_playlist_compatibility import playlist_actions, playlist_payload
 
 
 def main():
@@ -125,7 +125,7 @@ def main():
             path.write_bytes(raw)
             with sqlite3.connect(path) as connection:
                 result = json.loads(connection.execute("SELECT value FROM metadata WHERE key='source'").fetchone()[0])
-                result["records"] = [dict(json.loads(payload), id=key, active=bool(active), seen=seen)
+                result["records"] = [dict(playlist_payload(payload), id=key, active=bool(active), seen=seen)
                                      for key, payload, active, seen in connection.execute("SELECT id,payload,active,seen FROM records ORDER BY position")]
                 return result
         raw = d.read("files/personal-playlists/" + ids[-1] + ".json")

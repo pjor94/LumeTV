@@ -79,7 +79,7 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
                                 signal?.throwIfCanceled()
                                 val key=(if(series)"s:" else "i:")+cursor.getString(0)
                                 titles[key]=runCatching {
-                                    val record=store.decodeEntry(org.json.JSONObject(cursor.getString(1)),source.descriptor)
+                                    val record=store.decodeEntry(org.json.JSONObject(PlaylistPayload.read(cursor,1)),source.descriptor)
                                     VodTitleMatcher.from(record)?.fingerprint.orEmpty()
                                 }.getOrDefault("")
                             }
@@ -107,8 +107,14 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
 
     fun setEnabled(value:Boolean){prefs.edit().putBoolean("enabled",value).apply()}
     fun artworkRevision(item:VideoItem)="${generation.get()}:${artworkGeneration.get()}:${revisions[item.source+"|"+localKey(item)] ?: 0L}"
+    @Volatile private var observedEviction=0L
     private fun touch(input:VideoLookup,updated:TmdbMetadata?=null) {
         val revision=catalogEpoch.incrementAndGet()
+        if(observedEviction!=store.eviction) {
+            observedEviction=store.eviction
+            clearedAt=revision
+            projections.clear()
+        }
         changes[input.source]=revision
         if(updated!=null)for((id,projection) in projections) {
             if(id!=input.source && projection.rows.values.any {row->
@@ -205,8 +211,22 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
         val match=store.match(input)?.takeUnless {it.excluded} ?: return@withContext null
         match.id?.let {store.details(input.query.type,it)?.value}
     }
+    suspend fun applyStorageLimit()=withContext(Dispatchers.IO) {
+        try {store.applyStorageLimit()} finally {
+            clearedAt=catalogEpoch.incrementAndGet()
+            projections.clear()
+            _updates.update {it+1}
+        }
+    }
     suspend fun clearCache()=withContext(Dispatchers.IO) {
-        invalidate();store.clear();clearedAt=catalogEpoch.incrementAndGet();projections.clear();playlists.clearOnlineArtwork();_updates.update {it+1}
+        invalidate()
+        val reclaimed=store.clear()
+        clearedAt=catalogEpoch.incrementAndGet()
+        projections.clear()
+        playlists.clearOnlineArtwork()
+        VideoArtworkRepository.resetDiskIndex()
+        _updates.update {it+1}
+        reclaimed
     }
     fun removeSource(source:String) {store.removeSource(source);changes[source]=catalogEpoch.incrementAndGet();projections.remove(source);revisions.keys.removeAll {it.startsWith("$source|")};_updates.update {it+1}}
     internal fun refreshFromStore()=invalidate()

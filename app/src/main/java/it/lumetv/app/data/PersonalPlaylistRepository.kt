@@ -84,7 +84,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     private val app = context.applicationContext
     private val directory = File(app.filesDir, "personal-playlists")
     private val index = AtomicFile(File(directory, "index.json"))
-    private val store = PersonalPlaylistStore(directory)
+    private val store = PersonalPlaylistStore(directory) { VideoStorageProfile.effective(app)==VideoStorageProfile.SAVER }
     private val watchCatalog=WatchCatalog(store)
     private val mutex = Mutex()
     private val imports = Semaphore(1)
@@ -127,7 +127,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         return videoData.readSource(item.source,indexed=false){stored,signal->
             val entry=android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
                 db.rawQuery("SELECT payload FROM records WHERE id=? AND active=1",arrayOf(item.id),signal).use {c->
-                    if(c.moveToFirst())store.decodeEntry(JSONObject(c.getString(0)),stored.descriptor) else null
+                    if(c.moveToFirst())store.decodeEntry(JSONObject(PlaylistPayload.read(c,0)),stored.descriptor) else null
                 }
             } ?: return@readSource null
             if(!profiles.active.value.allows(item.source,entry.groups)) return@readSource null
@@ -305,7 +305,7 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                 android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use {db->
                     db.rawQuery("SELECT payload FROM records WHERE id=? AND active=1",arrayOf(item.id),signal).use cursor@ {c->
                         if(!c.moveToFirst())return@cursor null
-                        val entry=store.decodeEntry(JSONObject(c.getString(0)),stored.descriptor)
+                        val entry=store.decodeEntry(JSONObject(PlaylistPayload.read(c,0)),stored.descriptor)
                         if(!profiles.active.value.allows(item.source,entry.groups)) return@cursor null
                         val art=it.lumetv.core.VodMetadata.from(entry)
                         val url=PersonalLogoPolicy.url(if(backdrop)art.backdrop else art.poster,context.settings.artworkHttp) ?: return@cursor null
@@ -625,10 +625,57 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         catch (_: Exception) { storageError="L’archivio delle liste non è leggibile. I dati sono stati conservati." }
         finally {_classification.value=null}
         if (storageError==null) store.cleanup(registered)
-        File(app.cacheDir,"personal-imports").listFiles()?.filter { System.currentTimeMillis()-it.lastModified()>86_400_000 }?.forEach(File::delete)
+        File(app.cacheDir,"personal-imports").listFiles()?.filter { it.lastModified()<PersonalPlaylistStore.startedAt }?.forEach(File::delete)
         publish(emptySet())
         loaded=true
     } }}
+
+    /** Convert previously installed VOD lists locally. Do not refresh the provider,
+     * touch watch state or hold the repository mutex during the long copy. */
+    internal suspend fun optimizeStorage(progress:(String)->Unit):Int {
+        load()
+        return withContext(Dispatchers.IO) {
+            imports.withPermit {
+                val job=kotlin.coroutines.coroutineContext
+                val saver=VideoStorageProfile.effective(app)==VideoStorageProfile.SAVER
+                val plan=mutex.withLock {
+                    writable()
+                    sources.values.filter { it.source.id !in busy }
+                }.sortedBy {store.file(it.source.id).length()}
+                var converted=0
+                plan.forEachIndexed { index,source ->
+                    job.ensureActive()
+                    val id=source.source.id
+                    val draft=File(directory,".draft-compact-${UUID.randomUUID()}.sqlite")
+                    try {
+                        val built=videoData.withPrevious(id) {
+                            if(!store.file(id).exists() || !store.needsCompaction(source,saver))return@withPrevious false
+                            store.buildCompact(source,draft,saver,{job.ensureActive()}) { stage ->
+                                progress("Lista ${index+1} di ${plan.size} · $stage")
+                            }
+                            true
+                        }
+                        if(built) mutex.withLock {
+                            if(sources[id]!=source || id in busy) throw IOException("La lista è cambiata. Riprova.")
+                            // A small unindexed list may be cheaper left as-is. Do not
+                            // replace it with a larger copy just to change its format.
+                            if(draft.length()<=store.file(id).length()) videoData.write(id) {
+                                job.ensureActive()
+                                store.commit(draft,id)
+                                converted++
+                                publish(setOf(id))
+                            }
+                        }
+                    } catch (e:android.database.sqlite.SQLiteFullException) {
+                        throw IOException("Spazio insufficiente. La lista originale è stata conservata.",e)
+                    } finally {
+                        store.discard(draft)
+                    }
+                }
+                converted
+            }
+        }
+    }
 
     internal suspend fun exportPlaylist(id:String):ExportedPlaylist {
         load()
@@ -745,12 +792,12 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
                 old.descriptor.bases==next.descriptor.bases &&
                 old.importVersion==next.importVersion && old.classificationVersion==next.classificationVersion
             if(compatible && old.source.count==next.source.count && old.settings.reading==next.settings.reading &&
-                old.settings.contentOverride==next.settings.contentOverride && store.sameRecords(draft.file,previous!!)) {
+                old.settings.contentOverride==next.settings.contentOverride && store.sameRecords(draft.file,previous!!) { operation.ensureActive() }) {
                 operation.ensureActive()
                 VideoPerformance.count("unchanged_snapshot")
                 return false
             }
-            store.prepareCommit(draft.file,next,previous,now(),old?.source?.checked ?: 0L)
+            store.prepareCommit(draft.file,next,previous,now(),old?.source?.checked ?: 0L) { operation.ensureActive() }
             if(old!=null && next.source.enabled && next.source.count>=2048 && store.videoContent(draft.file,next)) {
                 VideoPerformance.measure("replacement_index") {
                     VideoCatalogIndex.build(store,next,draft.file,{operation.ensureActive()},{_,_,_->},

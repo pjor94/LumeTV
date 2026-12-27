@@ -13,8 +13,29 @@ from threading import Thread
 import time
 import uuid
 import xml.etree.ElementTree as ET
+import zlib
 
 from smoke_playback import Device, FILES, PACKAGE, ROOT, fixture
+
+
+@functools.lru_cache(maxsize=1)
+def _playlist_dictionary():
+    # Keep inspection of local snapshots in sync with the app's immutable V1 dictionary.
+    source = ROOT / "app/src/main/java/it/lumetv/app/data/PlaylistPayload.kt"
+    marker = 'const val DICTIONARY_V1 = """'
+    return source.read_text(encoding="utf-8").split(marker, 1)[1].split('"""', 1)[0].encode()
+
+
+def playlist_payload(payload):
+    if isinstance(payload, bytes):
+        size = int.from_bytes(payload[1:4], "big")
+        if payload[:1] != b"\x01" or size > 2 * 1024 * 1024:
+            raise ValueError("Invalid playlist record header")
+        decoder = zlib.decompressobj(zdict=_playlist_dictionary())
+        payload = decoder.decompress(payload[4:], size + 1)
+        if len(payload) != size or not decoder.eof or decoder.unused_data:
+            raise ValueError("Invalid playlist record body")
+    return json.loads(payload)
 
 
 def playlist_actions(nodes, label, description=False, contains=False):
@@ -226,7 +247,7 @@ def main():
                 value = json.loads(connection.execute("SELECT value FROM metadata WHERE key='source'").fetchone()[0])
                 if value["name"] != name: continue
                 value["entries"] = {tvg: key for key, payload in connection.execute("SELECT id,payload FROM records WHERE active=1 ORDER BY position LIMIT 5")
-                                    for tvg in [json.loads(payload)["tvgId"]]}
+                                    for tvg in [playlist_payload(payload)["tvgId"]]}
                 value["first_id"] = connection.execute("SELECT id FROM records WHERE active=1 ORDER BY position LIMIT 1").fetchone()[0]
                 value["last_id"] = connection.execute("SELECT id FROM records WHERE active=1 ORDER BY position DESC LIMIT 1").fetchone()[0]
                 return value

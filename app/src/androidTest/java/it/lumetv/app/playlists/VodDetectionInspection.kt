@@ -66,7 +66,7 @@ object VodDetectionInspection {
                 val source=db.rawQuery("SELECT value FROM metadata WHERE key='source'",null).use {it.moveToFirst();JSONObject(it.getString(0))}
                 source.remove("classificationVersion");source.remove("classificationNeedsRefresh");db.execSQL("UPDATE metadata SET value=? WHERE key='source'",arrayOf(source.toString()))
                 db.rawQuery("SELECT rowid,payload FROM records",null).use {cursor->while(cursor.moveToNext()) {
-                    val entry=JSONObject(cursor.getString(1));val metadata=entry.getJSONObject("metadata")
+                    val entry=JSONObject(PlaylistPayload.read(cursor,1));val metadata=entry.getJSONObject("metadata")
                     val kind=if(entry.getString("name") in setOf("MarcatoKodi","DopoKodi"))"VOD" else "LIVE"
                     listOf("vodMarker","classificationReason","classificationVersion","legacyVod").forEach(metadata::remove);metadata.put("content",kind)
                     db.execSQL("UPDATE records SET payload=?,content=? WHERE rowid=?",arrayOf<Any>(entry.toString(),kind,cursor.getLong(0)))

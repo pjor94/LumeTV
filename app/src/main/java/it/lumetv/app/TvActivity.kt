@@ -1220,6 +1220,7 @@ class TvActivity : ComponentActivity() {
         when (option) {
             TvOption.PLAYLISTS -> { playlists.bindPlayback(tvPlayer.snapshot.channel != null); playlists.show() }
             TvOption.METADATA -> it.lumetv.app.ui.VideoMetadataPanel(this,repository.personal,lifecycleScope,false).show()
+            TvOption.STORAGE -> it.lumetv.app.ui.VideoStoragePanel(this,repository.personal,lifecycleScope,false).show()
             TvOption.CHANNELS -> channelManagement.show()
             TvOption.BACKUP -> {launchGeneration++;launchQueue.consume(true);backup.show()}
             TvOption.COMPANION -> {launchGeneration++;launchQueue.consume(true);companion.show()}

@@ -40,7 +40,7 @@ class PlaylistPersistenceTest {
         assertEquals("Nome guida",entry.metadata.tvgName);assertEquals(7.0,entry.metadata.catchup.days)
         assertEquals("https://provider.example/logo.png",entry.logo)
         SQLiteDatabase.openDatabase(store.file(id).path,null,SQLiteDatabase.OPEN_READONLY).use {db->
-            db.rawQuery("SELECT payload FROM records",null).use {c->c.moveToFirst();assertFalse(c.getString(0).contains("catchup-days"))}
+            db.rawQuery("SELECT payload FROM records",null).use {c->c.moveToFirst();assertFalse(PlaylistPayload.read(c,0).contains("catchup-days"))}
         }
     }
 
@@ -52,7 +52,7 @@ class PlaylistPersistenceTest {
             val metadata=db.rawQuery("SELECT value FROM metadata WHERE key='source'",null).use {c->c.moveToFirst();JSONObject(c.getString(0))}
             metadata.put("version",2);listOf("settings","complete","documents","report").forEach(metadata::remove)
             db.execSQL("UPDATE metadata SET value=? WHERE key='source'",arrayOf(metadata.toString()))
-            val payload=db.rawQuery("SELECT payload FROM records",null).use {c->c.moveToFirst();JSONObject(c.getString(0))};payload.remove("metadata")
+            val payload=db.rawQuery("SELECT payload FROM records",null).use {c->c.moveToFirst();JSONObject(PlaylistPayload.read(c,0))};payload.remove("metadata")
             db.execSQL("UPDATE records SET payload=?",arrayOf(payload.toString()))
         }
         val restored=repo();assertEquals(channel.id,restored.local().single().id)

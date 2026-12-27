@@ -34,9 +34,17 @@ class LiveGuideIndexTest {
             val text="#EXTM3U\n#EXTINF:-1 type=\"live\" $attributes,Uno\nhttps://media.example/1\n#EXTINF:-1 type=\"live\",Due\nhttps://media.example/2"
             val id=repo.save("Canali $explicit",repo.prepareFile(text.toByteArray()))
             val expected=if(explicit)listOf(url) else emptyList()
-            repeat(2) { pass ->
-                if(pass==1)SQLiteDatabase.openDatabase(store.file(id).path,null,SQLiteDatabase.OPEN_READWRITE).use {
-                    it.execSQL("DROP TABLE entry_guides")
+            repeat(3) { pass ->
+                if(pass>0)SQLiteDatabase.openDatabase(store.file(id).path,null,SQLiteDatabase.OPEN_READWRITE).use { db->
+                    db.execSQL("DROP TABLE entry_guides")
+                    if(pass==2) {
+                        // Mixed snapshots may contain previously packed rows classified as live.
+                        val json=db.rawQuery("SELECT payload FROM records WHERE name='Uno'",null).use { cursor->
+                            assertTrue(cursor.moveToFirst())
+                            PlaylistPayload.read(cursor,0)
+                        }
+                        db.execSQL("UPDATE records SET payload=? WHERE name='Uno'",arrayOf(PlaylistPayload.encode(json)))
+                    }
                 }
                 assertEquals(expected,repo.guideInputs(id).flatMap {it.urls})
                 SQLiteDatabase.openDatabase(store.file(id).path,null,SQLiteDatabase.OPEN_READONLY).use { db->

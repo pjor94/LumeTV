@@ -198,10 +198,10 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
     fun titleConditions(schema: String, source: VideoSource): String = buildList {
         add("t.scope=${source.scope}")
         add("t.group_id=(SELECT id FROM $schema.video_groups WHERE name=${bind(q.group.orEmpty())})")
-        q.kind?.let { add("t.kind=${bind(it.name)}") }
+        q.kind?.let { add("t.kind=${source.index.titleKind(it)}") }
         q.series?.let {
             // Keep the predicate literal so SQLite can select the partial video_title_key index.
-            add("t.kind='EPISODE'")
+            add("t.kind=${source.index.titleKind(VodKind.EPISODE)}")
             add("t.display_key=${bind("s:$it")}")
         }
         addAll(yearConditions("t.catalog_year"))

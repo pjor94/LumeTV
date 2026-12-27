@@ -63,7 +63,7 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
         var readers=0
         lateinit var job:Job
     }
-    private class Engine(context:Context,private val repository:PersonalPlaylistRepository,private val http:HttpClient,
+    private class Engine(private val context:Context,private val repository:PersonalPlaylistRepository,private val http:HttpClient,
         private val addressAllowed:(InetAddress)->Boolean) {
         val memory=object:LruCache<String,Cached>(24*1024*1024){override fun sizeOf(key:String,value:Cached)=value.bitmap.allocationByteCount}
         private val directory=File(context.filesDir,"video-artwork")
@@ -76,8 +76,10 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
         private val lookups=mutableMapOf<String,Lookup>()
         private val references=object:LinkedHashMap<String,VideoArtworkReference?>(128,.75f,true){override fun removeEldestEntry(entry:MutableMap.MutableEntry<String,VideoArtworkReference?>?)=size>1024}
         private val retry=object:LinkedHashMap<String,Long>(128,.75f,true){override fun removeEldestEntry(entry:MutableMap.MutableEntry<String,Long>?)=size>1024}
-        private val diskGate=Any()
-        private var disk:LinkedHashMap<String,Long>?=null
+        init {
+            // Existing caches may have been written with a larger allowance in a previous session.
+            work.launch { if(directory.isDirectory) Disk.trim(directory,VideoStorageProfile.effective(context).bytes) }
+        }
         fun acquire(key:String,item:VideoItem,epoch:String,backdrop:Boolean,target:Int):Flight = synchronized(gate) {
             active[key]?.let {it.readers++;VideoPerformance.count("art_shared_request");return@synchronized it}
             Flight(key).also {flight->
@@ -124,7 +126,7 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
                 val bytes=transfer(diskKey,art,::valid)
                 val bitmap=decodes.withPermit {VideoPerformance.measure("art_decode"){decode(bytes,target)}}
                 currentCoroutineContext().ensureActive();if(!valid() || !art.valid())return
-                write(file,bytes,valid={valid() && art.valid()})
+                Disk.write(file,bytes,VideoStorageProfile.effective(context).bytes) {valid() && art.valid()}
                 memory.put(flight.key,Cached(bitmap,System.currentTimeMillis()+FRESH));flight.bitmap.value=bitmap
             }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){synchronized(gate){retry[diskKey]=System.currentTimeMillis()+60_000}}
         }
@@ -159,24 +161,12 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
             val resized=Bitmap.createScaledBitmap(bitmap,(bitmap.width.toLong()*target/longest).toInt().coerceAtLeast(1),(bitmap.height.toLong()*target/longest).toInt().coerceAtLeast(1),true)
             if(resized!==bitmap)bitmap.recycle();return resized
         }
-        private fun write(file:File,bytes:ByteArray,valid:()->Boolean)=synchronized(diskGate) {
-            directory.mkdirs()
-            val entries=disk ?: LinkedHashMap<String,Long>().also {index->
-                directory.listFiles().orEmpty().filter {it.name.endsWith(".image")}.sortedBy(File::lastModified).forEach {index[it.name]=it.length()}
-                directory.listFiles().orEmpty().filter {it.name.endsWith(".tmp") && System.currentTimeMillis()-it.lastModified()>3_600_000}.forEach(File::delete)
-                disk=index
-            }
-            val temporary=File(directory,".${file.name}-${UUID.randomUUID()}.tmp")
-            try {
-                temporary.writeBytes(bytes)
-                if(valid() && temporary.renameTo(file)){entries.remove(file.name);entries[file.name]=bytes.size.toLong()}
-            }finally {temporary.delete()}
-            var total=entries.values.sum()
-            while(total>64L*1024*1024 || entries.size>2048) {
-                val oldest=entries.entries.firstOrNull() ?: break
-                val candidate=File(directory,oldest.key)
-                if(candidate.delete() || !candidate.exists()){total-=oldest.value;entries.remove(oldest.key)}else break
-            }
+        fun clearMemory()=synchronized(gate) {
+            active.values.toList().forEach {it.job.cancel()}
+            lookups.values.toList().forEach {it.task.cancel()}
+            transfers.values.toList().forEach {it.task.cancel()}
+            references.clear()
+            memory.evictAll()
         }
         fun invalidate(source:String)=synchronized(gate) {
             active.filterKeys {it.startsWith("$source|")}.values.forEach {it.job.cancel()}
@@ -186,10 +176,55 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
         }
         fun close(){work.cancel();memory.evictAll()}
     }
+    /** One disk index and writer lock across activity changes and cache maintenance. */
+    private object Disk {
+        private var directory:File?=null
+        private val entries=LinkedHashMap<String,Long>()
+
+        private fun scan(folder:File) {
+            entries.clear()
+            directory=folder
+            val files=folder.listFiles().orEmpty()
+            files.filter {it.name.endsWith(".image")}.map {it to it.lastModified()}
+                .sortedBy {it.second}.forEach {(file,_)->entries[file.name]=file.length()}
+            files.filter {it.name.endsWith(".tmp") && System.currentTimeMillis()-it.lastModified()>3_600_000}
+                .forEach(File::delete)
+        }
+        @Synchronized fun write(file:File,bytes:ByteArray,limit:Long,valid:()->Boolean) {
+            val folder=checkNotNull(file.parentFile)
+            folder.mkdirs()
+            if(directory!=folder)scan(folder)
+            val temporary=File(folder,".${file.name}-${UUID.randomUUID()}.tmp")
+            try {
+                temporary.writeBytes(bytes)
+                if(valid() && temporary.renameTo(file)){entries.remove(file.name);entries[file.name]=bytes.size.toLong()}
+            }finally {temporary.delete()}
+            evict(folder,limit)
+        }
+        @Synchronized fun trim(folder:File,limit:Long) {
+            scan(folder)
+            evict(folder,limit)
+        }
+        private fun evict(folder:File,limit:Long) {
+            var total=entries.values.sum()
+            val iterator=entries.iterator()
+            while((total>limit || entries.size>2048 || limit==0L) && iterator.hasNext()) {
+                val entry=iterator.next()
+                val candidate=File(folder,entry.key)
+                if(candidate.delete() || !candidate.exists()){total-=entry.value;iterator.remove()}
+            }
+        }
+        @Synchronized fun reset(){directory=null;entries.clear()}
+    }
     companion object {
         private const val FRESH=6*60*60_000L
         private val shared=LinkedHashMap<PersonalPlaylistRepository,Engine>(4,.75f,true)
         internal fun invalidateSource(repository:PersonalPlaylistRepository,source:String)=synchronized(shared){shared[repository]?.invalidate(source)}
-        internal fun clearForTests()=synchronized(shared){shared.values.forEach(Engine::close);shared.clear()}
+        internal fun resetDiskIndex()=Disk.reset()
+        internal fun maintain(context:Context,clear:Boolean=false) {
+            if(clear)synchronized(shared){shared.values.toList()}.forEach(Engine::clearMemory)
+            Disk.trim(File(context.filesDir,"video-artwork"),if(clear)0L else VideoStorageProfile.effective(context).bytes)
+        }
+        internal fun clearForTests()=synchronized(shared){shared.values.forEach(Engine::close);shared.clear();Disk.reset()}
     }
 }

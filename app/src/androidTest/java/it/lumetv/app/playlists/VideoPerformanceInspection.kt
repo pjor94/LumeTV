@@ -54,8 +54,15 @@ object VideoPerformanceInspection {
             // Keep the 0.13 migration case readable, but exercise missing dates and deep ties on fresh installs.
             val year=if(i%11==0)"" else "year=\"${1950+i%77}\""
             val seconds=if(i%17==0)-1 else (60+i%95)*60
-            out.appendLine("#EXTINF:$seconds type=\"${if(episode)"series" else "movie"}\" group-title=\"$group\" $year genre=\"Avventura\" plot=\"Trama sintetica per la misura delle prestazioni del catalogo.\",$title")
-            out.appendLine("https://invalid.example.org/video/$i.mp4")
+            if(args.getString("rich")=="true") {
+                val plot="In una località della costa una squadra di giovani ricercatori scopre una serie di fotografie scattate nella notte del temporale. Per trovare le risposte torna nel piccolo porto, dove una vecchia mappa riunisce due famiglie divise da molto tempo. Nel corso della nuova indagine il gruppo ricostruisce la storia numero $i."
+                val images="tvg-logo=\"https://image.example.invalid/original/vod/$i/cover/locandina_italiana.jpg\" backdrop=\"https://image.example.invalid/original/vod/$i/background/panorama_italiano.jpg\""
+                out.appendLine("#EXTINF:$seconds type=\"${if(episode)"series" else "movie"}\" group-title=\"$group\" $year genre=\"Avventura\" plot=\"$plot\" $images director=\"Mario Rossi\" cast=\"Giulia Bianchi, Carlo Rossi, Paola Gialli, Leo Verdi\",$title")
+                out.appendLine("https://media.example.invalid/italia/catalogo/archivio/on-demand/qualita-alta/servizio-video/asset_$i/versione_italiana.mp4")
+            } else {
+                out.appendLine("#EXTINF:$seconds type=\"${if(episode)"series" else "movie"}\" group-title=\"$group\" $year genre=\"Avventura\" plot=\"Trama sintetica per la misura delle prestazioni del catalogo.\",$title")
+                out.appendLine("https://invalid.example.org/video/$i.mp4")
+            }
         }}
         try {timed("import") {io {repo.prepareFile(input).use {repo.save("Catalogo $count",it,if(replace)repo.state.value.single {it.name=="Catalogo $count"}.id else null)}}}}finally {input.delete()}
         }
@@ -273,15 +280,19 @@ object VideoPerformanceInspection {
     }
 
     private fun plans(directory:File,source:String):JSONObject = SQLiteDatabase.openDatabase(File(directory,"personal-playlists/$source.sqlite").path,null,SQLiteDatabase.OPEN_READONLY).use {db->
+        val index=VideoIndexInfo(0,compact=db.rawQuery("SELECT value FROM metadata WHERE key='video-index'",null)
+            .use {it.moveToFirst() && it.getString(0)==VideoCatalogIndex.VERSION})
+        val tie=index.titleTie
+        val movie=index.titleKind(VodKind.MOVIE)
         val where="t.scope=0 AND t.group_id=(SELECT id FROM video_groups WHERE name='')"
         val statements=mapOf(
-            "all" to "SELECT t.id FROM video_titles t WHERE $where ORDER BY t.position,t.id LIMIT 50",
-            "films" to "SELECT t.id FROM video_titles t WHERE $where AND t.kind='MOVIE' ORDER BY t.position,t.id LIMIT 50",
-            "title" to "SELECT t.id FROM video_titles t WHERE $where ORDER BY t.sort_title COLLATE NOCASE,t.id LIMIT 50",
-            "added" to "SELECT t.id FROM video_titles t WHERE $where ORDER BY t.added DESC,t.id LIMIT 50",
-            "films_title" to "SELECT t.id FROM video_titles t INDEXED BY video_title_title WHERE $where AND t.kind='MOVIE' ORDER BY t.sort_title COLLATE NOCASE,t.id LIMIT 50",
-            "films_added" to "SELECT t.id FROM video_titles t INDEXED BY video_title_added WHERE $where AND t.kind='MOVIE' ORDER BY t.added DESC,t.id LIMIT 50",
-            "group" to "SELECT t.id FROM video_titles t WHERE t.scope=0 AND t.group_id=(SELECT id FROM video_groups WHERE name='Categoria 00') ORDER BY t.position,t.id LIMIT 50",
+            "all" to "SELECT t.$tie FROM video_titles t WHERE $where ORDER BY t.position,t.$tie LIMIT 50",
+            "films" to "SELECT t.$tie FROM video_titles t WHERE $where AND t.kind=$movie ORDER BY t.position,t.$tie LIMIT 50",
+            "title" to "SELECT t.$tie FROM video_titles t WHERE $where ORDER BY t.sort_title COLLATE NOCASE,t.$tie LIMIT 50",
+            "added" to "SELECT t.$tie FROM video_titles t WHERE $where ORDER BY t.added DESC,t.$tie LIMIT 50",
+            "films_title" to "SELECT t.$tie FROM video_titles t INDEXED BY video_title_title WHERE $where AND t.kind=$movie ORDER BY t.sort_title COLLATE NOCASE,t.$tie LIMIT 50",
+            "films_added" to "SELECT t.$tie FROM video_titles t INDEXED BY video_title_added WHERE $where AND t.kind=$movie ORDER BY t.added DESC,t.$tie LIMIT 50",
+            "group" to "SELECT t.$tie FROM video_titles t WHERE t.scope=0 AND t.group_id=(SELECT id FROM video_groups WHERE name='Categoria 00') ORDER BY t.position,t.$tie LIMIT 50",
             "season" to "SELECT id FROM video_items WHERE series_key=? AND season=1 AND content='VOD' ORDER BY season,episode,position LIMIT 50",
             "index_batch" to "SELECT r.rowid,r.id,r.payload,r.position,r.content,a.added,r.groups_json FROM records r NOT INDEXED JOIN video_added a ON a.id=r.id WHERE r.active=1 AND r.rowid>0 ORDER BY r.rowid LIMIT 200",
             "index_batch_previous" to "SELECT r.rowid,r.id,r.payload,r.position,r.content,a.added,r.groups_json FROM records r JOIN video_added a ON a.id=r.id WHERE r.active=1 AND r.rowid>0 ORDER BY r.rowid LIMIT 200")
@@ -299,7 +310,11 @@ object VideoPerformanceInspection {
         db.execSQL("PRAGMA temp_store=FILE");db.execSQL("ATTACH DATABASE ? AS history",arrayOf(watch.path))
         db.execSQL("CREATE TEMP TABLE favorites(id TEXT PRIMARY KEY)");db.execSQL("CREATE TEMP TABLE saved_series(id TEXT PRIMARY KEY)")
         db.execSQL("CREATE TEMP TABLE legacy_metadata(id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,series_key TEXT NOT NULL,series_title TEXT NOT NULL,season INTEGER,episode INTEGER,year INTEGER,duration INTEGER NOT NULL,description TEXT NOT NULL,genres TEXT NOT NULL,poster TEXT NOT NULL,backdrop TEXT NOT NULL)")
-        db.execSQL("INSERT INTO legacy_metadata SELECT id,title,kind,series_key,series_title,season,episode,year,duration,description,genres,poster,backdrop FROM video_metadata ORDER BY position")
+        // Fixture values are identical across the legacy-comparison rows. Reproduce
+        // their original size even when the new index no longer copies these fields.
+        db.execSQL("""INSERT INTO legacy_metadata SELECT id,title,kind,series_key,series_title,season,episode,year,duration,
+            'Trama sintetica per la misura delle prestazioni del catalogo.','["Avventura"]','',''
+            FROM video_metadata ORDER BY position""")
         db.execSQL("CREATE INDEX legacy_kind_title ON legacy_metadata(kind,title)")
         db.execSQL("CREATE INDEX legacy_series_episode ON legacy_metadata(series_key,season,episode)")
         val prefix="""WITH base AS (SELECT '$source' AS source,r.id,m.title,m.kind,m.series_key,m.series_title,m.season,m.episode,m.year,m.duration,m.description,m.genres,r.groups_json,

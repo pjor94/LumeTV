@@ -150,8 +150,10 @@ internal fun PersonalPlaylistStore.videoCategories(
                 }
             }
             val sql = if (fast) {
-                val kind = q.kind?.let { " AND t.kind=${filter.bind(it.name)}" }.orEmpty()
-                "SELECT a.category,COUNT(DISTINCT t.display_key) FROM merged a CROSS JOIN video_groups g ON g.name=a.name " +
+                val kind = q.kind?.let { " AND t.kind=${source.index.titleKind(it)}" }.orEmpty()
+                // Single films omit the repeated ID in v7. Their unique integer
+                // positions cannot collide with text keys for series and versions.
+                "SELECT a.category,COUNT(DISTINCT COALESCE(t.display_key,t.position)) FROM merged a CROSS JOIN video_groups g ON g.name=a.name " +
                     "CROSS JOIN video_titles t ON t.scope=${source.scope} AND t.group_id=g.id$kind GROUP BY a.category"
             } else {
                 "SELECT a.category,COUNT(DISTINCT ${filter.itemKey}) FROM merged a CROSS JOIN record_groups g ON g.group_name=a.name " +

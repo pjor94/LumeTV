@@ -1121,6 +1121,7 @@ class MobileActivity : ComponentActivity() {
         when (option) {
             MobileOption.PLAYLISTS -> { playlists.bindPlayback(player.snapshot.channel != null); playlists.show() }
             MobileOption.METADATA -> it.lumetv.app.ui.VideoMetadataPanel(this,repository.personal,lifecycleScope,true).show()
+            MobileOption.STORAGE -> it.lumetv.app.ui.VideoStoragePanel(this,repository.personal,lifecycleScope,true).show()
             MobileOption.CHANNELS -> favoritesManager().show()
             MobileOption.BACKUP -> {launchGeneration++;launchQueue.consume(true);backup.show()}
             MobileOption.COMPANION -> {launchGeneration++;launchQueue.consume(true);companion.show()}

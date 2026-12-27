@@ -37,8 +37,12 @@ internal data class PlaylistStored(val source: PersonalPlaylistSource, val addre
 internal data class PlaylistStageResult(val file: File, val preview: PlaylistPreview, val descriptor: PlaylistDescriptor)
 
 /** One closed SQLite snapshot per source; an import only replaces the live snapshot after validation. */
-internal class PersonalPlaylistStore(val directory: File) {
+internal class PersonalPlaylistStore(val directory: File, private val saver: () -> Boolean = { false }) {
     companion object {
+        // A newly constructed repository can coexist with an in-flight import. Only
+        // discard scratch files known to predate this process, never a current draft.
+        internal val startedAt = System.currentTimeMillis() - if(android.os.Build.VERSION.SDK_INT >= 24)
+            (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()).coerceAtLeast(0L) else 0L
         const val MAX_DATABASE = 1024L * 1024 * 1024
         const val MAX_DISK = 2L * 1024 * 1024 * 1024
         const val MAX_ARCHIVED = 5_000
@@ -50,7 +54,15 @@ internal class PersonalPlaylistStore(val directory: File) {
         directory.listFiles()?.forEach { file ->
             val id = file.name.substringBefore('.')
             if (validId(id) && id !in registered) file.delete()
-            if (file.name.startsWith(".draft-") && System.currentTimeMillis() - file.lastModified() > 86_400_000) file.delete()
+            if (!file.name.startsWith(".draft-") || file.lastModified() >= startedAt) return@forEach
+            // Video migration checkpoints can survive a process restart. A .part
+            // is never a checkpoint. Preserve recovery journals of resumable drafts.
+            val base = file.name.substringBefore(".sqlite") + ".sqlite"
+            val checkpoint = File(directory,base)
+            if (file.name.startsWith(".draft-video-") && !file.name.startsWith("$base.part") &&
+                checkpoint.isFile && System.currentTimeMillis()-checkpoint.lastModified()<=86_400_000) return@forEach
+            if (file.name.endsWith(".sqlite") || file.name.endsWith(".part")) sidecars(file)
+            file.delete()
         }
     }
 
@@ -63,7 +75,9 @@ internal class PersonalPlaylistStore(val directory: File) {
         try {
             val sample = mutableListOf<String>()
             var drm = 0
+            val economy = saver()
             val report = create(target).use { db ->
+                markCompact(db,economy,settings.contentOverride==PlaylistContentKind.VOD)
                 db.execSQL("PRAGMA temp_store=FILE")
                 attachWork(db,target)
                 db.beginTransaction()
@@ -79,7 +93,8 @@ internal class PersonalPlaylistStore(val directory: File) {
                         }, include = include) { entry ->
                             try {
                                 val drmSpec = PersonalPlaybackConfig.validate(entry, allowHttp, settings)
-                                bindEntry(insert, entry, PlaylistIdentity.newId(), 0)
+                                bindEntry(insert, entry, PlaylistIdentity.newId(), 0, economy=economy,
+                                    forceVod=settings.contentOverride==PlaylistContentKind.VOD)
                                 indexEntryGuide(db,entry,insert.executeInsert())
                                 entry.groups.forEach { name -> group.bindString(1,name);group.bindLong(2,entry.position.toLong());group.executeInsert() }
                                 if (sample.size < 5) sample += entry.name
@@ -100,12 +115,31 @@ internal class PersonalPlaylistStore(val directory: File) {
 
     /** Compare the persisted, parsed records, including order and effective classification.
      * Raw downloads can contain nested documents, so URL or file length alone is insufficient. */
-    fun sameRecords(draft:File,previous:File):Boolean=readDb(draft).use {db->
+    fun sameRecords(draft:File, previous:File, checkActive:()->Unit = {}):Boolean=readDb(draft).use { db ->
         db.execSQL("ATTACH DATABASE ? AS prior",arrayOf(previous.path))
-        db.rawQuery("""SELECT 1 FROM records n LEFT JOIN prior.records p
+        // Equal payloads never cross JNI. On a codec or profile change compare only
+        // differing representations, in bounded windows. Retain even ambiguous IDs
+        // when an unchanged provider returns HTTP 200 after the application upgrade.
+        val sql="""SELECT n.rowid,n.payload,p.payload,p.id IS NULL OR p.content<>n.content
+                       OR p.groups_json<>n.groups_json
+            FROM records n NOT INDEXED LEFT JOIN prior.records p
             ON p.active=1 AND p.position=n.position
-            WHERE n.active=1 AND (p.id IS NULL OR p.payload<>n.payload OR p.content<>n.content
-              OR p.groups_json<>n.groups_json) LIMIT 1""",null).use {!it.moveToFirst()}
+            WHERE n.rowid>? AND n.active=1 AND (p.id IS NULL OR p.payload<>n.payload
+                OR p.content<>n.content OR p.groups_json<>n.groups_json)
+            ORDER BY n.rowid LIMIT 256"""
+        var last=0L
+        do {
+            checkActive()
+            var different=0
+            db.rawQuery(sql,arrayOf(last.toString())).use { rows ->
+                while (rows.moveToNext()) {
+                    if (rows.getInt(3)!=0 || PlaylistPayload.read(rows,1)!=PlaylistPayload.read(rows,2)) return false
+                    last=rows.getLong(0)
+                    different++
+                }
+            }
+        } while (different==256)
+        true
     }
 
     fun videoContent(draft:File,stored:PlaylistStored):Boolean {
@@ -115,7 +149,15 @@ internal class PersonalPlaylistStore(val directory: File) {
         }
     }
 
-    fun prepareCommit(draft: File, stored: PlaylistStored, previous: File?, now: Long, lastConfirmed: Long = 0L) {
+    fun prepareCommit(draft: File, stored: PlaylistStored, previous: File?, now: Long, lastConfirmed: Long = 0L,
+                      checkActive: () -> Unit = {}) {
+        require(draft != previous)
+        val largeVod = stored.source.count >= 8192 && videoContent(draft,stored)
+        if (largeVod && previous != null) {
+            // The input has already been parsed into a private draft. Budget for
+            // matching scratch space and the derived Video catalog before rewriting.
+            checkSpace(12L*1024*1024 + stored.source.count*440L)
+        }
         checkSpace(8L * 1024 * 1024)
         try {writeDb(draft).use { db ->
             if (previous != null) db.execSQL("ATTACH DATABASE ? AS prior", arrayOf(previous.absolutePath))
@@ -144,9 +186,29 @@ internal class PersonalPlaylistStore(val directory: File) {
                             val matched=db.rawQuery("SELECT COUNT(*) FROM work.matches",null).use {it.moveToFirst();it.getLong(0)}
                             if(matched==freshCount)break
                         }
-                        db.execSQL("UPDATE records SET id=(SELECT id FROM work.matches WHERE matches.row_id=records.rowid) WHERE rowid IN (SELECT row_id FROM work.matches)")
                     }
-                    db.execSQL("UPDATE records SET seen=?", arrayOf(now))
+                    val identity = if(previous==null) "" else
+                        ",id=COALESCE((SELECT id FROM work.matches WHERE matches.row_id=records.rowid),id)"
+                    if(largeVod) {
+                        // Only the private, disposable draft is touched. Keep rollback
+                        // journals bounded even if every ID and timestamp has changed.
+                        // A stopped process can never publish one of these partial batches.
+                        var lower=0L
+                        val max=db.rawQuery("SELECT MAX(rowid) FROM records",null).use { it.moveToFirst();it.getLong(0) }
+                        while(lower<max) {
+                            checkActive()
+                            checkSpace(8L*1024*1024)
+                            val upper=lower+8192
+                            db.execSQL("UPDATE records SET seen=?$identity WHERE rowid>? AND rowid<=?",arrayOf(now,lower,upper))
+                            lower=upper
+                            db.setTransactionSuccessful()
+                            db.endTransaction()
+                            db.beginTransactionNonExclusive()
+                        }
+                    } else {
+                        if(previous!=null)db.execSQL("UPDATE records SET id=(SELECT id FROM work.matches WHERE matches.row_id=records.rowid) WHERE rowid IN (SELECT row_id FROM work.matches)")
+                        db.execSQL("UPDATE records SET seen=?",arrayOf(now))
+                    }
                     if (previous != null) {
                         // Identical refreshes update only the source's check time. Count that
                         // confirmation for active entries, never extend an existing archive.
@@ -176,9 +238,19 @@ internal class PersonalPlaylistStore(val directory: File) {
                     VideoCatalogIndex.recordAdded(db,previous!=null,now)
                     writeMetadata(db, stored)
                     db.setTransactionSuccessful()
-                } finally { db.endTransaction() }
+                } finally { if (db.inTransaction()) db.endTransaction() }
             } finally { if (previous != null) db.execSQL("DETACH DATABASE prior") }
-        }}finally {deleteWork(draft)}
+        }}catch (error:Exception) {
+            if(largeVod) discard(draft)
+            throw error
+        }finally {deleteWork(draft)}
+    }
+
+    internal fun discard(draft:File) {
+        require(draft.parentFile==directory && draft.name.startsWith(".draft-"))
+        sidecars(draft)
+        draft.delete()
+        deleteWork(draft)
     }
 
     private fun attachWork(db:SQLiteDatabase,draft:File) {
@@ -247,6 +319,7 @@ internal class PersonalPlaylistStore(val directory: File) {
 
     /** Keyset batches bound memory; source settings and both classification representations commit together. */
     private fun classify(db:SQLiteDatabase,stored:PlaylistStored,checkActive:()->Unit,progress:(String,Int,Int)->Unit):PlaylistStored {
+        val economy=saver()
         val classifier=PlaylistContentClassifier(stored.settings.reading)
         val total=db.rawQuery("SELECT COUNT(*) FROM records",null).use {it.moveToFirst();it.getInt(0)}
         var last=0L;var processed=0;var legacy=false;var notified=0L;var conflicts=0
@@ -258,7 +331,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                 var read=0
                 db.rawQuery("SELECT rowid,payload,active FROM records WHERE rowid>? ORDER BY rowid LIMIT 200",arrayOf(last.toString())).use {cursor->
                     while(cursor.moveToNext()) {
-                        checkActive();last=cursor.getLong(0);val root=JSONObject(cursor.getString(1));val entry=decodeEntry(root,stored.descriptor)
+                        checkActive();last=cursor.getLong(0);val root=JSONObject(PlaylistPayload.read(cursor,1));val entry=decodeEntry(root,stored.descriptor)
                         val retained=entry.metadata.legacyVod || entry.metadata.classificationVersion==0 && entry.metadata.contentKind==PlaylistContentKind.VOD
                         val result=classifier.classify(entry.metadata.attributes,entry.metadata.defaults,entry.metadata.duration,
                             runCatching {java.net.URI(entry.url)}.getOrNull(),entry.groups,entry.metadata.vodMarker,retained)
@@ -267,7 +340,8 @@ internal class PersonalPlaylistStore(val directory: File) {
                         val kind=if(structural)entry.metadata.contentKind.takeUnless {it==PlaylistContentKind.PLAYLIST} ?: PlaylistContentKind.LIVE else result.kind
                         metadata.put("content",kind.name).put("vodMarker",entry.metadata.vodMarker.name)
                             .put("classificationReason",result.reason.name).put("classificationVersion",PlaylistContentClassifier.VERSION).put("legacyVod",retained)
-                        update.bindString(1,root.toString());update.bindString(2,kind.name);update.bindLong(3,last);update.executeUpdateDelete()
+                        PlaylistPayload.bind(update,1,root.toString(),kind==PlaylistContentKind.VOD || stored.settings.contentOverride==PlaylistContentKind.VOD,economy)
+                        update.bindString(2,kind.name);update.bindLong(3,last);update.executeUpdateDelete()
                         if(cursor.getInt(2)==1) {
                             if(result.reason==PlaylistClassificationReason.LEGACY_VOD || structural)legacy=true
                             if(result.conflicting)conflicts++
@@ -278,6 +352,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                 if(read==0)throw IOException("Impossibile completare la classificazione. La copia precedente è stata conservata.")
             }
         }
+        markCompact(db,economy,stored.settings.contentOverride==PlaylistContentKind.VOD)
         notify(true)
         return stored.copy(source=if(stored.source.error==CLASSIFICATION_DEFERRED)stored.source.copy(error="") else stored.source,
             classificationVersion=PlaylistContentClassifier.VERSION,classificationNeedsRefresh=legacy,classificationConflicts=conflicts)
@@ -326,7 +401,7 @@ internal class PersonalPlaylistStore(val directory: File) {
             if (c.moveToFirst()) JSONObject(c.getString(0)).let {readDescriptor(it.optJSONObject("documents"),it.optJSONObject("bases"))} else PlaylistDescriptor()
         }
         db.rawQuery("SELECT payload FROM records WHERE id=? AND active=1", arrayOf(channelId)).use { cursor ->
-            if (cursor.moveToFirst()) decodeEntry(JSONObject(cursor.getString(0)), descriptor) else null
+            if (cursor.moveToFirst()) decodeEntry(JSONObject(PlaylistPayload.read(cursor,0)), descriptor) else null
         }
     }
     fun liveGuideEntries(stored: PlaylistStored, ids: List<String>): Map<String, PlaylistEntry> {
@@ -339,7 +414,7 @@ internal class PersonalPlaylistStore(val directory: File) {
             db.rawQuery("SELECT id,payload FROM records WHERE +active=1 AND id IN ($placeholders)$live", ids.toTypedArray()).use { cursor ->
                 buildMap {
                     while (cursor.moveToNext()) {
-                        put(cursor.getString(0), decodeEntry(JSONObject(cursor.getString(1)), stored.descriptor))
+                        put(cursor.getString(0), decodeEntry(JSONObject(PlaylistPayload.read(cursor,1)), stored.descriptor))
                     }
                 }
             }
@@ -357,7 +432,9 @@ internal class PersonalPlaylistStore(val directory: File) {
         if (!legacy.baseFile.exists() && !File(legacy.baseFile.path + ".bak").exists()) return
         val target = File(directory, ".draft-migration-${UUID.randomUUID()}.sqlite")
         try {
+            val economy = saver()
             create(target).use { db ->
+                markCompact(db,economy,false)
                 db.beginTransaction()
                 try {
                     var count = 0
@@ -385,7 +462,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                                             require(PersonalPlaylistNetwork.allowed(java.net.URI(entry.url), true))
                                             val key = record.getString("id"); require(Regex("[a-f0-9]{24}").matches(key))
                                             val active = record.optBoolean("active")
-                                            bindEntry(insert, entry, key, record.getLong("seen"), active)
+                                            bindEntry(insert, entry, key, record.getLong("seen"), active, economy)
                                             indexEntryGuide(db,entry,insert.executeInsert())
                                             if (active) { count++; if (java.net.URI(entry.url).scheme.equals("http", true)) insecure = true }
                                         }
@@ -436,7 +513,7 @@ internal class PersonalPlaylistStore(val directory: File) {
         }
     }
 
-    private fun create(file: File): SQLiteDatabase {
+    internal fun create(file: File): SQLiteDatabase {
         val db = writeDb(file)
         try {
             db.execSQL("CREATE TABLE records(id TEXT PRIMARY KEY,payload TEXT NOT NULL,name TEXT NOT NULL,number INTEGER,logo TEXT NOT NULL,kind TEXT NOT NULL,groups_json TEXT NOT NULL,position INTEGER NOT NULL,active INTEGER NOT NULL,seen INTEGER NOT NULL,identity1 TEXT,identity2 TEXT NOT NULL,identity3 TEXT NOT NULL,content TEXT NOT NULL DEFAULT 'LIVE')")
@@ -458,7 +535,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                 var count=0
                 while(cursor.moveToNext()) {
                     if(count++%128==0)check()
-                    BackupIO.writeLine(output,JSONObject(cursor.getString(0)))
+                    BackupIO.writeLine(output,JSONObject(PlaylistPayload.read(cursor,0)))
                 }
             }
         }
@@ -477,7 +554,10 @@ internal class PersonalPlaylistStore(val directory: File) {
         val target=File(directory,".draft-${UUID.randomUUID()}.sqlite")
         try {
             val sample=mutableListOf<String>();var count=0;var drm=0;var http=0
+            val economy = saver()
+            val forceVod = stored.settings.contentOverride == PlaylistContentKind.VOD
             create(target).use {db->
+                markCompact(db,economy,forceVod)
                 db.beginTransaction()
                 try {
                     db.compileStatement("INSERT INTO records(id,payload,name,number,logo,kind,groups_json,position,active,seen,identity1,identity2,identity3,content) VALUES(?,?,?,?,?,?,?,?,1,0,?,?,?,?)").use {insert->
@@ -489,7 +569,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                             require(entry.name.isNotBlank() && entry.position in 0..PersonalM3uParser.MAX_ENTRIES && entry.metadata.contentKind!=PlaylistContentKind.PLAYLIST)
                             if(PersonalPlaybackConfig.validate(entry,true,stored.settings)!=null)drm++
                             if(entry.url.startsWith("http://",true))http++
-                            bindEntry(insert,entry,PlaylistIdentity.newId(),0);indexEntryGuide(db,entry,insert.executeInsert())
+                            bindEntry(insert,entry,PlaylistIdentity.newId(),0,economy=economy,forceVod=forceVod);indexEntryGuide(db,entry,insert.executeInsert())
                             if(sample.size<5)sample+=entry.name
                             if(count%256==0)checkSpace(8L*1024*1024)
                         }
@@ -515,7 +595,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                 while(cursor.moveToNext()) {
                     if(count++%128==0)check()
                     val id=cursor.getString(0);reference(id)
-                    BackupIO.writeLine(output,JSONObject().put("id",id).put("entry",JSONObject(cursor.getString(1)))
+                    BackupIO.writeLine(output,JSONObject().put("id",id).put("entry",JSONObject(PlaylistPayload.read(cursor,1)))
                         .put("active",cursor.getInt(2)==1).put("seen",cursor.getLong(3)))
                 }
             }
@@ -537,7 +617,10 @@ internal class PersonalPlaylistStore(val directory: File) {
         val target=file(id)
         require(!target.exists())
         try {
+            val economy = saver()
+            val forceVod = stored.settings.contentOverride == PlaylistContentKind.VOD
             create(target).use {db->
+                markCompact(db,economy,forceVod)
                 db.beginTransaction()
                 try {
                     var active=0;var archived=0
@@ -555,7 +638,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                             require(entry.metadata.contentKind!=PlaylistContentKind.PLAYLIST)
                             // A revoked HTTP consent remains revoked, without losing its cached records.
                             PersonalPlaybackConfig.validate(entry,true,stored.settings)
-                            record(key);bindEntry(insert,entry,key,seen,enabled);indexEntryGuide(db,entry,insert.executeInsert())
+                            record(key);bindEntry(insert,entry,key,seen,enabled,economy,forceVod);indexEntryGuide(db,entry,insert.executeInsert())
                             if((active+archived)%256==0)checkSpace(8L*1024*1024)
                         }
                     }
@@ -587,7 +670,7 @@ internal class PersonalPlaylistStore(val directory: File) {
     }
     fun changeBackupMetadata(path:File,stored:PlaylistStored)=writeDb(path).use {writeMetadata(it,stored)}
 
-    private fun writeDb(file: File): SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(file, null).apply {
+    internal fun writeDb(file: File): SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(file, null).apply {
         disableWriteAheadLogging(); setMaximumSize(MAX_DATABASE)
         execSQL("PRAGMA temp_store=FILE")
     }
@@ -598,9 +681,12 @@ internal class PersonalPlaylistStore(val directory: File) {
         if ("url-tvg" in entry.metadata.attributes || "x-tvg-url" in entry.metadata.attributes)
             db.execSQL("INSERT INTO entry_guides VALUES(?)",arrayOf(row))
     }
-    private fun bindEntry(statement: android.database.sqlite.SQLiteStatement, entry: PlaylistEntry, id: String, seen: Long, active: Boolean? = null) {
+    private fun bindEntry(statement: android.database.sqlite.SQLiteStatement, entry: PlaylistEntry, id: String, seen: Long, active: Boolean? = null,
+                          economy:Boolean=false, forceVod:Boolean=false) {
         statement.clearBindings()
-        statement.bindString(1,id); statement.bindString(2,encodeEntry(entry).toString()); statement.bindString(3,entry.name)
+        statement.bindString(1,id)
+        PlaylistPayload.bind(statement,2,encodeEntry(entry).toString(),forceVod || entry.metadata.contentKind==PlaylistContentKind.VOD,economy)
+        statement.bindString(3,entry.name)
         val number=entry.number
         if (number == null) statement.bindNull(4) else statement.bindLong(4,number.toLong())
         statement.bindString(5,entry.logo); statement.bindString(6,entry.kind.name); statement.bindString(7,JSONArray(entry.groups).toString())
@@ -702,9 +788,9 @@ internal class PersonalPlaylistStore(val directory: File) {
             (0 until d.length()).map { i -> d.getJSONObject(i).let { PlaylistDiagnostic(PlaylistDiagnosticCode.valueOf(it.getString("code")),it.getInt("line"),it.getInt("entry"),it.getBoolean("excluded"),it.optString("document","root").take(64),optional(it,"reason")?.take(300),it.optString("channel").take(100),optional(it,"property")?.take(100)) } },
             counts.keys().asSequence().associate { PlaylistDiagnosticCode.valueOf(it) to counts.getInt(it) })
     }
-    private fun checkSpace(reserve:Long) {
+    internal fun checkSpace(reserve:Long) {
         val free=directory.usableSpace
-        if(free>0 && free<reserve)throw IOException("Spazio insufficiente per verificare la lista. Libera spazio e riprova; la copia salvata resta disponibile.")
+        if(free>0 && free<reserve)throw IOException("Spazio insufficiente per verificare la lista. La copia salvata resta disponibile. Libera spazio e riprova.")
     }
 
     private fun upgradeContent(stored:PlaylistStored) = writeDb(file(stored.source.id)).use {db->
@@ -715,7 +801,7 @@ internal class PersonalPlaylistStore(val directory: File) {
                 db.execSQL("ALTER TABLE records ADD COLUMN content TEXT NOT NULL DEFAULT 'LIVE'")
                 db.compileStatement("UPDATE records SET content=? WHERE rowid=?").use {update->
                     db.rawQuery("SELECT rowid,payload FROM records",null).use {c->while(c.moveToNext()) {
-                        val kind=JSONObject(c.getString(1)).optJSONObject("metadata")?.optString("content","LIVE") ?: "LIVE"
+                        val kind=JSONObject(PlaylistPayload.read(c,1)).optJSONObject("metadata")?.optString("content","LIVE") ?: "LIVE"
                         update.bindString(1,PlaylistContentKind.valueOf(kind).name);update.bindLong(2,c.getLong(0));update.executeUpdateDelete()
                     }}
                 }

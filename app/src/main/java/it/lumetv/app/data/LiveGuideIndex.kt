@@ -32,9 +32,16 @@ internal class LiveGuideIndex(private val store: PersonalPlaylistStore, private 
         val rows = LongArray(stored.source.count)
         var size = 0
         read().use { db ->
-            db.rawQuery("""SELECT rowid FROM records WHERE active=1
-                AND (payload LIKE '%"url-tvg"%' OR payload LIKE '%"x-tvg-url"%')""", null).use { c ->
-                while (c.moveToNext()) { check(); rows[size++] = c.getLong(0) }
+            db.rawQuery("""SELECT rowid,payload FROM records WHERE active=1
+                AND (typeof(payload)='blob' OR payload LIKE '%"url-tvg"%' OR payload LIKE '%"x-tvg-url"%')""", null).use { c ->
+                while (c.moveToNext()) {
+                    check()
+                    if (c.getType(1) == android.database.Cursor.FIELD_TYPE_BLOB) {
+                        val json = PlaylistPayload.read(c, 1)
+                        if (!json.contains("\"url-tvg\"") && !json.contains("\"x-tvg-url\"")) continue
+                    }
+                    rows[size++] = c.getLong(0)
+                }
             }
         }
         check()
@@ -89,7 +96,7 @@ internal class LiveGuideIndex(private val store: PersonalPlaylistStore, private 
                     while (c.moveToNext()) {
                         last=c.getLong(0); size++
                         val channel = c.getString(1)
-                        val e=store.decodeEntry(JSONObject(c.getString(2)),descriptor)
+                        val e=store.decodeEntry(JSONObject(PlaylistPayload.read(c,2)),descriptor)
                         val metadata=e.metadata
                         val feeds=when {
                             settings.urls.isNotEmpty() -> settings.urls

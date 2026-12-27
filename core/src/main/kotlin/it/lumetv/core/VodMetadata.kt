@@ -21,11 +21,27 @@ data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String=
         private val tokens=Regex("[^\\p{L}\\p{N}]+")
         private val markup=Regex("<[^>]{0,200}>")
         private val whitespace=Regex("\\s+")
-        fun from(entry:PlaylistEntry):VodMetadata {
+        private fun description(values:Map<String,String>)=
+            listOf("plot","description","tvg-description").firstNotNullOfOrNull {values[it]?.trim()?.takeIf(String::isNotEmpty)}
+                .orEmpty().replace(markup,"").take(4000)
+
+        private fun genres(values:Map<String,String>)=
+            (values["genre"]?.takeIf(String::isNotBlank) ?: values["genres"]).orEmpty()
+                .split(';',',').map(String::trim).filter(String::isNotBlank).distinct().take(20)
+
+        /** Detail-only rows never have to resolve artwork, classify a title or compute series keys again. */
+        fun details(entry:PlaylistEntry):Pair<String,List<String>> {
+            val values=entry.metadata.defaults+entry.metadata.attributes
+            return description(values) to genres(values)
+        }
+
+        fun from(entry:PlaylistEntry):VodMetadata = from(entry,includeDetails=true)
+        fun from(entry:PlaylistEntry, includeDetails:Boolean):VodMetadata {
             val values=entry.metadata.defaults+entry.metadata.attributes
             fun value(vararg names:String)=names.firstNotNullOfOrNull {values[it]?.trim()?.takeIf(String::isNotEmpty)}.orEmpty()
             fun number(vararg names:String)=value(*names).toIntOrNull()?.takeIf {it in 0..9999}
             fun image(vararg names:String):String {
+                if(!includeDetails)return ""
                 val raw=value(*names)
                 if(raw.isBlank())return ""
                 return runCatching {val uri=URI(raw);(if(uri.isAbsolute)uri else entry.metadata.baseUrl?.let {PlaylistUris.resolve(URI(it),uri)} ?: uri)
@@ -56,11 +72,11 @@ data class VodMetadata(val title:String,val kind:VodKind,val seriesTitle:String=
             val key=if(series.isBlank() || kind!=VodKind.EPISODE)"" else MessageDigest.getInstance("SHA-256")
                 .digest(value("series-id","show-id").takeIf(String::isNotBlank)?.let {"id:$it"}.orEmpty().ifBlank {"name:"+series.lowercase(Locale.ROOT).replace(whitespace," ")+"|"+value("series-year")}.toByteArray())
                 .hex()
-            val description=value("plot","description","tvg-description").replace(markup,"").take(4000)
-            val genres=value("genre","genres").split(';',',').map(String::trim).filter(String::isNotBlank).distinct().take(20)
             val duration=entry.metadata.duration?.takeIf {it.isFinite() && it>0}?.times(1000)?.toLong() ?: 0
-            return VodMetadata(entry.name,kind,series,key,season,episode,year,duration,description,genres,
-                image("poster","poster-url","tvg-poster","cover","cover-url").ifBlank {entry.logo},image("backdrop","backdrop-url","fanart","fanart-url","tvg-background"),
+            return VodMetadata(entry.name,kind,series,key,season,episode,year,duration,
+                if(includeDetails)description(values) else "",genres(values),
+                if(includeDetails)image("poster","poster-url","tvg-poster","cover","cover-url").ifBlank {entry.logo} else "",
+                image("backdrop","backdrop-url","fanart","fanart-url","tvg-background"),
                 image("preview-vtt","thumbnails-url","thumbnail-vtt","storyboard-url"),image("chapters-vtt","chapters-url"),seriesYear,
                 VodCatalogFields.quality(value("quality","resolution","video-quality"),entry.name),
                 VodCatalogFields.language(value("language","tvg-language","audio-language","lang")),rating,popularity,

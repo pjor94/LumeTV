@@ -213,7 +213,7 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
                     if(!seen.add(channel) || "$id:$channel" in exclusions)continue
                     val groups=JSONArray(c.getString(2)).let {array->List(array.length()){array.getString(it)}}
                     if(profile?.allows(id,groups)==false)continue
-                    val entry=store.decodeEntry(JSONObject(c.getString(1)),stored.descriptor)
+                    val entry=store.decodeEntry(JSONObject(PlaylistPayload.read(c,1)),stored.descriptor)
                     if(profile?.allows(id,entry.groups)==false)continue
                     val v=VodMetadata.from(entry)
                     val target=if(v.kind==VodKind.MOVIE)films else other

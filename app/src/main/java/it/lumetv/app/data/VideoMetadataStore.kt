@@ -20,7 +20,64 @@ internal data class VideoFactRow(val fact:VideoCatalogFact,val fingerprint:Strin
 
 /** Independent of playlist databases, which are atomically replaced by imports. */
 internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"video-metadata.sqlite",null,2) {
-    override fun onConfigure(db:SQLiteDatabase){db.setMaximumSize(64L*1024*1024)}
+    private val app=context.applicationContext
+    @Volatile var eviction=0L
+        private set
+    private var limit=0L
+
+    override fun onConfigure(db:SQLiteDatabase){
+        limit=VideoStorageProfile.effective(app).bytes
+        db.setMaximumSize(limit)
+    }
+
+    override fun onOpen(db:SQLiteDatabase){
+        if(!db.isReadOnly && app.getDatabasePath("video-metadata.sqlite").length()>limit)
+            makeRoom(db,compact=true)
+    }
+
+    /**
+     * A count alone does not bound large plot, credits and recommendation payloads.
+     * Reserve headroom before inserting so a full database keeps accepting new movies.
+     * Never delete a manual association or an explicit exclusion to make space.
+     */
+    private fun makeRoom(db:SQLiteDatabase,reserve:Long=256*1024L,compact:Boolean=false):Boolean {
+        val requested=VideoStorageProfile.effective(app).bytes
+        val changed=requested!=limit
+        if(changed)limit=requested
+        val page=db.pageSize
+        fun pages(key:String)=db.rawQuery("PRAGMA $key",null).use {it.moveToFirst();it.getLong(0)}
+        fun used()=(pages("page_count")-pages("freelist_count"))*page
+        if(used()>limit-reserve) {
+            val target=limit-maxOf(reserve,limit/10)
+            // Bound rollback files too. Each short transaction can finish independently.
+            while(used()>target) {
+                if(!evictBatch(db)) {
+                    db.execSQL("UPDATE matches SET candidates='[]' WHERE manual=1 AND candidates<>'[]'")
+                    break
+                }
+                eviction++
+            }
+        }
+        // VACUUM is for explicit maintenance or reducing an old allowance only.
+        // Defer it when the temporary file would crowd out the user's own data.
+        var reclaimed=true
+        val fileSize=pages("page_count")*page
+        if((compact || changed) && (fileSize>limit || fileSize-used()>=page*8)) {
+            if(app.filesDir.usableSpace>fileSize*2+1024*1024)db.execSQL("VACUUM")
+            else reclaimed=false
+        }
+        if(changed || compact)db.setMaximumSize(limit)
+        return reclaimed
+    }
+
+    private fun evictBatch(db:SQLiteDatabase):Boolean {
+        val removed=db.delete("details","rowid IN (SELECT rowid FROM details ORDER BY updated LIMIT 64)",null)
+        val matches=db.delete("matches","rowid IN (SELECT rowid FROM matches WHERE manual=0 ORDER BY updated LIMIT 64)",null)
+        return removed+matches>0
+    }
+
+    @Synchronized fun applyStorageLimit():Boolean=makeRoom(writableDatabase,compact=true)
+
     override fun onCreate(db:SQLiteDatabase) {
         db.execSQL("CREATE TABLE matches(source TEXT NOT NULL,local_key TEXT NOT NULL,fingerprint TEXT NOT NULL,kind TEXT NOT NULL,tmdb_id INTEGER,manual INTEGER NOT NULL,excluded INTEGER NOT NULL,candidates TEXT NOT NULL,expires INTEGER NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(source,local_key))")
         db.execSQL("CREATE TABLE details(kind TEXT NOT NULL,tmdb_id INTEGER NOT NULL,language TEXT NOT NULL,payload TEXT NOT NULL,expires INTEGER NOT NULL,updated INTEGER NOT NULL,catalog TEXT,PRIMARY KEY(kind,tmdb_id,language))")
@@ -73,7 +130,9 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
     }
     @Synchronized fun save(input:VideoLookup,match:VideoStoredMatch,metadata:TmdbMetadata?,now:Long,valid:()->Boolean) {
         if(!valid())return
-        val db=writableDatabase;db.beginTransaction()
+        val db=writableDatabase
+        makeRoom(db)
+        db.beginTransaction()
         try {
             if(match.manual) {
                 val count=db.rawQuery("SELECT COUNT(*) FROM matches WHERE manual=1 AND NOT(source=? AND local_key=?)",arrayOf(input.source,input.key)).use {it.moveToFirst();it.getInt(0)}
@@ -95,7 +154,12 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
         writableDatabase.execSQL("DELETE FROM matches WHERE source=?",arrayOf(source));prune()
     }
     private fun prune(){writableDatabase.execSQL("DELETE FROM details WHERE NOT EXISTS(SELECT 1 FROM matches m WHERE m.kind=details.kind AND m.tmdb_id=details.tmdb_id)")}
-    @Synchronized fun clear(){writableDatabase.execSQL("DELETE FROM matches WHERE manual=0");writableDatabase.execSQL("DELETE FROM details")}
+    @Synchronized fun clear():Boolean {
+        val db=writableDatabase
+        while(evictBatch(db)) eviction++
+        db.execSQL("UPDATE matches SET candidates='[]' WHERE manual=1 AND candidates<>'[]'")
+        return makeRoom(db,compact=true)
+    }
 
     @Synchronized fun manualChoices():JSONArray=JSONArray().also {out->
         readableDatabase.rawQuery("SELECT source,local_key,fingerprint,kind,tmdb_id,excluded FROM matches WHERE manual=1 LIMIT 5000",null).use {c->while(c.moveToNext()) {
@@ -106,7 +170,9 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
     fun restoreChoices(values:JSONArray,sources:Set<String>)=restoreWithChoices(values,sources){Unit}
     @Synchronized fun <T> restoreWithChoices(values:JSONArray,sources:Set<String>,commit:()->T):T {
         validateChoices(values,sources)
-        val db=writableDatabase;db.beginTransaction()
+        val db=writableDatabase
+        if(values.length()>0)makeRoom(db,reserve=values.length()*768L)
+        db.beginTransaction()
         try {for(i in 0 until values.length()) {
             val row=values.getJSONObject(i)
             db.execSQL("INSERT OR IGNORE INTO matches VALUES(?,?,?,?,?,1,?,'[]',?,?)",arrayOf<Any?>(row.getString("source"),row.getString("key"),row.getString("fingerprint"),row.getString("type"),

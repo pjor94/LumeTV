@@ -9,6 +9,7 @@ import it.lumetv.app.data.ChannelLogoRepository
 import it.lumetv.app.data.HttpClient
 import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.app.data.PlaylistAccessRule
+import it.lumetv.app.data.PlaylistPayload
 import it.lumetv.app.data.PlaylistResource
 import it.lumetv.app.data.PlaylistSettings
 import it.lumetv.core.PlaylistEncoding
@@ -53,7 +54,7 @@ object PlaylistInspection {
         SQLiteDatabase.openDatabase(sourceDb.path,null,SQLiteDatabase.OPEN_READONLY).use {db->
             db.rawQuery("SELECT payload FROM records WHERE active=1",null).use {cursor->
                 while(cursor.moveToNext()) {
-                    val entry=JSONObject(cursor.getString(0));val m=entry.getJSONObject("metadata")
+                    val entry=JSONObject(PlaylistPayload.read(cursor,0));val m=entry.getJSONObject("metadata")
                     check(m.getJSONObject("attributes").has("tvg-name"))
                     check(!m.has("defaults"))
                 }

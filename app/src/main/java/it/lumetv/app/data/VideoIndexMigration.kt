@@ -33,7 +33,7 @@ internal object VideoIndexMigration {
         val live=store.file(id)
         val token=SQLiteDatabase.openDatabase(live.path,null,SQLiteDatabase.OPEN_READWRITE).use {db->
             val old=db.value("video-index") ?: return null
-            if(old==VideoCatalogIndex.VERSION)return null
+            if(VideoCatalogIndex.readable(old))return null
             checkActive()
             // A reimport gets its own database with a different token, even if name, id,
             // size and timestamps happen to be identical. A process restart can resume.
@@ -46,23 +46,14 @@ internal object VideoIndexMigration {
         }
         val draft=File(store.directory,".draft-video-$id-$token.sqlite")
         val copying=File(draft.path+".part")
-        fun lowSpace()=store.directory.usableSpace in 1 until (live.length()+16L*1024*1024)
+        fun lowSpace()=store.directory.usableSpace in 1 until (16L*1024*1024)
         try {
             if(!draft.exists()) {
                 copying.removeDraft()
                 if(lowSpace())throw IOException(SPACE)
-                // No writer is admitted until the copy is complete. SQLite has recovered
-                // any hot journal on open, and stored playlists use rollback journals.
-                live.inputStream().use {input->copying.outputStream().use {output->
-                    val buffer=ByteArray(256*1024)
-                    while(true) {
-                        checkActive()
-                        val size=input.read(buffer)
-                        if(size<0)break
-                        output.write(buffer,0,size)
-                    }
-                    output.fd.sync()
-                }}
+                // Never clone the old indexes. Preserve the source token until
+                // the new catalog and every durable checkpoint are complete.
+                store.copyCompactSource(stored,copying,false,checkActive) { _,_ -> }
                 if(!copying.renameTo(draft))throw IOException("Copia temporanea dei video non disponibile.")
             }
             val result=VideoCatalogIndex.build(store,stored,draft,checkActive,progress,betweenChunks=betweenChunks)

@@ -15,10 +15,12 @@ def main():
     parser.add_argument('--adb',required=True);parser.add_argument('--phone',required=True);parser.add_argument('--tv',required=True)
     parser.add_argument('--entries',type=int,nargs='+',default=[10000,50000,100000,500000])
     parser.add_argument('--replace',action='store_true',help='Replace an existing 200k synthetic catalog, changing one title')
+    parser.add_argument('--rich',action='store_true',help='Generate long plots, artwork URLs, cast and directors for the 200k storage benchmark')
     parser.add_argument('--reuse',action='store_true',help='Reuse the existing matching synthetic dataset; omit import/index timings')
     parser.add_argument('--output',type=Path,default=ROOT/'analysis/video-optimization/performance')
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     if args.phone==args.tv:raise ValueError('Two independent disposable emulators required')
+    if args.rich and args.entries != [200000]:raise ValueError('--rich requires --entries 200000')
     if any(n not in {10000,50000,100000,200000,500000} for n in args.entries):raise ValueError('Unsupported dataset')
     devices=[Device(args.adb,args.phone,args.output),Device(args.adb,args.tv,args.output)]
     for device in devices:
@@ -40,6 +42,7 @@ def main():
                 if entries!=200000 or not args.reuse:raise ValueError('--replace requires --reuse --entries 200000')
                 command+=['-e','replace','true']
             if args.reuse:command+=['-e','reuse','true']
+            if args.rich:command+=['-e','rich','true']
             run=subprocess.run(command+[PACKAGE+'.test/it.lumetv.app.home.HomeInspection'],capture_output=True,text=True,timeout=1500)
             (device.output/f'{entries}-instrumentation.log').write_text(run.stdout+run.stderr)
             logs=device.run('logcat','-d').decode(errors='replace');(device.output/f'{entries}-logcat.txt').write_text(logs)

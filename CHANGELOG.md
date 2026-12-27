@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.15.0-beta.8 · Meno spazio per le liste Video su TV e smartphone — 2026-12-27
+
+Questa beta include le novità di Canali della beta.7. Per riceverla dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** su ciascun dispositivo.
+
+### Come recuperare spazio
+
+- Se hai già una lista, apri **Opzioni → Spazio utilizzato → Ottimizza spazio** da un profilo adulto. Puoi continuare a usare la lista della beta.7 anche prima di ottimizzarla.
+- Tieni libero lo spazio per la copia compatta di una lista alla volta. L’app verifica la nuova copia prima di sostituire quella in uso. Con **Indietro** puoi interrompere l’operazione. Le liste già completate restano ottimizzate.
+- Le nuove importazioni comprimono automaticamente i dati video. Nella prova con 200.000 voci ricche di metadati, l’archivio con gli indici è passato da circa **736 a 356 MiB** su entrambi gli emulatori. Il risparmio effettivo dipende dalla lista.
+
+### Cosa cambia
+
+- Ricerca, categorie e ordinamenti continuano a usare gli indici. Le schede leggono i dati completi dei singoli titoli quando servono. Il rinnovo delle liste grandi riduce lo spazio di lavoro di SQLite.
+- **Spazio utilizzato** mostra la dimensione delle singole liste, lo spazio libero e le altre categorie di dati. **Automatico** sceglie limiti ridotti sulle TV con poca memoria. Puoi impostare 16, 32 o 64 MiB per ciascuna delle due cache.
+- **Svuota cache video** rimuove immagini e schede scaricate per tutti i profili. Conserva liste, preferiti, riprese e associazioni manuali. Immagini e schede potranno essere scaricate di nuovo.
+
+[Guida allo spazio e dettagli delle misure](https://github.com/pjor94/LumeTV/blob/v0.15.0-beta.8/docs/SPAZIO-0.15.0.md)
+
 ## 0.15.0-beta.7 · Canali su TV e smartphone — 2026-12-27
 
 Questa beta cumulativa riguarda **Canali**. Puoi aggiornare direttamente dalla beta.4. Per riceverla dalla versione stabile attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** sul dispositivo.

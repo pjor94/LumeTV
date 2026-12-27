@@ -119,7 +119,7 @@ internal class PersonalBackupRepository(
             file.inputStream().use {input->zipFile.outputStream().buffered().use {BackupCipher.decrypt(input,it,password,check)}}
             check()
             val builtin=catalog().map {it.id}.toSet()
-            val store=PersonalPlaylistStore(File(directory,"lists"))
+            val store=PersonalPlaylistStore(File(directory,"lists")) { VideoStorageProfile.effective(app)==VideoStorageProfile.SAVER }
             val candidates=mutableListOf<BackupPlaylist>();val seen=hashSetOf<String>();var manifest:JSONObject?=null
             var totalBytes=0L;var records=0
             SQLiteDatabase.openOrCreateDatabase(File(directory,"identities.sqlite"),null).use {registry->

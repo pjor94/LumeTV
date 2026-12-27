@@ -34,7 +34,7 @@ class PlaylistClassificationPersistenceTest {
                 source.remove("classificationVersion");source.remove("classificationNeedsRefresh")
                 db.execSQL("UPDATE metadata SET value=? WHERE key='source'",arrayOf(source.toString()))
                 db.rawQuery("SELECT rowid,payload FROM records",null).use {cursor->while(cursor.moveToNext()) {
-                    val root=JSONObject(cursor.getString(1));val metadata=root.getJSONObject("metadata")
+                    val root=JSONObject(PlaylistPayload.read(cursor,1));val metadata=root.getJSONObject("metadata")
                     listOf("classificationReason","classificationVersion","legacyVod","vodMarker").forEach(metadata::remove)
                     metadata.put("content",kind.name)
                     db.execSQL("UPDATE records SET content=?,payload=? WHERE rowid=?",arrayOf<Any>(kind.name,root.toString(),cursor.getLong(0)))

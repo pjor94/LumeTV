@@ -124,7 +124,12 @@ class VideoMetadataRepositoryTest {
         assertTrue(runCatching {service.catalogFacts(stored,store,input.epoch,cancelled)}.exceptionOrNull() is android.os.OperationCanceledException)
         assertEquals(listOf("Anna Rossi"),service.catalogFacts(stored,store,input.epoch).single().people)
         android.database.sqlite.SQLiteDatabase.openDatabase(store.file(item.source).path,null,0).use {db->
-            db.execSQL("UPDATE records SET payload=replace(payload,'Orizzonte','Altro film') WHERE id=?",arrayOf(item.id))
+            val entry=db.rawQuery("SELECT payload FROM records WHERE id=?",arrayOf(item.id)).use {cursor->
+                assertTrue(cursor.moveToFirst())
+                PlaylistPayload.read(cursor,0)
+            }
+            assertTrue(entry.contains("Orizzonte"))
+            db.execSQL("UPDATE records SET payload=? WHERE id=?",arrayOf(PlaylistPayload.encode(entry.replace("Orizzonte","Altro film")),item.id))
         }
         assertTrue(service.catalogFacts(stored,store,input.epoch+1).isEmpty())
     }

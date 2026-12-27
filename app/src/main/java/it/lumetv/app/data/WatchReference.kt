@@ -43,7 +43,7 @@ internal class WatchCatalog(private val store:PersonalPlaylistStore) {
                     if(!cursor.moveToFirst() || fingerprint(stored,check)!=reference.source)return@use
                     do {
                         check()
-                        val entry=store.decodeEntry(JSONObject(cursor.getString(1)),stored.descriptor)
+                        val entry=store.decodeEntry(JSONObject(PlaylistPayload.read(cursor,1)),stored.descriptor)
                         if(entryHash(entry)!=reference.entry)continue
                         val channel=store.displayChannel(stored,cursor.getString(0)) ?: continue
                         if(channel.kind!=reference.kind || channel.isVod!=reference.vod || hidden(channel))continue

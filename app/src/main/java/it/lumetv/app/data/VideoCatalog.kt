@@ -3,7 +3,8 @@ package it.lumetv.app.data
 import android.database.sqlite.SQLiteDatabase
 import android.os.CancellationSignal
 import it.lumetv.core.VodKind
-import org.json.JSONArray
+import it.lumetv.core.VodMetadata
+import org.json.JSONObject
 import java.io.File
 
 enum class VideoShelf { ALL, CONTINUE, SAVED, ADDED, ARRIVALS, NEXT }
@@ -41,7 +42,15 @@ data class VideoItem(val id:String,val source:String,val title:String,val kind:V
 }
 /** Previews explicitly omit the expensive exact count. Collection pages always have countKnown=true. */
 data class VideoPage(val rows:List<VideoItem>,val total:Int,val countKnown:Boolean=true)
-internal data class VideoIndexInfo(val allScope:Int,val versions:Boolean=false)
+internal data class VideoIndexInfo(val allScope:Int,val versions:Boolean=false,val compact:Boolean=true) {
+    val titleTie get()=if(compact)"id_order" else "id"
+    /** Stable v7 storage codes. Only called for enum values, never user-supplied SQL. */
+    fun titleKind(kind:VodKind):String=if(!compact)"'${kind.name}'" else when(kind) {
+        VodKind.VIDEO -> "0"
+        VodKind.MOVIE -> "1"
+        VodKind.EPISODE -> "2"
+    }
+}
 internal data class VideoSource(val stored:PlaylistStored,val index:VideoIndexInfo,val allowedGroups:Set<String>?=null,
     val facts:Map<String,VideoCatalogFact> = emptyMap(),val hidden:Set<String> = emptySet(),
     val saveRanks:Map<String,Long> = emptyMap()) {
@@ -49,7 +58,7 @@ internal data class VideoSource(val stored:PlaylistStored,val index:VideoIndexIn
     val scope get()=if(stored.settings.contentOverride==null)0 else index.allScope
 }
 
-private data class VideoPointer(val source:String,val id:String,val count:Int)
+private data class VideoPointer(val source:String,val position:Int,val count:Int)
 
 /** Keep the deep OFFSET inside the covering year index. SQLite on older TVs cannot use
  * NULLS LAST, so ascending pages read the undated tail separately when needed. */
@@ -58,12 +67,12 @@ private fun SQLiteDatabase.yearWindow(filter:VideoFilter,source:VideoSource,wher
     val result=mutableListOf<VideoPointer>()
     val args=filter.args.toTypedArray()
     fun read(condition:String,direction:String,start:Int) {
-        val sql="""SELECT t.id,t.episodes FROM (
+        val sql="""SELECT t.position,t.episodes FROM (
             SELECT position,catalog_year,group_id FROM video_titles t INDEXED BY video_title_year
             WHERE $where $condition ORDER BY catalog_year $direction,position $direction LIMIT ${limit-result.size} OFFSET $start
             ) w CROSS JOIN video_titles t ON t.scope=${source.scope} AND t.group_id=w.group_id
             AND t.position=w.position ORDER BY w.catalog_year $direction,w.position $direction"""
-        rawQuery(sql,args,signal).use {c->while(c.moveToNext())result+=VideoPointer(source.id,c.getString(0),c.getInt(1))}
+        rawQuery(sql,args,signal).use {c->while(c.moveToNext())result+=VideoPointer(source.id,c.getInt(0),c.getInt(1))}
     }
     when {
         filter.q.order==VideoOrder.YEAR_DESC -> read("","DESC",offset)
@@ -120,7 +129,7 @@ private fun VideoFilter.candidates(schema:String,source:VideoSource,where:String
             q.kind!=null -> " INDEXED BY video_title_kind"
             else -> ""
         }
-        val rows="$prefix t.id,t.position AS first_position,t.episodes,t.sort_title,t.added,0 AS season,0 AS episode,"+
+        val rows="$prefix t.${source.index.titleTie} AS id,t.position AS first_position,t.episodes,t.sort_title,t.added,0 AS season,0 AS episode,"+
             "0 AS watched,0 AS relevance,t.catalog_year AS release,0 AS runtime,NULL AS score,NULL AS popular,t.version_key "+
             "FROM $schema.video_titles t$hint WHERE $where"
         return if(armLimit==null)rows else "SELECT * FROM ($rows ORDER BY first_position,id LIMIT $armLimit)"
@@ -194,48 +203,59 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
             else {
                 val sql="SELECT * FROM ($candidate) ORDER BY ${filter.order(sources.size==1)} LIMIT $limit OFFSET $offset"
                 db.rawQuery(sql,filter.args.toTypedArray(),signal).use {c->buildList {
-                    while(c.moveToNext()) add(VideoPointer(c.getString(0),c.getString(1),c.getInt(3)))
+                    while(c.moveToNext()) add(VideoPointer(c.getString(0),c.getInt(2),c.getInt(3)))
                 }}
             }
         }
         val result=VideoPerformance.measure("rows") {
-            val loaded=hashMapOf<Pair<String,String>,VideoItem>()
+            val loaded=hashMapOf<Pair<String,Int>,VideoItem>()
             pointers.groupBy {it.source}.forEach {(source,window)->
                 signal.throwIfCanceled()
                 val index=sources.indexOfFirst {it.id==source}
                 val schema=schemas[index]
-                val ids=window.map {it.id}
-                val placeholders=ids.joinToString(","){"?"}
-                val countsById=window.associate {it.id to it.count}
-                val columns=if(q.details)"m.description,m.genres,m.groups_json" else "'', '[]', '[]'"
+                val allowed=sources[index].allowedGroups
+                val positions=window.map {it.position.toString()}
+                val placeholders=positions.joinToString(","){"?"}
+                val countsByPosition=window.associate {it.position to it.count}
+                // Source-local positions are integer primary keys in both v6 and v7.
+                // Only detail requests touch records, in one bounded JOIN for the final
+                // page. Sorting, search and ordinary shelves never decompress any payload.
+                val payload=if(q.details)"r.payload" else "NULL"
+                val join=if(q.details)"JOIN $schema.records r ON r.id=m.id" else ""
                 val localYear=if(filter.collapsed)"catalog_year" else "year"
                 val sql="""SELECT m.id,m.title,m.kind,m.series_key,m.series_title,m.season,m.episode,m.$localYear,
-                    m.duration,m.added,$columns,m.quality,m.language,m.rating,m.popularity,m.version_key
-                    FROM $schema.video_metadata m WHERE m.id IN ($placeholders)"""
-                db.rawQuery(sql,ids.toTypedArray(),signal).use {c->while(c.moveToNext()) {
+                    m.duration,m.added,m.position,$payload,m.quality,m.language,m.rating,m.popularity,m.version_key
+                    FROM $schema.video_metadata m $join WHERE m.position IN ($placeholders)"""
+                db.rawQuery(sql,positions.toTypedArray(),signal).use {c->while(c.moveToNext()) {
                     fun number(i:Int)=if(c.isNull(i))null else c.getInt(i)
                     fun decimal(i:Int)=if(c.isNull(i))null else c.getDouble(i)
-                    fun strings(i:Int)=JSONArray(c.getString(i)).let {a->(0 until minOf(a.length(),20)).map {a.getString(it)}}
                     val id=c.getString(0)
+                    val position=c.getInt(10)
+                    val entry=if(q.details) {
+                        signal.throwIfCanceled()
+                        decodeEntry(JSONObject(PlaylistPayload.read(c,11)),sources[index].stored.descriptor)
+                    } else null
+                    val details=entry?.let(VodMetadata::details)
+                    val groups=entry?.groups.orEmpty()
                     val kind=VodKind.valueOf(c.getString(2))
                     val key=c.getString(3)
                     val series=if(filter.collapsed)key else ""
                     val followed=key.isNotEmpty() && "$source:$key" in savedSeries
-                    val edition=c.getString(17).orEmpty()
+                    val edition=c.getString(16).orEmpty()
                     val fact=sources[index].facts[if(key.isEmpty())"i:$id" else "s:$key"]
-                    val count=countsById.getValue(id)
-                    loaded[source to id]=VideoItem(id,source,c.getString(1),kind,series,c.getString(4),
+                    val count=countsByPosition.getValue(position)
+                    loaded[source to position]=VideoItem(id,source,c.getString(1),kind,series,c.getString(4),
                         number(5),number(6),number(7) ?: fact?.year?.takeIf {series.isNotBlank() || kind==VodKind.MOVIE},
                         c.getLong(8),
-                        c.getString(10),if(q.details)(strings(11)+fact?.genres.orEmpty()).distinct() else emptyList(),
-                        strings(12),c.getLong(9),saved=if(series.isNotEmpty())followed else id in favorites,
+                        details?.first.orEmpty(),if(details!=null)(details.second+fact?.genres.orEmpty()).distinct() else emptyList(),
+                        if(allowed==null)groups else groups.filter {it in allowed},c.getLong(9),saved=if(series.isNotEmpty())followed else id in favorites,
                         episodes=if(series.isNotEmpty())count else 1,detailsLoaded=q.details,seriesId=key,
-                        quality=c.getString(13),language=c.getString(14),rating=decimal(15) ?: fact?.rating,
-                        popularity=decimal(16) ?: fact?.popularity,versionKey=edition,versions=if(edition.isEmpty())1 else count,
+                        quality=c.getString(12),language=c.getString(13),rating=decimal(14) ?: fact?.rating,
+                        popularity=decimal(15) ?: fact?.popularity,versionKey=edition,versions=if(edition.isEmpty())1 else count,
                         seriesSaved=followed,episodeSaved=series.isEmpty() && kind==VodKind.EPISODE && id in favorites)
                 }}
             }
-            pointers.map {loaded.getValue(it.source to it.id)}
+            pointers.map {loaded.getValue(it.source to it.position)}
         }
         VideoPage(result,if(preview)result.size else total,!preview)
     }
