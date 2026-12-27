@@ -1,6 +1,7 @@
 package it.lumetv.app.ui
 
 import android.content.Context
+import android.graphics.Rect
 import android.text.InputFilter
 import android.text.TextWatcher
 import android.text.Editable
@@ -30,11 +31,23 @@ internal object CatalogPanelStyle {
         (if(mobile)MobileStyle.button(context,label,action=action) else TvStyle.button(context,label,action=action)).apply {
             minimumHeight=context.dp(48);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
         }
-    fun search(context:Context,hint:String,changed:()->Unit)=EditText(context).apply {
+
+    // Between rows of TV controls, the caret alone is too small a target for D-pad navigation.
+    private class FullWidthSearch(context:Context):EditText(context) {
+        override fun getFocusedRect(rect:Rect) {
+            if(isFocused)super.getFocusedRect(rect) else getDrawingRect(rect)
+        }
+    }
+
+    fun search(
+        context:Context, hint:String, fullWidthFocus:Boolean=false, changed:()->Unit
+    ):EditText = (if(fullWidthFocus)FullWidthSearch(context) else EditText(context)).apply {
         this.hint=hint;contentDescription=hint;textSize=16f;setTextColor(TvStyle.white);setHintTextColor(TvStyle.muted)
         setSingleLine();minimumHeight=context.dp(48);filters=arrayOf(InputFilter.LengthFilter(300));isSaveEnabled=false
         imeOptions=EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        background=TvStyle.rounded(TvStyle.surface,context.dp(12).toFloat());setPadding(context.dp(14),context.dp(8),context.dp(14),context.dp(8))
+        background=if(fullWidthFocus) LiveOverlayStyle.focusBackground(context,restingColor=TvStyle.surface)
+            else TvStyle.rounded(TvStyle.surface,context.dp(12).toFloat())
+        setPadding(context.dp(14),context.dp(8),context.dp(14),context.dp(8))
         addTextChangedListener(object:TextWatcher {override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){changed()};override fun afterTextChanged(s:Editable?) {}})
     }
 }

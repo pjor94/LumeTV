@@ -1503,8 +1503,10 @@ class TvActivity : ComponentActivity() {
                 }
                 if (focusResultOnLoad && showingCatalog && !showingOptions && !showingVideo) {
                     focusResultOnLoad = false
-                    if (adapter.itemCount > 0) focusCatalogPosition(catalogFocusPosition)
-                    else if (empty.isFocusable) empty.requestFocus()
+                    if (!catalogPanels.isShowing) {
+                        if (adapter.itemCount > 0) focusCatalogPosition(catalogFocusPosition)
+                        else if (empty.isFocusable) empty.requestFocus()
+                    }
                 }
             } else if (catalogSelection != null) setChannelSelection(null)
         }
@@ -1811,6 +1813,8 @@ class TvActivity : ComponentActivity() {
     /** Seek the selected ID after sorting. Never load preceding pages just to find it. */
     private fun restoreLiveChannel(selected: Channel?) {
         cancelLiveRestore()
+        // The channel editor owns focus even if the underlying grid finishes loading after Back.
+        val takeFocus = !catalogPanels.isShowing
         val source = catalogSource
         val group = catalogGroup
         val text = personalQuery
@@ -1830,7 +1834,7 @@ class TvActivity : ComponentActivity() {
             pendingCatalogFocus = null
             if (source != "builtin") personalPager.restore(position)
             catalogFocusPosition = position
-            focusResultOnLoad = true
+            focusResultOnLoad = takeFocus
             updateCatalog(false)
         }
     }
@@ -1949,7 +1953,7 @@ class TvActivity : ComponentActivity() {
         grid.scrollToPosition(target)
         if (currentFilter in channelSections) {
             grid.doOnNextLayout {
-                if (showingCatalog && !showingOptions && !showingVideo && grid.isShown && !catalogSearchRow.isShown)
+                if (showingCatalog && !showingOptions && !showingVideo && !catalogPanels.isShowing && grid.isShown && !catalogSearchRow.isShown)
                     grid.findViewHolderForAdapterPosition(target)?.itemView?.requestFocusFromTouch()
             }
             return

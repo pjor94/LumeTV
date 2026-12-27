@@ -3,6 +3,7 @@ package it.lumetv.app.ui
 import android.content.Context
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.ui.TvStyle.dp
@@ -64,6 +65,8 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
     private class Holder(val row:OptionsRowView):RecyclerView.ViewHolder(row)
     val list:RecyclerView=RecyclerView(context).apply {
         layoutManager=LinearLayoutManager(context);adapter=this@ContinuousPicker.adapter
+        // Only rows can show D-pad focus. An empty container would be an invisible stop.
+        if(!mobile)isFocusable=false
         itemAnimator=null;clipToPadding=false
         addOnScrollListener(object:RecyclerView.OnScrollListener(){override fun onScrolled(view:RecyclerView,dx:Int,dy:Int){
             val manager=layoutManager as LinearLayoutManager
@@ -86,8 +89,11 @@ internal class ContinuousPicker<T>(context:Context,scope:CoroutineScope,private 
                 pendingPosition=null
                 (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position.coerceAtMost(catalog.size-1),0)
             }
-            pendingFocus?.let {position->list.post {
-                if(!closed && list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()==true)pendingFocus=null
+            pendingFocus?.let {position->list.doOnNextLayout {
+                if(!closed && pendingFocus==position && catalog.size>0) {
+                    pendingFocus=null
+                    list.findViewHolderForAdapterPosition(position.coerceAtMost(catalog.size-1))?.itemView?.requestFocus()
+                }
             }}
         }
     }}

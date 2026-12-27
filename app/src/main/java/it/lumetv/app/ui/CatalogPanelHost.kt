@@ -1,12 +1,14 @@
 package it.lumetv.app.ui
 
 import android.content.Context
+import android.view.FocusFinder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import it.lumetv.app.TvActivity
 
 /** Retained routes inside the Activity window; closing a choice restores the originating control. */
 internal class CatalogPanelHost(context:Context,private val trapFocus:Boolean=true):FrameLayout(context) {
@@ -54,6 +56,10 @@ internal class CatalogPanelHost(context:Context,private val trapFocus:Boolean=tr
         } else {accessibility.forEach {(view,value)->view.importantForAccessibility=value};accessibility.clear()}
     }
     override fun focusSearch(focused:View,direction:Int):View? {
+        // A covered grid cell can win the window-wide D-pad search and strand focus in the panel.
+        if(trapFocus && isOpen && context is TvActivity) {
+            return FocusFinder.getInstance().findNextFocus(this,focused,direction) ?: focused
+        }
         val candidate=super.focusSearch(focused,direction) ?: return focused
         if(!trapFocus)return candidate
         var parent=candidate.parent

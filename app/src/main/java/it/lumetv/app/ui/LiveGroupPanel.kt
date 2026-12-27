@@ -148,7 +148,7 @@ internal fun openLiveGroups(
             }.setNegativeButton("Annulla", null).show()
     }
     panel.addView(controls, LinearLayout.LayoutParams(-1,-2))
-    search = CatalogPanelStyle.search(activity, "Cerca gruppo") { reload(typing = true) }
+    search = CatalogPanelStyle.search(activity, "Cerca gruppo", fullWidthFocus = !mobile) { reload(typing = true) }
     panel.addView(search, LinearLayout.LayoutParams(-1,activity.dp(48)))
     val hint = if (mobile) "Tieni premuto per fissare, spostare o nascondere" else "Tieni premuto OK per fissare, spostare o nascondere un gruppo"
     panel.addView(TvStyle.text(activity,hint,12f,TvStyle.muted), LinearLayout.LayoutParams(-1,-2).apply {

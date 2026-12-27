@@ -8,10 +8,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.MobileActivity
 import it.lumetv.app.TvActivity
 import it.lumetv.app.data.*
@@ -119,6 +123,82 @@ object LiveEditorInspection {
             click("Gestisci canali")
             wait("Editor"){visible("Strumenti") && visible("Rai 1")}
         }
+        fun navigation(){
+            val activity=opened as TvActivity
+            fun key(code:Int){
+                val down=SystemClock.uptimeMillis()
+                for(action in listOf(KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP)){
+                    val event=KeyEvent(down,SystemClock.uptimeMillis(),action,code,0,0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_DPAD)
+                    check(ui.injectInputEvent(event,true))
+                }
+            }
+            fun focus(expected:String,matches:(View)->Boolean){
+                wait("Focus · $expected"){
+                    var ok=false
+                    runner.runOnMainSync {
+                        val v=activity.currentFocus
+                        ok=activity.hasWindowFocus() && v!=null && v.getGlobalVisibleRect(Rect()) && matches(v)
+                    }
+                    ok
+                }
+            }
+            fun button(vararg labels:String):String {
+                var name=""
+                focus(labels.joinToString("/")){
+                    name=(it as? TextView)?.text?.toString().orEmpty()
+                    name in labels
+                }
+                return name
+            }
+            fun row(n:Int)=focus("Canale $n"){v->
+                val list=v.parent as? RecyclerView ?: return@focus false
+                list.adapter?.itemCount==200000 && list.getChildAdapterPosition(v)==n-1 &&
+                    v.contentDescription?.startsWith("Numero $n · ")==true
+            }
+            wait("Griglia canali"){visible("Canale nazionale 2")}
+            ui.waitForIdle(400,5000)
+            focus("Rai 1"){it.contentDescription?.contains("Rai 1")==true}
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            button("Lista")
+            for(label in listOf("Gruppi","Ordina")){key(KeyEvent.KEYCODE_DPAD_RIGHT);button(label)}
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            val more=button("Gestisci","Altro")=="Altro"
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            if(more){
+                wait("Altro"){visible("Gestisci canali")}
+                key(KeyEvent.KEYCODE_DPAD_CENTER)
+            }
+            button("Indietro")
+            val controls=listOf("Lista","Gruppi","Filtri","Strumenti")
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            val start=controls.indexOf(button(*controls.toTypedArray()))
+            for(i in start-1 downTo 0){key(KeyEvent.KEYCODE_DPAD_LEFT);button(controls[i])}
+            for(label in controls.drop(1)){key(KeyEvent.KEYCODE_DPAD_RIGHT);button(label)}
+            fun search()=focus("Ricerca"){it.contentDescription?.toString()=="Cerca per nome o numero"}
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            search()
+            enter("inesistente-xyz")
+            wait("Elenco vuoto"){visible("Nessun risultato")}
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            search()
+            enter("")
+            wait("Prima pagina"){nodes().any {it.contentDescription?.startsWith("Numero 1 · Rai 1")==true}}
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            row(1)
+            key(KeyEvent.KEYCODE_DPAD_UP)
+            search()
+            for(n in 1..51){key(KeyEvent.KEYCODE_DPAD_DOWN);row(n)}
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            wait("Azioni canale 51"){visible("Sposta canale") && visible("Canale nazionale 51")}
+            back()
+            row(51)
+            key(KeyEvent.KEYCODE_DPAD_UP)
+            row(50)
+            back()
+            button(if(more)"Altro" else "Gestisci")
+            result.put("navigation",true).put("more",more)
+        }
         fun fixtureRefresh(){
             val file=File(ctx.cacheDir,"editor-200k.m3u")
             try {
@@ -143,6 +223,10 @@ object LiveEditorInspection {
             val last=runBlocking(Dispatchers.IO){repo.catalog(q.copy(offset=199999,limit=1)).rows.single()}
             check(last.name=="Faro Sport")
             open()
+            if(!phone && args.getString("phase")=="navigation"){
+                navigation()
+                return result
+            }
             editor()
             capture("list")
             if(phone){

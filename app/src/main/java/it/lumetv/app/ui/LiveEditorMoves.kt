@@ -127,7 +127,7 @@ internal fun LiveEditor.hidden(source:String) {
         }
     }
     lateinit var search:EditText
-    search=CatalogPanelStyle.search(activity,"Cerca nei nascosti"){reload(search.text.toString())}
+    search=CatalogPanelStyle.search(activity,"Cerca nei nascosti",fullWidthFocus=!mobile){reload(search.text.toString())}
     panel.addView(search,LayoutParams(-1,-2))
     picker.resultLabel=::resultCount
     panel.addView(picker.view,LayoutParams(-1,0,1f))

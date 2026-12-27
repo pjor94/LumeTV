@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.0-beta.10 · Telecomando in Gestisci canali su Android TV — 2026-12-27
+
+Su Android TV, aprendo **Canali → Gestisci**, la selezione poteva restare bloccata su **Indietro**. Ora premi **Giù** per raggiungere i comandi, la ricerca e l’elenco. Sulle TV con interfaccia compatta trovi **Gestisci canali** nel menu **Altro**.
+
+- Il campo di ricerca si illumina quando lo selezioni, anche in **Gruppi** e **Canali nascosti**.
+- Dopo aver nascosto un canale, la selezione resta nell’elenco. Se hai rimosso l’ultimo risultato, torna alla ricerca e puoi premere **Giù** per raggiungere **Annulla modifica**.
+- Chiudendo il menu delle azioni ritrovi la riga selezionata. Uscendo da **Gestisci** torni al comando che hai usato per entrare.
+
+La navigazione è stata verificata su emulatori Android TV con 200.000 canali, con i suoni sia attivi sia disattivati. Le preferenze audio della beta.9 e l’interfaccia smartphone restano invariate.
+
+Per ricevere le beta dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**.
+
 ## 0.15.0-beta.9 · Navigazione silenziosa su TV — 2026-12-27
 
 Nell’interfaccia TV di Lume TV, i suoni delle frecce e del tasto OK sono **disattivati per impostazione predefinita**, anche per chi aggiorna dalla beta.8.

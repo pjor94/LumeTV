@@ -122,7 +122,7 @@ internal class LiveEditor(
             marker+no+row.name+flag
         }) {if(selecting)toggle(it) else edit(it,group)}
         private var changingText=false
-        val search=CatalogPanelStyle.search(activity,"Cerca per nome o numero"){if(!changingText)reload()}
+        val search=CatalogPanelStyle.search(activity,"Cerca per nome o numero",fullWidthFocus=!mobile){if(!changingText)reload()}
         var quality=live.quality(source)
         var market=live.market(source)
         var revision=0L
@@ -130,7 +130,12 @@ internal class LiveEditor(
 
         fun updateUndo(){
             val saved=undo?.takeIf {it.source==source}
-            undoButton.visibility=if(saved!=null && !selecting)View.VISIBLE else View.GONE
+            val show=saved!=null && !selecting
+            if(!mobile){
+                if(!show && undoButton.isFocused)search.requestFocus()
+                search.nextFocusDownId=if(show)undoButton.id else View.NO_ID
+            }
+            undoButton.visibility=if(show)View.VISIBLE else View.GONE
             undoButton.contentDescription=saved?.let {"Annulla modifica · ${it.message}"}
         }
 
@@ -164,11 +169,17 @@ internal class LiveEditor(
 
         private fun control(label:String,action:()->Unit) {
             val button=CatalogPanelStyle.button(activity,mobile,label,action)
+            if(!mobile)button.nextFocusDownId=search.id
             button.setPadding(activity.dp(3),0,activity.dp(3),0)
             controls.addView(button,LayoutParams(0,activity.dp(48),1f))
         }
 
         init {
+            if(!mobile){
+                search.id=View.generateViewId()
+                undoButton.id=View.generateViewId()
+                undoButton.nextFocusUpId=search.id
+            }
             control("Lista",::sources)
             control("Gruppi"){chooseGroup(source){group=it;reload()}}
             control("Filtri",::filterOptions)
@@ -256,9 +267,17 @@ internal class LiveEditor(
                 market=null
                 resetSearch()
             }
-            val saved=(picker.list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
+            val layout=picker.list.layoutManager as LinearLayoutManager
+            val saved=layout.findFirstVisibleItemPosition().coerceAtLeast(0)
+            // The adapter is briefly empty on refresh. Keep focus inside the editor even
+            // when the edit removes the only search result.
+            val row=if(!mobile && picker.list.hasFocus()) {
+                val position=layout.focusedChild?.let(layout::getPosition)?.takeIf {it>=0}
+                search.requestFocus()
+                position
+            } else null
             reload(target ?: saved)
-            if(target!=null)picker.focusOnLoad(target)
+            (target ?: row)?.let(picker::focusOnLoad)
         }
 
         private fun resetSearch(){

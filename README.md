@@ -35,6 +35,10 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Gestisci canali su Android TV nella 0.15.0-beta.10
+
+La [beta.10](https://github.com/pjor94/LumeTV/releases/tag/v0.15.0-beta.10) corregge il blocco delle frecce su **Indietro**. In **Canali → Gestisci** premi **Giù** per passare ai comandi, alla ricerca e all’elenco. Nell’interfaccia compatta apri **Altro → Gestisci canali**. Se nascondi l’ultimo risultato, premi **Giù** dalla ricerca per raggiungere **Annulla modifica**.
+
 ## Navigazione silenziosa su TV nella 0.15.0-beta.9
 
 Nell’interfaccia TV i clic delle frecce e del tasto OK sono disattivati all’installazione e al primo aggiornamento. Per riattivarli separatamente vai in **Opzioni → Navigazione** e verifica che i suoni di sistema della TV siano attivi. Le scelte restano salvate sul dispositivo. L’audio dei contenuti e l’interfaccia smartphone rimangono invariati.
