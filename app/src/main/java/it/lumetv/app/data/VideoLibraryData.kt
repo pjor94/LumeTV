@@ -364,14 +364,25 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
         val indexed=indexed(snapshot,profile,q)
         sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
             if(!valid(snapshot) || active!=profile)return@readLocked emptyList()
-            val r=countKey(request(snapshot,q,false,forceFacts=genres))
+            // The snapshot includes every source ID and epoch, its file, profile and exclusions.
+            // "All lists" with just one list selected has the same plain categories as that list.
+            val scope=if(!genres && !q.needsCatalogFacts && snapshot.size==1)
+                q.copy(source=snapshot.single().stored.source.id) else q
+            val r=countKey(request(snapshot,scope,false,forceFacts=genres))
             val key=FacetRequest(r,genres)
-            synchronized(cacheLock){facets[key]}?.let {return@readLocked it}
+            synchronized(cacheLock){facets[key]}?.let {
+                VideoPerformance.count("category_cache_hit")
+                return@readLocked it
+            }
             val selected=enrich(indexed,snapshot,q,signal,force=genres)
-            val result=store.videoCategories(selected,q,genres,history.database(),r.favorites,r.series,signal)
+            val derived=mutableMapOf<FacetRequest,List<VideoCategory>>()
+            val result=store.videoCategories(selected,q,genres,history.database(),r.favorites,r.series,signal) {kind,choices->
+                derived[FacetRequest(r.copy(query=r.query.copy(kind=kind)),false)]=choices
+            }
             // Bound retained choices, particularly on TVs with small heaps.
             if(profile!=active || r.profile!=profile)return@readLocked emptyList()
             if(result.size<=3000 && valid(snapshot))synchronized(cacheLock) {
+                facets.putAll(derived)
                 facets[key]=result
                 while(facets.size>8 || facets.values.sumOf {it.size}>6000)facets.remove(facets.keys.first())
             }

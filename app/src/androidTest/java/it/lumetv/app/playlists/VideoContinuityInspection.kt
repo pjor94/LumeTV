@@ -73,7 +73,7 @@ object VideoContinuityInspection {
         fun click(label:String){await("action: $label") {visible().lastOrNull {it.isClickable && it.isEnabled && (it is TextView && it.text.toString()==label || it.contentDescription?.toString()==label || it.contentDescription?.toString()?.startsWith("$label:")==true)}?.let {if(!mobile)it.requestFocus();it.performClick()}==true}}
         fun clickTag(tag:String){await("action: $tag"){
             val action=content.findViewWithTag<View>(tag)
-            if(!mobile && action!=null && !action.isShown)
+            if(action!=null && !action.isShown)
                 content.findViewWithTag<View>("video_more_actions")?.takeIf {it.isShown && it.isEnabled}?.performClick()
             action?.takeIf {it.isShown && it.isEnabled}?.let {if(!mobile)it.requestFocus();it.performClick()}==true
         }}
@@ -144,7 +144,7 @@ object VideoContinuityInspection {
             val name=it.contentDescription?.toString().orEmpty()
             it.isClickable && if(mobile)name.startsWith("Film di prova,") else name=="Dettagli di Film di prova"
         }?.let {if(!mobile)it.requestFocus();it.performClick()}==true}
-        if(!mobile)clickTag("video_more_actions")
+        clickTag("video_more_actions")
         await("movie details offer resume and manual watched state"){content.findViewWithTag<View>("video_watched")?.isShown==true && (content.findViewWithTag<TextView>("video_play")?.text?.toString()=="Riprendi")}
         capture("01-watched")
         clickTag("video_watched")

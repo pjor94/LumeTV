@@ -12,7 +12,7 @@ internal object VideoPhrase {
     private val period=Regex("""\b(anni\s+|dal\s+)?([0-9]{2}|[0-9]{4})\b""")
     private val time=Regex("""\b(sotto|entro|meno di|max)\s+([0-9]{1,3})\s*(minuti|min|ore|ora)\b""")
     private val states=mapOf("non visti" to VideoWatchState.UNWATCHED,"da iniziare" to VideoWatchState.UNWATCHED,
-        "in corso" to VideoWatchState.IN_PROGRESS,"visti" to VideoWatchState.WATCHED)
+        "in corso" to VideoWatchState.IN_PROGRESS,"visti" to VideoWatchState.WATCHED).mapKeys {Regex("""\b${it.key}\b""")}
     fun parse(q:VideoQuery):VideoQuery? {
         var words=VideoSearch.fold(q.text).trim()
         if(words.isEmpty())return null
@@ -34,8 +34,8 @@ internal object VideoPhrase {
             result=result.copy(maxMinutes=minutes,minMinutes=null)
             strip(m.range);matched=true
         }
-        for((name,state) in states) {
-            val match=Regex("""\b$name\b""").find(words) ?: continue
+        for((pattern,state) in states) {
+            val match=pattern.find(words) ?: continue
             result=result.copy(watchState=state);strip(match.range);matched=true;break
         }
         val genre=genres.entries.firstOrNull {words==it.key || words.startsWith(it.key+" ")}
@@ -56,6 +56,17 @@ internal object VideoPhrase {
         return result.takeIf {matched && words.isBlank()}
     }
 
+    /** Probe the end first, so even a typo in the first letter can find a candidate.
+     * The two fragments use ordinary scoped queries and never form a second index. */
+    fun probes(text:String):List<String> {
+        val value=VideoSearch.fold(text)
+        if(value.length !in 4..70 || value.none(Char::isLetter) || VideoSearch.parse(text)?.specificEpisode==true)
+            return emptyList()
+        val middle=value.length/2
+        return listOf(value.substring(middle),value.take(middle))
+            .map(String::trim).filter {it.length>=2 && it.any(Char::isLetter)}.distinct()
+    }
+
     /** Bounded correction on a small candidate page, without building a dictionary in memory. */
     fun correction(text:String,titles:List<String>):String? {
         val wanted=VideoSearch.fold(text)
@@ -66,17 +77,19 @@ internal object VideoPhrase {
         for(title in titles.take(100)) {
             val other=VideoSearch.fold(title)
             if(kotlin.math.abs(other.length-wanted.length)>max)continue
-            val row=IntArray(wanted.length+1){it}
+            var before=IntArray(wanted.length+1)
+            var previous=IntArray(wanted.length+1){it}
+            var row=IntArray(wanted.length+1)
             for(i in other.indices) {
-                var diagonal=row[0]
                 row[0]=i+1
                 for(j in wanted.indices) {
-                    val previous=row[j+1]
-                    row[j+1]=minOf(row[j]+1,previous+1,diagonal+(if(other[i]==wanted[j])0 else 1))
-                    diagonal=previous
+                    row[j+1]=minOf(row[j]+1,previous[j+1]+1,previous[j]+(if(other[i]==wanted[j])0 else 1))
+                    if(i>0 && j>0 && other[i]==wanted[j-1] && other[i-1]==wanted[j])
+                        row[j+1]=minOf(row[j+1],before[j-1]+1)
                 }
+                val old=before;before=previous;previous=row;row=old
             }
-            if(row.last() in 1 until best){best=row.last();choice=title}
+            if(previous.last() in 1 until best){best=previous.last();choice=title}
         }
         return choice
     }

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.0-beta.7 · Video su Android TV e smartphone — 2026-12-27
+
+Questa beta riunisce le novità di **Video** per TV e telefono. Per riceverla dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. La versione stabile resta la 0.14.1.
+
+### Dalla copertina alla visione
+
+- Dal titolo in evidenza puoi guardare un video, salvarlo nella tua lista, seguire una serie o aprire i dettagli. Su TV la copertina segue la selezione del telecomando.
+- In **Continua a guardare** e **Prossima puntata** premi **OK** sulla TV o tocca **Play** sul telefono. Una pressione lunga sulla tessera apre le azioni rapide. Dal telefono puoi anche toccare il titolo per leggere la scheda.
+- Le stagioni e le puntate si trovano nella scheda della serie. Seleziona un episodio per avviarlo o riprenderlo. Per leggerne i dettagli, tieni premuto **OK** sulla TV o tocca il pulsante informazioni sul telefono.
+
+### Trova qualcosa da guardare
+
+- **Cerca** mostra i primi risultati mentre scrivi. Puoi usare la voce sui dispositivi compatibili, cercare per cast e regia, correggere un refuso suggerito o estendere la ricerca a tutta la libreria e tornare alla categoria di partenza.
+- Apri una categoria con una selezione. Nella griglia **Ordina** mette in primo piano l’anno di uscita in entrambe le direzioni. **Filtri** consente di combinare tipo, periodo e altri criteri. Dalla home **Altro** raccoglie filtri, raccolte e profili.
+- **Per te** usa pochi titoli del profilo attivo e le categorie preferite. Se diverse raccolte mostrano gli stessi video, la home limita le ripetizioni e mantiene l’accesso agli elenchi completi.
+
+### Liste grandi e locandine
+
+La ricerca carica una prima pagina senza aspettare il conteggio completo. Le puntate vengono caricate a blocchi anche sul telefono. Se un’immagine della lista non funziona, Lume può usare quella di una corrispondenza TMDB già salvata, secondo le tue impostazioni. Se manca anche quella, la copertina mostra il titolo.
+
 ## 0.15.0-beta.10 · Telecomando in Gestisci canali su Android TV — 2026-12-27
 
 Su Android TV, aprendo **Canali → Gestisci**, la selezione poteva restare bloccata su **Indietro**. Ora premi **Giù** per raggiungere i comandi, la ricerca e l’elenco. Sulle TV con interfaccia compatta trovi **Gestisci canali** nel menu **Altro**.

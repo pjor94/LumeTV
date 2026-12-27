@@ -1,18 +1,54 @@
 package it.lumetv.app.ui
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
-import android.view.Gravity
-import android.widget.*
 import it.lumetv.app.data.*
-import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.VodKind
+
+internal fun VideoItem.previewIdentity() = when {
+    seriesId.isNotBlank() -> "$source:s:$seriesId"
+    versionKey.isNotBlank() -> "v:$versionKey"
+    else -> key
+}
+
+/** Sample only the current profile's visible shelves. Multiple episodes or editions get one vote. */
+internal fun videoSeeds(rows:List<VideoShelfRow>, watched:List<VideoItem> = emptyList()):List<VideoItem> {
+    val shelves=listOf("continue","saved","next").mapNotNull {key->rows.firstOrNull {it.key==key}?.page?.rows}
+    val choices=buildList<VideoItem> {
+        for(i in 0 until 16)for(shelf in shelves)shelf.getOrNull(i)?.let(::add)
+        addAll(watched.take(16))
+    }.filterNot {it.hiddenFromContinue}.distinctBy {it.previewIdentity()}
+    val sample=choices.take(4)
+    if(sample.size<4 || sample.any {it.kind!=sample.first().kind})return sample
+    val other=choices.firstOrNull {it.kind!=sample.first().kind} ?: return sample
+    return sample.take(3)+other
+}
+
+/** One lazy query, irrespective of how many signals contributed to the suggestion. */
+internal fun videoPicks(base:VideoQuery, seeds:List<VideoItem>, groups:List<VideoCategory>,
+                        preferredGroups:List<String>, preferredGenres:List<String>,
+                        hiddenGenre:(String)->Boolean):VideoShelfRow? {
+    val genreVotes=seeds.flatMap {item->
+        item.genres.filter {it.isNotBlank() && !hiddenGenre(it)}.distinctBy {it.lowercase()}
+    }
+    val genre=genreVotes.groupBy {it.lowercase()}.values.maxByOrNull {votes->
+        // Prefer a genre shared across titles. An explicit choice breaks ties.
+        votes.size*2+if(preferredGenres.any {it.equals(votes.first(),ignoreCase=true)})1 else 0
+    }?.first()
+    val query=base.copy(watchState=VideoWatchState.UNWATCHED)
+    fun picks(label:String,q:VideoQuery)=VideoShelfRow("picks","Per te · $label",q,VideoPage(emptyList(),0,false),loading=true)
+    if(genre!=null) {
+        val kind=seeds.map {it.kind}.distinct().singleOrNull()
+        return picks(genre,query.copy(genre=genre,kind=kind,order=VideoOrder.YEAR_DESC))
+    }
+    val group=groups.map {group->
+        val votes=seeds.count {item->item.groups.any {it==group.name || it in group.aliases}}
+        group to (votes+if(group.name in preferredGroups)2 else 0)
+    }.maxByOrNull {it.second}?.takeIf {it.second>0}?.first ?: return null
+    return picks(group.label,query.inCategory(group))
+}
 
 /** Optional rows are requested only when the shelf comes on screen. */
 internal fun discoveryRows(base:VideoQuery, rules:List<VideoRule>, groups:List<VideoCategory>,
-                           recommendedGenre:String?, recentGroup:VideoCategory?):List<VideoShelfRow> = buildList {
+                           picks:VideoShelfRow?):List<VideoShelfRow> = buildList {
     fun shelf(id:String,title:String,q:VideoQuery) {
         add(VideoShelfRow(id,title,q,VideoPage(emptyList(),0,false),loading=true))
     }
@@ -21,12 +57,7 @@ internal fun discoveryRows(base:VideoQuery, rules:List<VideoRule>, groups:List<V
         shelf("rule:"+rule.name,rule.name,rule.query.copy(source=rule.query.source ?: base.source))
     }
     val movies=base.copy(kind=VodKind.MOVIE)
-    if(recommendedGenre!=null) {
-        shelf("picks","Per te · $recommendedGenre",movies.copy(genre=recommendedGenre,
-            watchState=VideoWatchState.UNWATCHED,order=VideoOrder.YEAR_DESC))
-    } else if(recentGroup!=null) {
-        shelf("picks","Per te · ${recentGroup.label}",base.inCategory(recentGroup).copy(watchState=VideoWatchState.UNWATCHED))
-    }
+    if(picks!=null)add(picks)
     shelf("released","Uscite recenti",movies.copy(yearFrom=java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)-1,order=VideoOrder.YEAR_DESC))
     shelf("updates","Serie seguite · ultimi aggiornamenti",base.copy(kind=VodKind.EPISODE,shelf=VideoShelf.SAVED,order=VideoOrder.ADDED))
     shelf("short","Film entro 90 minuti",movies.copy(maxMinutes=90,watchState=VideoWatchState.UNWATCHED))
@@ -38,67 +69,51 @@ internal fun discoveryRows(base:VideoQuery, rules:List<VideoRule>, groups:List<V
     groups.forEach {group->shelf("group:${group.name}",group.label,base.inCategory(group))}
 }
 
+private fun List<VideoItem>.alternateKinds():List<VideoItem> {
+    val (series,films)=partition {it.kind==VodKind.EPISODE}
+    if(series.isEmpty() || films.isEmpty())return this
+    val first=if(first().kind==VodKind.EPISODE)series else films
+    val second=if(first===series)films else series
+    return buildList {
+        for(i in 0 until maxOf(first.size,second.size)) {
+            first.getOrNull(i)?.let(::add)
+            second.getOrNull(i)?.let(::add)
+        }
+    }
+}
+
 /** Prefer unseen preview cards. The query behind "Mostra tutto" always retains the full result. */
 internal fun arrangeVideoRows(rows:List<VideoShelfRow>,order:List<String>,hidden:Set<String>):List<VideoShelfRow> {
     val ranks=order.withIndex().associate {it.value to it.index}
     val seen=hashSetOf<String>()
-    return rows.filterNot {it.key in hidden}.sortedBy {ranks[it.key] ?: Int.MAX_VALUE}.map {row->
-        if(row.loading)return@map row
+    val visible=rows.filterNot {it.key in hidden}.sortedBy {ranks[it.key] ?: Int.MAX_VALUE}
+    return visible.mapNotNull {row->
+        if(row.loading || row.shortcuts.isNotEmpty())return@mapNotNull row
         val cards=row.page.rows
-        val fresh=cards.filter {seen.add(it.versionKey.ifEmpty {it.key})}
-        if(fresh.isEmpty() || fresh.size==cards.size || row.key in listOf("continue","saved","next") || row.key.startsWith("rule:"))row
-        else row.copy(page=row.page.copy(rows=fresh,total=maxOf(row.page.total,cards.size)))
+        val fresh=cards.filter {seen.add(it.previewIdentity())}
+        // Keep "Mostra tutto" even if the first 16 results are already shown elsewhere.
+        val shortcut=row.key=="all" || row.key.startsWith("group:")
+        val preview=when {
+            row.key=="continue" || row.key=="saved" || row.key=="next" || row.key.startsWith("rule:") -> cards
+            row.key=="picks" -> fresh.alternateKinds()
+            fresh.isNotEmpty() -> fresh
+            row.key=="movies" || row.key=="series" -> cards
+            else -> emptyList()
+        }
+        when {
+            preview.isEmpty() && (!shortcut || cards.isEmpty() && row.page.total==0) -> null
+            preview==cards -> row
+            else -> row.copy(page=row.page.copy(rows=preview,total=maxOf(row.page.total,cards.size)))
+        }
     }
 }
 
-/** Phone keeps primary actions visible and uses the same cached image as the TV backdrop. */
-internal class PhoneVideoHero(context:Context, play:()->Unit, details:()->Unit):FrameLayout(context) {
-    private val image=ImageView(context).apply {scaleType=ImageView.ScaleType.CENTER_CROP}
-    private val title=TvStyle.text(context,"",25f,bold=true).apply {maxLines=2;ellipsize=TextUtils.TruncateAt.END;tag="video_featured_title"}
-    private val meta=TvStyle.text(context,"",14f,TvStyle.white).apply {maxLines=1;ellipsize=TextUtils.TruncateAt.END}
-    private val primary=TvVideoStyle.action(context,"Guarda",primary=true,choose=play)
-    private val copy=LinearLayout(context)
-    init {
-        tag="video_featured"
-        val radius=context.dp(18).toFloat()
-        background=TvStyle.rounded(TvStyle.surface,radius)
-        clipToOutline=true
-        addView(image,LayoutParams(-1,-1))
-        copy.apply {
-            orientation=LinearLayout.VERTICAL
-            gravity=Gravity.BOTTOM
-            background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0x22050810,0xCC0A101C.toInt(),0xFA101622.toInt()))
-            addView(title);addView(meta,LinearLayout.LayoutParams(-1,-2).apply {topMargin=context.dp(4)})
-            val buttons=LinearLayout(context)
-            buttons.addView(primary,LinearLayout.LayoutParams(0,context.dp(48),1f))
-            buttons.addView(TvVideoStyle.action(context,"Dettagli",choose=details),LinearLayout.LayoutParams(0,context.dp(48),1f).apply {marginStart=context.dp(8)})
-            addView(buttons,LinearLayout.LayoutParams(-1,-2).apply {topMargin=context.dp(14)})
-        }
-        addView(copy,LayoutParams(-1,-2))
-        adapt(resources.configuration)
-    }
-    // A zero-height item is recycled by LinearLayoutManager and loses the top anchor on rotation.
-    private fun adapt(config:android.content.res.Configuration) {
-        val compact=config.screenHeightDp<480
-        copy.minimumHeight=context.dp(if(compact)112 else 184)
-        copy.setPadding(context.dp(16),context.dp(if(compact)8 else 28),context.dp(16),context.dp(12))
-        title.maxLines=if(compact)1 else 2
-        title.textSize=if(compact)21f else 25f
-        meta.visibility=if(compact || meta.text.isBlank())GONE else VISIBLE
-    }
-    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        adapt(newConfig)
-    }
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        adapt(resources.configuration)
-    }
-    fun bind(item:VideoItem,info:String) {
-        title.text=item.displayTitle
-        meta.text=info;meta.visibility=if(resources.configuration.screenHeightDp<480 || info.isBlank())GONE else VISIBLE
-        primary.text=if(item.resume>0)"Riprendi" else "Guarda"
-        primary.contentDescription=primary.text.toString()+" "+item.displayTitle
-    }
-    fun artwork(bitmap:Bitmap?){image.setImageBitmap(bitmap)}
+internal const val BROWSE_LABEL="Esplora per categoria"
+
+/** The default shortcut follows the first content, unless a viewer saves an explicit position. */
+internal fun browsePosition(rows:List<VideoShelfRow>,order:List<String>):Int {
+    val index=order.indexOf("browse")
+    if(index<0)return rows.takeWhile {it.wide}.size.coerceAtLeast(1).coerceAtMost(rows.size)
+    val before=order.take(index).toHashSet()
+    return rows.count {it.key in before}
 }

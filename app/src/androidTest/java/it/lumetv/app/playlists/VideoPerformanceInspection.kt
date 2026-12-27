@@ -271,6 +271,34 @@ object VideoPerformanceInspection {
                 check(before["index_start"]==VideoPerformance.snapshot()["index_start"])
 
             }
+            // Keep the historical database measurements above separate from typing, keyboard
+            // layout and drawing. The target is deliberately outside every cached preview.
+            progress("ricerca_interattiva")
+            val beforeSearch=VideoPerformance.snapshot()
+            fun descendants(v:View):Sequence<View> = sequence {
+                yield(v)
+                if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(descendants(v.getChildAt(i)))
+            }
+            val field=main {
+                val panel=content.findViewWithTag<View>("lume_video_catalog")
+                val button=descendants(panel).filterIsInstance<TextView>().first {
+                    it.isShown && it.isClickable && it.text.toString()=="Cerca"
+                }
+                check(button.performClick())
+                descendants(panel).filterIsInstance<EditText>().single {it.isShown && it.contentDescription=="Cerca un video"}
+            }
+            val target="Orizzonte 199997"
+            val typing=System.nanoTime()
+            main {field.setText("Orizzonte");field.setText("Orizzonte 199");field.setText(target)}
+            await("selectable late movie while searching 200k titles") {main {
+                val grid=content.findViewWithTag<RecyclerView>("video_grid_results") ?: return@main false
+                val adapter=grid.adapter as? VideoPosterAdapter ?: return@main false
+                val card=grid.findViewHolderForAdapterPosition(0)?.itemView ?: return@main false
+                grid.isShown && adapter.itemCount==1 && adapter.catalog?.peek(0)?.title==target &&
+                    card.isClickable && card.isEnabled && card.getGlobalVisibleRect(android.graphics.Rect())
+            }}
+            report.put("ui_search_including_debounce_ms",elapsed(typing))
+            check(beforeSearch["index_start"]==VideoPerformance.snapshot()["index_start"])
             report.put("phases",JSONObject(VideoPerformance.snapshot()))
             report.put("database_bytes",File(context.filesDir,"personal-playlists/$source.sqlite").length())
             report.put("passed",true).put("playback_started",false)

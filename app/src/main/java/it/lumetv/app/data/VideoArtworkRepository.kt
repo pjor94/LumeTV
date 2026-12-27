@@ -16,7 +16,8 @@ import java.net.InetAddress
 import java.net.URI
 import java.util.UUID
 
-internal data class VideoArtworkReference(val url:String,val cacheKey:String,val personal:PersonalArtwork?=null) {
+internal data class VideoArtworkReference(val url:String,val cacheKey:String,val personal:PersonalArtwork?=null,
+                                         val fallback:VideoLookup?=null) {
     fun valid()=personal?.context?.valid() ?: true
     override fun toString()="VideoArtworkReference()"
 }
@@ -97,25 +98,41 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
         private suspend fun load(flight:Flight,item:VideoItem,epoch:String,backdrop:Boolean,target:Int) {
             fun valid()=repository.videoArtworkEpoch(item.source)?.let {it+":"+repository.videoArtworkRevision(item)}==epoch
             val reference="${item.source}|$epoch|${item.id}|$backdrop"
-            val resolved=synchronized(gate){if(references.containsKey(reference))true to references[reference] else false to null}
-            val art=if(resolved.first)resolved.second else {
-                val lookup=synchronized(gate){
-                    (lookups[reference] ?: Lookup(work.async(start=CoroutineStart.LAZY){repository.videoArtworkReference(item,backdrop)}).also {lookups[reference]=it;it.task.start()}).also {it.readers++}
-                }
-                try {lookup.task.await().also {if(valid())synchronized(gate){references[reference]=it}}}
-                finally {synchronized(gate){lookup.readers--;if(lookup.readers==0 && lookups[reference]===lookup){lookups.remove(reference);lookup.task.cancel()}}}
+            val art=resolve(reference,::valid){repository.videoArtworkReference(item,backdrop)} ?: return
+            loadImage(flight,item.source,backdrop,target,art,flight.key,::valid)
+            val input=art.fallback ?: return
+            currentCoroutineContext().ensureActive()
+            if(flight.bitmap.value!=null || !valid() || !art.valid())return
+            val fallback=resolve("$reference|tmdb",::valid){repository.cachedVideoArtwork(input,backdrop)} ?: return
+            // A working explicit poster always wins, even after its short retry delay has expired.
+            if(fallback.url!=art.url)loadImage(flight,item.source,backdrop,target,fallback,flight.key+"|tmdb",::valid)
+        }
+        private suspend fun resolve(reference:String,valid:()->Boolean,read:suspend ()->VideoArtworkReference?):VideoArtworkReference? {
+            val lookup=synchronized(gate){
+                if(references.containsKey(reference))return references[reference]
+                (lookups[reference] ?: Lookup(work.async(start=CoroutineStart.LAZY){read()}).also {
+                    lookups[reference]=it;it.task.start()
+                }).also {it.readers++}
             }
-            if(art==null || !valid() || !art.valid())return
-            val diskKey=item.source+"-"+art.cacheKey+if(backdrop)"-b" else "-p"
+            try {return lookup.task.await().also {if(valid())synchronized(gate){references[reference]=it}}}
+            finally {synchronized(gate){
+                lookup.readers--
+                if(lookup.readers==0 && lookups[reference]===lookup){lookups.remove(reference);lookup.task.cancel()}
+            }}
+        }
+        private suspend fun loadImage(flight:Flight,source:String,backdrop:Boolean,target:Int,
+                                      art:VideoArtworkReference,memoryKey:String,valid:()->Boolean) {
+            if(!valid() || !art.valid())return
+            val diskKey=source+"-"+art.cacheKey+if(backdrop)"-b" else "-p"
             val file=File(directory,"$diskKey.image")
-            val cached=memory.get(flight.key)
+            val cached=memory.get(memoryKey)
             if(cached!=null){flight.bitmap.value=cached.bitmap;if(cached.until>System.currentTimeMillis())return}
             else {
                 val fromDisk=runCatching {if(file.exists() && file.length()<=LogoPolicy.MAX_BYTES)decodes.withPermit {VideoPerformance.measure("art_disk_decode"){decode(file.readBytes(),target)}} else null}.getOrNull()
                 if(fromDisk!=null && valid()) {
                     VideoPerformance.count("art_disk_hit")
                     val until=file.lastModified()+FRESH
-                    memory.put(flight.key,Cached(fromDisk,until));flight.bitmap.value=fromDisk
+                    memory.put(memoryKey,Cached(fromDisk,until));flight.bitmap.value=fromDisk
                     if(until>System.currentTimeMillis())return
                 }
             }
@@ -123,11 +140,11 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
             // Network permits never block a disk hit or decoding a different cached image.
             currentCoroutineContext().ensureActive();if(!valid() || !art.valid())return
             try {
-                val bytes=transfer(diskKey,art,::valid)
+                val bytes=transfer(diskKey,art,valid)
                 val bitmap=decodes.withPermit {VideoPerformance.measure("art_decode"){decode(bytes,target)}}
                 currentCoroutineContext().ensureActive();if(!valid() || !art.valid())return
                 Disk.write(file,bytes,VideoStorageProfile.effective(context).bytes) {valid() && art.valid()}
-                memory.put(flight.key,Cached(bitmap,System.currentTimeMillis()+FRESH));flight.bitmap.value=bitmap
+                memory.put(memoryKey,Cached(bitmap,System.currentTimeMillis()+FRESH));flight.bitmap.value=bitmap
             }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){synchronized(gate){retry[diskKey]=System.currentTimeMillis()+60_000}}
         }
         private suspend fun transfer(key:String,art:VideoArtworkReference,valid:()->Boolean):ByteArray {

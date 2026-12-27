@@ -52,7 +52,8 @@ private fun VideoFilter.categoryConditions(source: VideoSource): String {
 
 internal fun PersonalPlaylistStore.videoCategories(
     sources: List<VideoSource>, query: VideoQuery, genres: Boolean, watch: File,
-    favorites: Set<String>, savedSeries: Set<String>, signal: CancellationSignal
+    favorites: Set<String>, savedSeries: Set<String>, signal: CancellationSignal,
+    rememberKind: (VodKind, List<VideoCategory>) -> Unit = { _, _ -> }
 ): List<VideoCategory> {
     // All constraints except the one currently being replaced apply to every alternative.
     val q = when {
@@ -96,10 +97,21 @@ internal fun PersonalPlaylistStore.videoCategories(
         }
     }
 
-    // The usual single-source typed picker already has one row per name. Skip grouping
-    // and origin maps entirely if no technical prefixes can collide.
-    if (fast && sources.size == 1 && q.kind != null && slices.none { it.name.startsWith("VOD · ") }) {
-        return slices.map { it.single() }.sortedWith(alphabetical)
+    // A single, unambiguous entry per name needs no alias merging or overlap query.
+    // Share the sorted home choices with Film/Serie instead of reopening the same database.
+    // A mixed category or technical prefix still takes the full reconciliation path below.
+    if (fast && sources.size == 1 && slices.none { it.name.startsWith("VOD · ") }) {
+        if (q.kind != null) return slices.map { it.single() }.sortedWith(alphabetical)
+        if (slices.size <= 3000 && query.shelf == VideoShelf.ALL) {
+            val kinds = slices.associate { it.name to it.kind }
+            if (kinds.size == slices.size) {
+                val choices = slices.map { it.single() }.sortedWith(alphabetical)
+                for (kind in listOf(VodKind.MOVIE, VodKind.EPISODE)) {
+                    rememberKind(kind, choices.filter { kinds[it.name] == kind.name })
+                }
+                return choices
+            }
+        }
     }
 
     val categories = ArrayList<VideoCategory>(slices.size)

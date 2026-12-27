@@ -193,7 +193,7 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
             val sql=sources.mapIndexed {i,source->filter.candidates(schemas[i],source,conditions[i],armLimit)}.joinToString(" UNION ALL ")
             if(merge)mergedCandidates(sql) else sql
         }
-        val total=if(preview)0 else knownCount ?: VideoPerformance.measure("count") {
+        fun countTitles()=VideoPerformance.measure("count") {
             val sql=if(merge)"SELECT COUNT(*) FROM ($candidate)" else "SELECT SUM(n) FROM (${counts.joinToString(" UNION ALL ")})"
             db.rawQuery(sql,if(merge)filter.args.toTypedArray() else countArgs,signal).use {it.moveToFirst();it.getInt(0)}
         }
@@ -206,6 +206,14 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
                     while(c.moveToNext()) add(VideoPointer(c.getString(0),c.getInt(2),c.getInt(3)))
                 }}
             }
+        }
+        // An incomplete first search page already contains every match, including zero.
+        // Count full windows and later offsets normally, even if the offset is out of range.
+        val total=when {
+            preview -> pointers.size
+            knownCount!=null -> knownCount
+            offset==0 && q.text.isNotBlank() && pointers.size<limit -> pointers.size
+            else -> countTitles()
         }
         val result=VideoPerformance.measure("rows") {
             val loaded=hashMapOf<Pair<String,Int>,VideoItem>()
@@ -257,6 +265,6 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
             }
             pointers.map {loaded.getValue(it.source to it.position)}
         }
-        VideoPage(result,if(preview)result.size else total,!preview)
+        VideoPage(result,total,!preview)
     }
 }

@@ -43,6 +43,33 @@ class VideoSearchTest {
     private val series = """type="series" group-title="Fantascienza" genre="Mistero""""
     private suspend fun find(text: String) = repo.videos(VideoQuery(text = text)).rows
 
+    @Test fun homeReusesTypedGroupsOnlyForAnEquivalentSingleList() = runTest {
+        val source=save("Una", "Mare" to """$movie group-title="Azione"""",
+            "Alba" to """$movie group-title="Azione"""", "Orbita S01E01" to series, "Orbita S01E02" to series)
+        val films=VideoQuery(source=source,kind=VodKind.MOVIE)
+        val shows=VideoQuery(kind=VodKind.EPISODE)
+        val all=repo.videoCategories(VideoQuery())
+        val hits=VideoPerformance.snapshot()["category_cache_hit"] ?: 0L
+        assertEquals(2,all.size)
+        assertSame(all.single {it.name=="Azione"},repo.videoCategories(films).single())
+        assertSame(all.single {it.name=="Fantascienza"},repo.videoCategories(shows).single())
+        assertEquals(hits+2,VideoPerformance.snapshot()["category_cache_hit"])
+        assertEquals(2,repo.videoCategories(films).single().count)
+        assertEquals(1,repo.videoCategories(shows).single().count)
+        assertEquals(1,repo.videoCategories(films.copy(text="Alba")).single().count)
+        save("Altra","Oceano" to """$movie group-title="Azione"""")
+        assertEquals(3,repo.videoCategories(films.copy(source=null)).single().count)
+        assertEquals(2,repo.videoCategories(films).single().count)
+    }
+
+    @Test fun mixedCategoriesStillComputeDifferentFilmAndSeriesCounts() = runTest {
+        save("Mista","Uno" to """$movie group-title="Fantascienza"""",
+            "Due" to """$movie group-title="Fantascienza"""", "Orbita S01E01" to series)
+        assertEquals(3,repo.videoCategories(VideoQuery()).single().count)
+        assertEquals(2,repo.videoCategories(VideoQuery(kind=VodKind.MOVIE)).single().count)
+        assertEquals(1,repo.videoCategories(VideoQuery(kind=VodKind.EPISODE)).single().count)
+    }
+
     @Test fun normalizedTokensNumbersAndReleaseYears() = runTest {
         save("Cinema", "Città di vetro" to movie, "L'ultimo viaggio" to movie,
             "La stazione" to """$movie year="2023"""", "La stazione" to """$movie year="2024"""",
@@ -71,6 +98,64 @@ class VideoSearchTest {
         assertEquals("Amarena", page.rows.last().title)
         assertEquals(page.rows, (0 until 5).map { repo.videos(q.copy(limit = 1, offset = it)).rows.single() })
         assertEquals("Amarena", repo.videos(q.copy(order = VideoOrder.TITLE)).rows.first().title)
+    }
+
+    @Test fun literalYearAndTitleWordsOutrankInferredDatesAndMetadata() = runTest {
+        save("Cinema", "Stazione" to """$movie year="2020"""", "Stazione 2020" to movie,
+            "Primo" to """$movie genre="Mistero"""", "Il mistero" to movie)
+        assertEquals("Stazione 2020", find("Stazione 2020").first().title)
+        assertEquals(listOf("Il mistero", "Primo"), find("mistero").map { it.title })
+    }
+
+    @Test fun shortSearchPagesHaveExactTotalsWithoutAnotherScan() = runTest {
+        save("Cinema","Notte" to movie,"Notte bianca" to movie,"Giorno" to movie)
+        fun counts()=VideoPerformance.snapshot()["count"] ?: 0L
+        val initial=counts()
+        val found=repo.videos(VideoQuery(text="Notte"))
+        assertTrue(found.countKnown)
+        assertEquals(2,found.total)
+        assertEquals(0,repo.videos(VideoQuery(text="Mare")).total)
+        assertEquals(initial,counts())
+        assertEquals(1,repo.videos(VideoQuery(text="Giorno",offset=10)).total)
+        assertEquals(2,repo.videos(VideoQuery(text="Nott",limit=1)).total)
+        assertEquals(initial+2,counts())
+    }
+
+    @Test fun boundedSearchPreviewKeepsGlobalRelevanceAndCategoryBeforePaging() = runTest {
+        val rows=(1..72).map {"Viaggio $it" to """$movie group-title="Italia""""}
+        save("Cinema", *rows.toTypedArray(), "Viaggio" to """$movie group-title="Italia"""",
+            "Viaggio fuori" to """$movie group-title="Altro"""")
+        val q=VideoQuery(text="Viaggio",group="Italia",details=false)
+        fun counts()=VideoPerformance.snapshot()["count"] ?: 0L
+        val before=counts()
+        val preview=repo.videoSearchPreview(q)
+        assertFalse(preview.countKnown)
+        assertEquals(51,preview.rows.size)
+        assertEquals(before,counts())
+        assertTrue(preview.rows.none {it.detailsLoaded})
+        assertEquals("Viaggio",preview.rows.first().title)
+        val second=repo.videos(q.copy(offset=50))
+        assertEquals(before+1,counts())
+        assertEquals(73,second.total)
+        assertEquals(preview.rows.last().key,second.rows.first().key)
+        assertEquals(73,(preview.rows.take(50)+second.rows).map {it.key}.distinct().size)
+    }
+
+    @Test fun cachedSuggestionsAndGlobalSearchCannotReuseAdultResults() = runTest {
+        val source=save("Cinema","Alfa" to """$movie group-title="Famiglia"""",
+            "Alfa speciale" to """$movie group-title="Adulti"""")
+        val profiles=VideoProfiles.get(context)
+        val query=VideoQuery(text="Alfa")
+        assertEquals(2,repo.videoSearchPreview(query).rows.size)
+        profiles.setPin("4981")
+        val child=profiles.save("Bambini",true,mapOf(source to setOf("Famiglia")))
+        assertTrue(profiles.select(child.id))
+        try {
+            assertEquals("Alfa",repo.videoSearchPreview(query).rows.single().title)
+            assertTrue(repo.videoSearchPreview(query.copy(text="speciale")).rows.isEmpty())
+        } finally {
+            assertTrue(profiles.select(VideoProfiles.DEFAULT,"4981"))
+        }
     }
 
     @Test fun anExplicitEpisodeSurvivesHydrationAndPreservesTheSeriesLink() = runTest {

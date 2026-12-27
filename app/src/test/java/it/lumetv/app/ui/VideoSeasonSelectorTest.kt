@@ -1,6 +1,11 @@
 package it.lumetv.app.ui
 
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.app.data.VideoItem
 import it.lumetv.core.VodKind
 import org.junit.Assert.*
@@ -56,5 +61,45 @@ class VideoSeasonSelectorTest {
         assertNull(selector.findViewWithTag<View>("video_seasons_more"))
         assertNull(selector.findViewWithTag<View>("video_season_9999"))
         assertTrue(selector.findViewWithTag<View>("video_season_2").isSelected)
+    }
+    @Test fun `a 200k episode list binds only a viewport even inside the phone series page`() {
+        val context=RuntimeEnvironment.getApplication()
+        val width=context.dp(360)
+        val height=context.dp(480)
+        fun exact(px:Int)=View.MeasureSpec.makeMeasureSpec(px,View.MeasureSpec.EXACTLY)
+        for(mobile in listOf(false,true)){
+            val page=if(mobile)VideoSeriesScroll(context) else null
+            val section=LinearLayout(context).apply {orientation=LinearLayout.VERTICAL}
+            val header=View(context)
+            section.addView(header,LinearLayout.LayoutParams(-1,context.dp(80)))
+            val manager=LinearLayoutManager(context)
+            var bound=0
+            val list=VideoEpisodeList(context,page,header).apply {
+                layoutManager=manager
+                itemAnimator=null
+                adapter=object:RecyclerView.Adapter<RecyclerView.ViewHolder>(){
+                    override fun getItemCount()=200_000
+                    override fun onCreateViewHolder(parent:ViewGroup,type:Int)=object:RecyclerView.ViewHolder(
+                        View(context).apply {layoutParams=RecyclerView.LayoutParams(-1,context.dp(80))}
+                    ){}
+                    override fun onBindViewHolder(holder:RecyclerView.ViewHolder,position:Int){
+                        // Fail early if an unbounded measure starts building the entire season.
+                        check(++bound<64)
+                    }
+                }
+            }
+            section.addView(list,if(mobile)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(-1,0,1f))
+            val root=page?.apply {episodes=section;addView(section)} ?: section
+            fun layout(){
+                root.measure(exact(width),exact(height))
+                root.layout(0,0,width,height)
+            }
+            layout()
+            assertNotNull(manager.findViewByPosition(0))
+            manager.scrollToPositionWithOffset(199_990,0)
+            layout()
+            assertNotNull(manager.findViewByPosition(199_990))
+            assertTrue(list.childCount in 1..16)
+        }
     }
 }

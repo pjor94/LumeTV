@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import it.lumetv.app.data.VideoItem
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import it.lumetv.app.R
@@ -211,11 +212,13 @@ internal class TvVideoBackdrop(context: Context) : View(context) {
 }
 
 /** A single contextual header in the scrollable Video shelves. */
-internal class TvVideoHero(context: Context, play: () -> Unit, openDetails: () -> Unit) : LinearLayout(context) {
+internal class TvVideoHero(context: Context, play: () -> Unit, save: () -> Unit, openDetails: () -> Unit) : LinearLayout(context) {
     private val compact = resources.configuration.screenHeightDp < 510 || resources.configuration.fontScale > 1.15f
     private val copyWidth = context.dp((resources.configuration.screenWidthDp * .46f).toInt().coerceAtLeast(250))
-    private val title = TvVideoStyle.title(context, if (compact) 35f else 50f, if (compact) 1 else 2).apply {
+    private val title = TvVideoStyle.title(context, if (compact) 32f else 46f, if (compact) 1 else 2).apply {
         tag = "video_featured_title"
+        typeface = Typeface.create("serif", Typeface.BOLD)
+        includeFontPadding = false
         maxWidth = copyWidth
     }
     private val meta = TvStyle.text(context, "", 15f, TvStyle.muted, bold = true).apply {
@@ -224,32 +227,41 @@ internal class TvVideoHero(context: Context, play: () -> Unit, openDetails: () -
     private val plot = TvStyle.text(context, "", if (compact) 15f else 16f).apply {
         maxWidth = copyWidth; maxLines = if (compact) 1 else 2; ellipsize = TextUtils.TruncateAt.END
     }
-    private val watch=TvVideoStyle.action(context,"Guarda",R.drawable.ic_tv_video_play,primary=true,choose=play)
-    val details = TvVideoStyle.action(context, "Dettagli", R.drawable.ic_tv_video_info, choose = openDetails)
+    val watch=TvVideoStyle.action(context,"Guarda",R.drawable.ic_tv_video_play,primary=true,choose=play)
+    private val saved = TvVideoStyle.action(context, "", choose = save)
+    val details = TvVideoStyle.action(context, "Dettagli", R.drawable.ic_tv_video_info, quiet = true, choose = openDetails)
 
     init {
         tag = "video_featured"
         orientation = VERTICAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(context.dp(4), context.dp(if (compact) 4 else 8), 0, context.dp(7))
-        minimumHeight = context.dp(if (compact) 152 else 185)
+        minimumHeight = context.dp(if (compact) 150 else 188)
         addView(title, LayoutParams(-2, -2))
         addView(meta, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 5 else 8) })
         addView(plot, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 5 else 7) })
         val actions=LinearLayout(context)
         actions.addView(watch)
+        actions.addView(saved, LayoutParams(-2,-2).apply { marginStart=context.dp(10) })
         actions.addView(details,LayoutParams(-2,-2).apply {marginStart=context.dp(10)})
         addView(actions, LayoutParams(-2, -2).apply { topMargin = context.dp(if (compact) 7 else 10) })
     }
 
-    fun bind(name: String, metadata: String, description: String, resume:Boolean=false) {
-        watch.text=if(resume)"Riprendi" else "Guarda"
-        watch.contentDescription="${watch.text} $name"
-        title.text = name
+    fun bind(item: VideoItem, metadata: String, description: String) {
+        bindActions(item)
+        title.text = item.displayTitle
         meta.text = metadata
         meta.visibility = if (metadata.isBlank()) GONE else VISIBLE
         plot.text = description
         plot.visibility = if (description.isBlank()) GONE else VISIBLE
+    }
+
+    fun bindActions(item: VideoItem) {
+        val name = item.displayTitle
+        val resume = item.resume > 0
+        saved.bindVideoSave(item)
+        watch.text=if(resume)"Riprendi" else "Guarda"
+        watch.contentDescription="${watch.text} $name"
         details.contentDescription = "Dettagli di $name"
     }
 }

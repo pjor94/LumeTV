@@ -120,15 +120,17 @@ internal class VideoDiscovery(
             job=scope.launch {
                 // Yield first layout and playback focus before querying optional rows.
                 delay(240)
-                val seen=hashSetOf(item.key)
+                val seen=hashSetOf(item.previewIdentity())
                 val type=item.kind
                 suspend fun titles(query:VideoQuery):List<VideoItem> {
                     return try {
-                        repository.videoPreview(query).rows.filter {
-                            (item.versionKey.isBlank() || it.versionKey!=item.versionKey) &&
-                                (item.seriesId.isBlank() || it.seriesId!=item.seriesId || it.source!=item.source) &&
-                                seen.add(it.key)
-                        }
+                        // Only the small, decorated preview is considered. Avoid a history join
+                        // and an exact count for every row below the title.
+                        repository.videoPreview(query).rows.asSequence()
+                            // A saga stays in chronological order, including earlier films.
+                            .filterNot { query.collectionId == null && (it.completed || it.hiddenFromContinue) }
+                            .filter { seen.add(it.previewIdentity()) }
+                            .take(10).toList()
                     } catch(cancelled:CancellationException){throw cancelled}
                     catch(_:Exception){emptyList()}
                 }
@@ -136,11 +138,10 @@ internal class VideoDiscovery(
                     val query=VideoQuery(kind=VodKind.MOVIE,collectionId=id,details=false,order=VideoOrder.YEAR_ASC)
                     val matches=titles(query)
                     val label=metadata.collectionName.ifBlank {"Altri film della saga"}
-                    if(matches.isEmpty())title(label) {browse(query,label)}
-                    else showTitles(label,query,matches)
+                    showTitles(label,query,matches)
                 }
                 if(!metadata?.relatedIds.isNullOrEmpty()) {
-                    val query=VideoQuery(kind=type,tmdbIds=metadata!!.relatedIds,details=false)
+                    val query=VideoQuery(kind=type,tmdbIds=metadata.relatedIds,details=false)
                     val matches=titles(query)
                     if(matches.isNotEmpty()) {
                         showTitles("Simili nelle tue liste",query,matches)

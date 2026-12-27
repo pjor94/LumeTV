@@ -244,7 +244,7 @@ object ContinuousCatalogInspection {
         click("Video")
         await("Video home is integrated with the catalog shell"){main {videoRoot()?.isShown==true && content.findViewWithTag<RecyclerView>("video_home")?.adapter?.itemCount?.let {it>0}==true}}
         verify("Video is available even though the first 200 source entries are live"){repo.videoSources.value==setOf(source) && repo.cached().none {it.isVod}}
-        click("Filtri");click("Tutte le liste");click("Scorrimento continuo")
+        click("Altro");click("Tutte le liste");click("Scorrimento continuo")
         await("return from source choice restores Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
         click("Mostra tutto: Dalle tue liste")
         await("video collection exposes all 650 positions"){main {videoGrid()?.adapter?.itemCount==650}}

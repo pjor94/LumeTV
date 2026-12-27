@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.doOnLayout
 import it.lumetv.app.data.VideoItem
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.app.ui.mobile.MobileStyle
@@ -42,7 +43,13 @@ internal class VideoSeasonSelector(context:Context,private val mobile:Boolean,
         })
         if(page.second>seasons.size)add(button("Altre stagioni",action=more).apply {tag="video_seasons_more"})
         add(button(label(null),selected==null){choose(null)}.apply {tag="video_season_all";if(isSelected)active=this})
-        active?.let {view->view.post {if(view.isShown)view.requestRectangleOnScreen(Rect(0,0,view.width,view.height),true)}}
+        active?.let {view->
+            if(mobile)view.doOnLayout {
+                // Only reveal the selected chip horizontally. A rectangle request would also
+                // push the series artwork and Play button off the top of the parent page.
+                scrollTo((view.left-(width-view.width)/2).coerceAtLeast(0),0)
+            } else view.post {if(view.isShown)view.requestRectangleOnScreen(Rect(0,0,view.width,view.height),true)}
+        }
     }
     fun retry(action:()->Unit) {
         row.removeAllViews();add(button("Riprova stagioni",action=action))

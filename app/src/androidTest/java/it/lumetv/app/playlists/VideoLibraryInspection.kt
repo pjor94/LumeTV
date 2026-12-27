@@ -168,6 +168,11 @@ object VideoLibraryInspection {
             title.getGlobalVisibleRect(bounds) && bounds.top<=baseline+glyph.top && bounds.bottom>=baseline+glyph.bottom
         }}
         await("movie artwork is rendered above channel-logo resolution"){main {visible().filterIsInstance<ImageView>().any {(it.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.width?.let {it>256}==true}}}
+        await("the spotlight and Continue show two different choices with a direct save action"){main {
+            val hero=content.findViewWithTag<View>("video_featured") ?: return@main false
+            val title=hero.findViewWithTag<TextView>("video_featured_title")?.text?.toString()
+            !title.isNullOrBlank() && title!=movie.title && hero.findViewWithTag<View>("video_featured_save")?.isClickable==true
+        }}
         capture("00-home")
         // Category identity must survive both entry points, submit, ordering and the return from a title.
         val expectedAdventure=all.filter {it.title.startsWith("Orizzonte ") && it.title.substringAfterLast(" ").toInt()%2==0}.map {it.id}.toSet()
@@ -276,7 +281,7 @@ object VideoLibraryInspection {
         await("a scoped title opens from the reordered results"){grid()?.let {main {it.findViewHolderForAdapterPosition(0)?.itemView?.performClick()}}==true}
         await("the category result opens its own details"){main {visible().any {it.tag=="video_detail"}}}
         back();adventureGrid("Back restores the scoped results and title IDs");back()
-        click("Raccolte");menu(ruleName)
+        click(if(grid()==null)"Altro" else "Filtri");click("Raccolte");menu(ruleName)
         exactYear("reopening a collection reconstructs the exact two IDs")
         capture("13-collection")
         click("Filtri");click("Anno e altri filtri");menu("Azzera filtri");menu("Mostra 180 titoli")
@@ -290,7 +295,7 @@ object VideoLibraryInspection {
         val original=profileStore.active.value
         val guest=io {profileStore.save("Ospite "+source.takeLast(5),false)}
         fun switchProfile(target:String) {
-            click("Raccolte")
+            click(if(grid()==null)"Altro" else "Filtri");click("Raccolte")
             menu("Profili · "+profileStore.active.value.name)
             await("the native profile picker opens"){main {
                 dialogViews().filterIsInstance<android.widget.ListView>().any {it.childCount>0}
@@ -319,7 +324,7 @@ object VideoLibraryInspection {
             profileStore.active.value.id==original.id && rule()!=null && profileRows().containsAll(listOf("continue","saved","rule:$ruleName"))
         }
         io {profileStore.delete(guest.id)}
-        click("Raccolte");menu("Gestisci raccolte");menu(ruleName);menu("Elimina raccolta")
+        click(if(grid()==null)"Altro" else "Filtri");click("Raccolte");menu("Gestisci raccolte");menu(ruleName);menu("Elimina raccolta")
         await("removing the collection deletes its saved rule"){rule()==null}
         click("Tutte le categorie")
         await("the category selector excludes the reset action from its count"){main {
@@ -328,9 +333,17 @@ object VideoLibraryInspection {
         }}
         capture("08-categories")
         click("Avventura")
-        if(mobile)click("Mostra 90 titoli")
-        adventureGrid("the category picker returns the same 90 distinct IDs")
+        adventureGrid("one tap in the category picker returns the same 90 distinct IDs")
         click("Cerca")
+        await("empty search offers voice and profile history"){main {
+            visible().any {it.tag=="video_voice_search"} && visible().any {it.tag=="video_recent_search"}
+        }}
+        if(!mobile) {
+            runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+            await("Down in an empty search reaches Voice"){main {activity.currentFocus?.tag=="video_voice_search"}}
+            repeat(2){runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)}
+            await("recent searches are reachable without a keyboard"){main {activity.currentFocus?.tag=="video_recent_search"}}
+        }
         val beforeMenuSearch=grid()
         searchFor("Orizzonte")
         adventureGrid("search from the category picker returns the same IDs as Mostra tutto",beforeMenuSearch)
@@ -339,6 +352,23 @@ object VideoLibraryInspection {
         capture("09-empty-search")
         main {visible().single {it.tag=="video_global_search"}.performClick()}
         await("global search removes category constraints without losing the text"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Alfa"}==true}
+        main {visible().single {it.tag=="video_restore_scope"}.performClick()}
+        await("the scoped query can be restored after searching everywhere"){main {
+            visible().any {it.tag=="video_global_search"} && visible().any {it.tag=="video_search_recovery"} &&
+                visible().filterIsInstance<EditText>().any {it.text.toString()=="Alfa"}
+        }}
+        main {visible().single {it.tag=="video_global_search"}.performClick()}
+        searchFor("Xlfa")
+        await("an error at the beginning still offers the intended title"){main {
+            visible().any {it.tag=="video_spelling_suggestion" && matches(it,"Intendevi Alfa?")}
+        }}
+        main {visible().single {it.tag=="video_spelling_suggestion"}.performClick()}
+        await("accepting the correction keeps the user in search"){grid()?.let {
+            it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Alfa"
+        }==true}
+        await("editing and correcting the global search retains the original scope"){main {
+            visible().any {it.tag=="video_restore_scope"}
+        }}
         val requestedEpisode=all.single {it.title=="Orbita S02E01"}
         searchFor("orbita 2x1")
         await("episode shorthand returns the exact episode without collapsing it into a series") {
@@ -370,6 +400,11 @@ object VideoLibraryInspection {
         back()
         await("Back from episode details restores its one search result"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.id==requestedEpisode.id}==true}
         back()
+        await("Back after editing a global search restores the original scoped search"){main {
+            visible().any {it.tag=="video_global_search"} && visible().any {it.tag=="video_search_recovery"} &&
+                visible().filterIsInstance<TextView>().any {it.text.toString()=="Ricerca: Alfa"}
+        }}
+        back()
         click("Mostra tutto: Film")
         await("film collection exposes every result with poster cards"){grid()?.adapter?.itemCount==181}
         if(!mobile)await("opening a collection puts remote focus on its posters"){grid()?.let {main {it.findContainingViewHolder(activity.currentFocus ?: it)!=null}}==true}
@@ -390,6 +425,11 @@ object VideoLibraryInspection {
         main {list.findViewHolderForAdapterPosition(155)!!.itemView.apply {requestFocus();performClick()}}
         await("selecting a poster opens its title details before playback"){text(selected.title) && text("2023") && text("Un viaggio") && text("Guarda")}
         verify("browsing a movie does not automatically start its stream"){player().snapshot.channel==null}
+        verify("play and save have priority, with management actions inside More"){main {
+            val visibleTags=visible().map {it.tag}
+            listOf("video_play","video_saved","video_more_actions").all {it in visibleTags} &&
+                "video_watched" !in visibleTags && "video_hide_title" !in visibleTags
+        }}
         capture("02-details")
         click("Aggiungi alla mia lista")
         val savedLabel=if(mobile)"Rimuovi dalla mia lista" else "Nella mia lista"
@@ -416,8 +456,7 @@ object VideoLibraryInspection {
         main {list.findViewHolderForAdapterPosition(0)!!.itemView.performClick()}
         await("series detail identifies its episode count"){text("4 episodi") && text("Stagioni ed episodi")}
         capture("04-series")
-        if(mobile)click("Stagioni ed episodi")
-        else verify("episode rows are displayed inside the series details"){grid()?.let {main {it.isShown && content.findViewWithTag<View>("video_detail")?.isShown==true}}==true}
+        verify("episode rows are displayed inside the series details"){grid()?.let {main {it.isShown && content.findViewWithTag<View>("video_detail")?.isShown==true}}==true}
         fun selectedSeason(tag:String)=main {visible().any {it.tag==tag && it.isSelected}}
         await("series opens its first numbered season with visible season choices"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Orbita S01E01"}==true && selectedSeason("video_season_1") && text("Stagione 2")}
         capture("05-seasons")
@@ -431,7 +470,15 @@ object VideoLibraryInspection {
         await("selecting a season returns exactly its episodes"){grid()?.adapter?.itemCount==2}
         list=grid()!!;await("selected season starts from its first episode"){posterAt(list,0)?.title=="Orbita S02E01" && main {list.findViewHolderForAdapterPosition(0)!=null}}
         if(!mobile)await("choosing a season returns remote focus to its episodes"){main {list.findContainingViewHolder(activity.currentFocus ?: list)!=null}}
-        main {list.findViewHolderForAdapterPosition(0)!!.itemView.performClick()};back()
+        verify("episode information is reachable separately from playback"){main {
+            val row=list.findViewHolderForAdapterPosition(0)!!.itemView
+            if(mobile)row.findViewWithTag<View>("video_episode_info")?.let {it.isShown && it.performClick()}==true
+            else row.performLongClick()
+        }}
+        await("information opens the selected episode details without starting its stream"){
+            text("Guarda S2 E1") && player().snapshot.channel?.id!=requestedEpisode.id
+        }
+        back()
         await("Back from episode details keeps the selected season"){selectedSeason("video_season_2") && grid()?.adapter?.itemCount==2}
         click("Altri episodi")
         await("episodes without season numbers stay in their own collection"){selectedSeason("video_season_0") && grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Orbita - Extra"}==true && !text("Stagione 0")}
@@ -446,10 +493,8 @@ object VideoLibraryInspection {
         click("Stagione 2")
         val continued=all.first {it.title=="Orbita S02E01"}
         io {history.write(source,PlaybackTarget(continued.id,PlaybackMode.VOD),21_000,180_000)}
-        if(mobile)back()
         await("series details receive the episode in progress"){text("Riprendi da 0:21")}
-        if(mobile)click("Stagioni ed episodi")
-        await("reopening a series selects the season of its episode in progress"){selectedSeason("video_season_2") && grid()?.adapter?.itemCount==2}
+        await("the selected season remains visible alongside the resume action"){selectedSeason("video_season_2") && grid()?.adapter?.itemCount==2}
         list=grid()!!;await("resumed season is ready for episode selection"){main {list.findViewHolderForAdapterPosition(0)!=null}}
         capture("05-episodes")
         if(mobile) {
@@ -459,17 +504,40 @@ object VideoLibraryInspection {
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
             await("portrait restores the same season and an accessible episode"){selectedSeason("video_season_2") && main {activity.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT && list.findViewHolderForAdapterPosition(0)?.itemView?.isShown==true}}
         }
-        await("resumed episode opens after the grid has finished resizing"){main {list.findViewHolderForAdapterPosition(0)?.itemView?.performClick()==true}}
-        click("Riprendi")
-        await("an episode plays in VOD mode without changing its stable ID"){player().snapshot.let {it.channel?.name=="Orbita S02E01" && it.mode==PlaybackMode.VOD && it.playing}}
-        repeat(if(mobile)5 else 4){back()}
+        if(mobile)await("one tap on the episode row after resizing"){main {
+            val row=list.findViewHolderForAdapterPosition(0)?.itemView ?: return@main false
+            row.requestRectangleOnScreen(android.graphics.Rect(0,0,row.width,row.height),true)
+            row.getGlobalVisibleRect(android.graphics.Rect()) && row.performClick()
+        }} else {
+            await("the resumed episode receives D-pad focus"){main {list.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()==true}}
+            runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+        await("the selected episode resumes directly in VOD mode with its stable ID"){player().snapshot.let {
+            it.channel?.id==continued.id && it.mode==PlaybackMode.VOD && it.playing && it.position>=21_000
+        }}
+        back()
+        await("one Back from playback restores the same episode in the series"){
+            selectedSeason("video_season_2") && grid()===list && posterAt(list,0)?.id==continued.id &&
+                main {list.findViewHolderForAdapterPosition(0)?.itemView?.let {it.isShown && (mobile || it.hasFocus())}==true}
+        }
+        repeat(2){back()}
         await("return from episodes restores the Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
         if(mobile){
             click("Mostra tutto: Continua a guardare")
             await("continue watching includes the previously saved progress"){grid()?.let {list->main {(list.adapter as VideoPosterAdapter).catalog?.cached?.any {it.id==movie.id && it.resume==21_000L}==true}}==true}
             list=grid()!!
             val resumeIndex=main {(list.adapter as VideoPosterAdapter).catalog!!.indexOf {it.id==movie.id}!!}
-            main {list.findViewHolderForAdapterPosition(resumeIndex)!!.itemView.performClick()}
+            await("the phone has a separate accessible play button for Continue"){main {
+                val play=list.findViewHolderForAdapterPosition(resumeIndex)?.itemView?.findViewWithTag<View>("video_card_play")
+                play?.isShown==true && play.height>=48*context.resources.displayMetrics.density &&
+                    play.contentDescription?.startsWith("Riprendi")==true && play.performClick()
+            }}
+            await("a single tap on Continue resumes the movie"){player().snapshot.let {it.channel?.id==movie.id && it.playing && it.position>=21_000}}
+            back()
+            await("the phone can still open details by tapping the same cover"){main {
+                val index=(list.adapter as VideoPosterAdapter).catalog!!.indexOf {it.id==movie.id} ?: return@main false
+                list.isShown && list.findViewHolderForAdapterPosition(index)?.itemView?.performClick()==true
+            }}
         }else{
             val home=main {content.findViewWithTag<RecyclerView>("video_home")}
             fun resumeShelf()=home.findViewHolderForAdapterPosition(shelfPosition(home,"Continua a guardare")) as? it.lumetv.app.ui.VideoShelfAdapter.Holder
@@ -537,7 +605,16 @@ object VideoLibraryInspection {
         main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("Concerto senza copertina")}
         await("search finds generic VOD without artwork or movie metadata"){grid()?.adapter?.itemCount==1 && grid()?.let {posterAt(it,0)?.title=="Concerto senza copertina"}==true}
         capture("06-no-cover")
-        main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("")};await("clearing search restores the Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}};back();click("Filtri");click("Tutte le liste");click("Seconda lista")
+        if(mobile)verify("a phone search leaves a touch target above any mini player"){main {
+            val poster=visible().filterIsInstance<RecyclerView>().firstOrNull {it.tag=="video_grid_results"}
+                ?.findViewHolderForAdapterPosition(0)?.itemView ?: return@main false
+            val rect=android.graphics.Rect()
+            val playerTop=visible().filterIsInstance<it.lumetv.app.ui.mobile.MobileMiniPlayer>().firstOrNull()
+                ?.let {v->android.graphics.Rect().also {r->v.getGlobalVisibleRect(r)}.top} ?: Int.MAX_VALUE
+            poster.isClickable && poster.getGlobalVisibleRect(rect) &&
+                minOf(rect.bottom,playerTop)-rect.top>=48*activity.resources.displayMetrics.density
+        }}
+        main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("")};await("clearing search restores the Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}};back();click("Altro");click("Tutte le liste");click("Seconda lista")
         await("source filter scopes the home collections"){text("Seconda lista") && main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
         click(if(mobile)"Mostra tutto: Film" else "Film");await("source filter applies to the full catalog"){grid()?.adapter?.itemCount==1 && grid()?.let {posterAt(it,0)?.title=="Alfa"}==true}
         io {repo.setEnabled(second,false);repo.setEnabled(source,false)}

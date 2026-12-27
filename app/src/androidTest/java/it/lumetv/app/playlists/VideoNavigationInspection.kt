@@ -126,7 +126,7 @@ object VideoNavigationInspection {
         capture("06-arrivals-visible")
         click("Filtri");click("Tutte le liste");click("Cinema")
         await("a list without arrivals returns to its library and hides the arrivals action"){main {homeVisible() && !arrivalsVisible()}}
-        click("Filtri");click("Cinema");click("Tutte le liste")
+        click("Altro");click("Cinema");click("Tutte le liste")
         await("all lists reveal arrivals again"){main {arrivalsVisible()}}
         click("Nuovi arrivi")
         await("the arrivals collection is open before removing its last film"){main {grid()?.adapter?.itemCount==1}}

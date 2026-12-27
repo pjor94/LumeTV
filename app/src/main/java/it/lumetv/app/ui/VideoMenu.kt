@@ -13,6 +13,7 @@ import androidx.activity.ComponentDialog
 import it.lumetv.app.data.*
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.app.ui.mobile.MobileStyle
+import it.lumetv.core.VodKind
 import kotlinx.coroutines.*
 
 /** Small native menus. Phone sheets and TV menus share the same actions and back semantics. */
@@ -69,7 +70,7 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
 
     fun prompt(title:String,hint:String,initial:String="",confirm:String="Salva",onSave:(String)->Unit) {
         val sheet=Sheet(title)
-        val field=CatalogPanelStyle.search(activity,hint){}.apply {
+        val field=CatalogPanelStyle.search(activity,hint,fullWidthFocus=!mobile){}.apply {
             filters=arrayOf(InputFilter.LengthFilter(60));setText(initial)
             imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             setSelection(length())
@@ -87,12 +88,22 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
     }
 
     fun order(query:VideoQuery,apply:(VideoQuery)->Unit) {
-        val options=VideoOrder.entries.filterNot {
-            !query.usesFavorites && it in listOf(VideoOrder.CUSTOM,VideoOrder.SAVED_AT) ||
-            it==VideoOrder.LAST_WATCHED &&
-            query.text.isBlank() && query.shelf in listOf(VideoShelf.CONTINUE,VideoShelf.NEXT)}
+        val options=buildList {
+            add(VideoOrder.PLAYLIST)
+            if(query.usesFavorites) {
+                add(VideoOrder.CUSTOM)
+                add(VideoOrder.SAVED_AT)
+            }
+            add(VideoOrder.YEAR_DESC);add(VideoOrder.YEAR_ASC)
+            add(VideoOrder.TITLE);add(VideoOrder.TITLE_DESC)
+            add(VideoOrder.ADDED)
+            if(query.text.isNotBlank() || query.shelf !in listOf(VideoShelf.CONTINUE,VideoShelf.NEXT))
+                add(VideoOrder.LAST_WATCHED)
+            add(VideoOrder.DURATION_ASC);add(VideoOrder.DURATION_DESC)
+            add(VideoOrder.RATING);add(VideoOrder.POPULARITY)
+        }
         choices("Ordina i video",options.map {it.label(query)},options.indexOf(query.order),
-            "L’anno indica l’uscita. «Aggiunti» segue l’ingresso nella lista. Dati mancanti in fondo.") {
+            "L’anno indica l’uscita. «Aggiunti» segue l’ingresso nella lista.") {
             apply(query.copy(order=options[it],offset=0))
         }
     }
@@ -130,7 +141,8 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
             if(valid.isEmpty()){toast("Nessun anno disponibile per questi filtri");return}
             val decades=valid.groupBy {it.year!!/10*10}.toSortedMap(reverseOrder())
             fun years(list:List<VideoYearCount>){
-                choices(title,list.map {"${it.year} · ${videoCount(it.count)}"}) {picked(list[it].year!!)}
+                val selected=if(title=="Fino al")draft.yearTo else draft.yearFrom
+                choices(title,list.map {"${it.year} · ${videoCount(it.count)}"},list.indexOfFirst {it.year==selected}) {picked(list[it].year!!)}
             }
             if(valid.size<=18)years(valid)
             else choices("Scegli il decennio",decades.keys.map {"$it–${it+9}"}) {years(decades.values.elementAt(it))}
@@ -150,7 +162,18 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
         }
         field("Anno di uscita",{draft.periodLabel() ?: "Tutti gli anni"}) {
             val options=listOf("Tutti gli anni","Anno preciso","Intervallo di anni","Dal 2020","2010–2019","2000–2009","Anni ’90","Prima del 1990","Senza anno")
-            choices("Anno di uscita",options){i->
+            val selected=when {
+                draft.unknownYear->8
+                draft.yearFrom==null && draft.yearTo==null->0
+                draft.yearFrom==draft.yearTo->1
+                draft.yearFrom==2020 && draft.yearTo==null->3
+                draft.yearFrom==2010 && draft.yearTo==2019->4
+                draft.yearFrom==2000 && draft.yearTo==2009->5
+                draft.yearFrom==1990 && draft.yearTo==1999->6
+                draft.yearFrom==null && draft.yearTo==1989->7
+                else->2
+            }
+            choices("Anno di uscita",options,selected){i->
                 when(i) {
                     0->period(null,null)
                     1,2->load({repository.videoYears(draft.copy(yearFrom=null,yearTo=null,unknownYear=false))}) {list->
@@ -167,9 +190,20 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
                 }
             }
         }
+        if(draft.shelf!=VideoShelf.ARRIVALS && !draft.episodeFavoritesOnly) {
+            val types=listOf(null,VodKind.MOVIE,VodKind.EPISODE)
+            val labels=listOf("Tutti i video","Film","Serie")
+            fun selectedType()=types.indexOf(draft.kind)
+            field("Tipo di video",{labels.getOrNull(selectedType()) ?: "Altro"}) {
+                choices("Tipo di video",labels,selectedType()) {i->
+                    draft=draft.copy(kind=types[i]);update()
+                }
+            }
+        }
         field("Durata",{draft.durationLabel() ?: "Qualsiasi durata"}) {
             val values=listOf(null to null,null to 30,null to 60,null to 90,null to 120,91 to 120,121 to null)
             choices("Durata",listOf("Qualsiasi durata","Entro 30 minuti","Entro 60 minuti","Entro 90 minuti","Entro 2 ore","Da 91 a 120 minuti","Oltre 2 ore"),
+                values.indexOf(draft.minMinutes to draft.maxMinutes),
                 description="Con un limite di tempo sono esclusi i video di durata sconosciuta."){i->
                 draft=draft.copy(minMinutes=values[i].first,maxMinutes=values[i].second,maxRemainingMinutes=null);update()
             }
@@ -204,9 +238,15 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
         }
         field("Qualità",{draft.quality ?: "Tutte"}){attribute(false)}
         field("Lingua",{draft.language?.uppercase() ?: "Tutte"}){attribute(true)}
-        field("Cast e regia",{draft.person ?: "Titoli identificati"}) {
-            prompt("Cast e regia","Nome della persona",draft.person.orEmpty(),"Cerca") {
-                draft=draft.copy(person=it,personId=null);update()
+        field("Cast e regia",{draft.person ?: if(draft.personId!=null)"Persona selezionata" else "Tutte le persone"}) {
+            fun editPerson() {
+                prompt("Cast e regia","Nome della persona",draft.person.orEmpty(),"Cerca") {
+                    draft=draft.copy(person=it,personId=null);update()
+                }
+            }
+            if(draft.person==null && draft.personId==null)editPerson()
+            else choices("Cast e regia",listOf("Cambia persona","Rimuovi persona")) {index->
+                if(index==0)editPerson() else {draft=draft.copy(person=null,personId=null);update()}
             }
         }
         sheet.row("Azzera filtri") {draft=draft.allVideos();update()}

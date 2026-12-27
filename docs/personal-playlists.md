@@ -228,15 +228,19 @@ Nella **Guida TV** puoi scegliere un giorno precedente o successivo e cercare ne
 
 ## Video on demand
 
-Per ordinare i titoli, salvare una ricerca o spostare le raccolte della home consulta la [guida a Video](VIDEO-0.14.0.md). Per le categorie consentite ai bambini e la sincronizzazione tra dispositivi consulta la [guida ai profili](PROFILI-VIDEO.md).
+Per la stabile **0.14.1** consulta la [guida a Video](VIDEO-0.14.0.md). I comandi della **0.16.0-beta.7** sono descritti nelle guide per [Android TV](GUIDA-ANDROID-TV.md#video-beta) e [smartphone Android](GUIDA-SMARTPHONE-ANDROID.md#video-beta). Per le categorie consentite ai bambini e la sincronizzazione tra dispositivi consulta la [guida ai profili](PROFILI-VIDEO.md).
 
 La voce **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video. Lume controlla l’intera lista e rispetta il tipo di contenuti scelto nelle impostazioni. Se disattivi, elimini o riclassifichi come diretta l’ultima sorgente VOD, la voce scompare. Se avevi aperto Video, torni a **Canali**.
 
 La pagina iniziale mostra le raccolte disponibili, tra cui **Continua a guardare**, **La mia lista**, **Film**, **Serie**, **Dalle tue liste** e le categorie. **Nuovi arrivi** compare se la lista fornisce la raccolta. **Mostra tutto** apre la griglia completa. Tornando da una scheda o riaprendo Video ritrovi i filtri e la posizione nella raccolta.
 
+Nella **0.16.0-beta.7** la home riunisce **Anno e altri filtri**, **Raccolte** e **Profili** sotto **Altro**. Nella griglia rimane **Filtri**. **Esplora per categoria** offre accesso diretto ai gruppi e ai generi. Se tutte le copertine di una categoria o di **Dalle tue liste** compaiono già nelle altre righe, resta il collegamento **Mostra tutto**.
+
+La riga **Per te** usa fino a quattro titoli distinti del profilo attivo, scelti dalle raccolte visibili **Continua a guardare**, **La mia lista** e **Prossima puntata**. Se queste raccolte non offrono titoli adatti, Lume consulta le visioni completate. Usa i generi in comune e, in assenza di generi, i gruppi dei titoli e le categorie fissate o visitate. Quando l’anteprima contiene sia film sia serie, li alterna. Puoi nascondere la riga in **Personalizza home**.
+
 ### Ricerca e ordinamento
 
-La ricerca mantiene la lista, la raccolta, il tipo di contenuto, la categoria e il genere selezionati. Se apri **Avventura** e cerchi `orizzonte`, vedi i titoli corrispondenti in quella categoria. **Cerca in tutti i video** conserva il testo ed estende la ricerca a tutte le liste abilitate.
+La ricerca mantiene la lista, la raccolta, il tipo di contenuto, la categoria e il genere selezionati. Se apri **Avventura** e cerchi `orizzonte`, vedi i titoli corrispondenti in quella categoria. **Cerca in tutti i video** conserva il testo ed estende la ricerca a tutte le liste abilitate per il profilo. Nella beta, sul telefono tocca la **×** accanto a **In Avventura**. Con **Torna a …** recuperi i risultati e la posizione precedenti.
 
 | Cerca | Risultato |
 | --- | --- |
@@ -245,6 +249,9 @@ La ricerca mantiene la lista, la raccolta, il tipo di contenuto, la categoria e 
 | `stazione 2023` | Cerca il titolo tenendo conto dell’anno. Un numero da solo, come `1917`, resta un titolo da cercare. |
 | `orbita` | Mostra una scheda per serie e per sorgente, con il numero di episodi. |
 | `orbita 2x1`, `orbita s2e1` o `Orbita S02E01` | Mostra la puntata della stagione 2, episodio 1. **Guarda**, **Riprendi** e **Guarda sulla TV** usano quella puntata. **Vai alla serie** apre la raccolta. |
+| `commedie anni 90` | Con **Usa come filtri** seleziona il genere Commedia e gli anni dal 1990 al 1999. |
+
+Nella **0.16.0-beta.7** i suggerimenti arrivano dopo i primi risultati. **Apri categoria** apre il gruppo corrispondente. Se la ricerca non restituisce titoli, **Intendevi …?** può proporre una correzione ricavata da un piccolo numero di titoli della stessa selezione. Il testo cambia solo quando confermi la proposta.
 
 Con testo di ricerca, **Pertinenza** dà precedenza al titolo esatto, poi ai titoli che iniziano con il testo cercato e alle parole intere. Per esempio, *Mare* precede *Mare aperto* e *Il mare lontano*. L’ordine si applica prima di caricare la prima pagina. Con **Ordina** puoi scegliere anche **Anno · più recenti**, **Anno · meno recenti**, **Titolo A–Z** o **Aggiunti di recente**. Gli aggiornamenti conservano la data di aggiunta dei titoli riconosciuti. I vecchi archivi senza data restano esclusi dalle novità basate sulla data.
 
@@ -260,7 +267,11 @@ I conteggi tengono conto del testo e degli altri filtri attivi. Per esempio, se 
 
 Seleziona una copertina per aprire la scheda. **Continua a guardare** raccoglie i video disponibili, iniziati da almeno cinque secondi e ancora da completare. Puoi rimuovere un titolo da questa raccolta conservando la posizione, mostrarlo di nuovo oppure segnarlo come visto o non visto. **La mia lista** riunisce i preferiti e fino a 5.000 serie salvate, distinte per sorgente. Disattivare una lista ne nasconde i contenuti. Eliminarla rimuove anche lo storico, i riferimenti alle serie e le immagini memorizzate per quella lista.
 
-La scheda di una serie propone la puntata da riprendere o la prima ancora da vedere. Gli episodi con stagione e numero precedono gli extra senza numerazione completa. Su TV puoi scegliere stagione e puntata nella scheda della serie. Sul telefono apri **Stagioni ed episodi**. **Altri episodi** raccoglie le voci senza stagione, **Tutte le stagioni** mostra l’elenco completo e **Altre stagioni** apre la ricerca nelle serie più lunghe.
+La scheda di una serie propone la puntata da riprendere o la prima ancora da vedere. Gli episodi con stagione e numero precedono gli extra senza numerazione completa. **Altri episodi** raccoglie le voci senza stagione, **Tutte le stagioni** mostra l’elenco completo e **Altre stagioni** apre la ricerca nelle serie più lunghe.
+
+Nella **0.16.0-beta.7**, su TV e telefono, **Stagioni ed episodi** si trova nella scheda della serie. Selezionare una puntata avvia la riproduzione dal punto salvato o dall’inizio. Per leggere la scheda della puntata tieni premuto **OK** sul telecomando o tocca **ⓘ** sul telefono.
+
+Se la durata è nota, **Continua a guardare** mostra quanto manca alla fine. Nella scheda di un titolo puoi trovare altri video della stessa saga o simili, se presenti nelle tue liste. I film della saga seguono l’ordine di uscita, compresi quelli già visti.
 
 ### Preparazione del catalogo
 
@@ -272,13 +283,17 @@ Se le voci, il loro ordine e le impostazioni di lettura e classificazione restan
 
 Le anteprime mostrano fino a 16 titoli per raccolta e compaiono progressivamente. La griglia conserva i blocchi vicini e rilegge dal database quelli più lontani. Le misure interne registrano nomi delle fasi, contatori e durate, senza testo delle ricerche, URL, header o credenziali.
 
+Nella **0.16.0-beta.7** Lume prepara i suggerimenti personali dopo aver mostrato le prime raccolte. Una nuova ricerca può mostrare i primi 50 risultati prima di calcolare il totale. Se compare **Più di 50 titoli**, puoi già aprire un risultato o continuare a scorrere. Il numero si aggiorna quando Lume carica il blocco successivo.
+
 ### Metadati, immagini e capitoli
 
 Lume distingue film, episodi e video generici usando attributi, percorsi e gruppi. Gli attributi `series-title`, `series-name`, `show-title`, `tvg-series` e nomi come `Titolo S01E02` o `Titolo 1x02` possono identificare una serie. `season` o `season-number` indicano la stagione, `episode` o `episode-number` la puntata. Se presenti, `series-id` e `show-id` identificano la serie nella sorgente. Gli episodi senza nome di serie restano consultabili singolarmente.
 
 Le schede leggono `plot`, `description` o `tvg-description` per la trama e `year` o `release-year` per l’anno. Per le copertine riconoscono `poster`, `poster-url`, `tvg-poster`, `cover` e `cover-url`, con ripiego su `tvg-logo`. Per gli sfondi riconoscono `backdrop`, `backdrop-url`, `fanart`, `fanart-url` e `tvg-background`. Gli indirizzi relativi si risolvono rispetto al documento originale. Se un’immagine manca, compare un segnaposto. Le anteprime non aprono i flussi video.
 
-La cache privata delle immagini VOD usa fino a 24 MiB in memoria e 64 MiB su disco. Le immagini seguono le autorizzazioni e gli header dei loghi. Se configurato e attivo, [TMDB](tmdb.md) può completare la scheda con trama, cast e immagini. Le anteprime riusano soltanto i dati già scaricati. **Opzioni → Informazioni sui video** permette di gestire l’attivazione e la cache.
+La cache privata delle immagini VOD usa fino a 24 MiB in memoria e 64 MiB su disco. Nella beta il [profilo di spazio](SPAZIO-0.15.0.md) può ridurre il limite su disco a 16 o 32 MiB. Le immagini della lista seguono le autorizzazioni e gli header dei loghi. Se configurato e attivo, [TMDB](tmdb.md) può completare la scheda con trama, cast e immagini. **Opzioni → Informazioni sui video** permette di gestire l’attivazione e la cache.
+
+Nella **0.16.0-beta.7** una copertina o uno sfondo indicato esplicitamente dalla lista ha la precedenza. Se il caricamento fallisce e TMDB è attivo, Lume può scaricare l’immagine di un titolo già associato. Rispetta gli abbinamenti e le esclusioni manuali, evita nuove ricerche di metadati e non invia a TMDB le credenziali della lista.
 
 Gli attributi `preview-vtt`, `thumbnails-url`, `thumbnail-vtt` e `storyboard-url` indicano un indice WebVTT di miniature. Ogni segmento contiene l’URL dell’immagine, relativo all’indice o assoluto. `#xywh=x,y,w,h` seleziona una regione di un’immagine composta. `chapters-vtt` e `chapters-url` indicano un WebVTT in cui il testo di ogni segmento dà il titolo del capitolo. Sono ammessi solo HTTP e HTTPS, con limiti di dimensione e numero di segmenti. Queste risorse usano gli accessi, gli header e il consenso HTTP dei loghi. Non ereditano automaticamente le credenziali del flusso video.
 

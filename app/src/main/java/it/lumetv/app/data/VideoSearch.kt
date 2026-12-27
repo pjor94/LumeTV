@@ -44,7 +44,14 @@ internal class VideoSearch private constructor(
         fun contains(value: String) = "instr(m.search_key,${bind(value)})>0"
         val words = tokens.joinToString(" AND ") { contains(" $it ") }
         val prefixes = tokens.joinToString(" AND ") { contains(" $it") }
-        return "CASE WHEN ${contains("| $text |")} THEN 0 WHEN ${contains("| $text")} THEN 1 " +
+        // The last pipe separates title aliases from unstructured genres and credits.
+        // A release year in a literal title still wins over interpreting it as a filter.
+        val literal = if (year != null) "WHEN ${contains("| ${fold(raw)} |")} THEN -1 " else ""
+        // Avoid substring work for broad fragments and the common leading-title match.
+        val metadata = if (text.length<3 || text.none(Char::isLetter)) "" else
+            "WHEN instr(m.search_key,${bind("| $text")})=1 THEN 1 " +
+            "WHEN instr(substr(m.search_key,instr(m.search_key,${bind(tokens.first())})),'|')=0 THEN 5 "
+        return "CASE ${literal}WHEN ${contains("| $text |")} THEN 0 ${metadata}WHEN ${contains("| $text")} THEN 1 " +
             "WHEN $words THEN 2 WHEN $prefixes THEN 3 ELSE 4 END"
     }
 

@@ -114,13 +114,20 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     internal fun videoReadCacheState()=videoData.cacheState()
     fun cachedVideos(query:VideoQuery,preview:Boolean=false):VideoPage?=videoData.cached(if(preview)query.copy(offset=0,limit=16) else query,preview)
     internal fun videoPositions(page:VideoPage)=videoData.positions(page)
-    internal fun videoArtworkEpoch(source:String):String?=videoData.epoch(source)?.let {epoch->requestContext(source)?.let {"$epoch:${it.token}"}}
+    // Revalidate access after a profile switch, before reusing a reference or a decoded image.
+    internal fun videoArtworkEpoch(source:String):String?=videoData.epoch(source)?.let {epoch->
+        requestContext(source)?.let {"$epoch:${it.token}:${profiles.selection}"}
+    }
     private var metadataServiceOverride:TmdbService?=null
     private val metadataDelegate=lazy {metadataServiceOverride?.let {VideoMetadataRepository(app,this,it)} ?: VideoMetadataRepository(app,this)}
     internal fun configureVideoMetadataForTests(service:TmdbService){check(!metadataDelegate.isInitialized());metadataServiceOverride=service}
     internal val videoMetadata get()=metadataDelegate.value
     internal fun metadataRestored(){if(metadataDelegate.isInitialized())videoMetadata.refreshFromStore()}
-    internal fun videoArtworkRevision(item:VideoItem)=if(metadataDelegate.isInitialized())videoMetadata.artworkRevision(item) else "0:0"
+    internal fun videoArtworkRevision(item:VideoItem)=when {
+        !metadataDelegate.isInitialized() -> "0:0"
+        !videoMetadata.enabled -> "disabled"
+        else -> videoMetadata.artworkRevision(item)
+    }
     internal fun validVideoLookup(input:VideoLookup)=videoData.epoch(input.source)==input.epoch && requestContext(input.source)!=null
     internal suspend fun videoLookup(item:VideoItem):VideoLookup? {
         load()
@@ -146,9 +153,15 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
         val local=videoArtwork(item,backdrop)?.let {VideoArtworkReference(it.url,it.cacheKey,it)}
         if(!metadataDelegate.isInitialized() || !videoMetadata.enabled || !videoMetadata.configured)return local
         val input=videoLookup(item) ?: return local
-        if(local!=null && (if(backdrop)input.explicitBackdrop else input.explicitPoster))return local
-        val metadata=videoMetadata.cached(input) ?: return local
-        val url=TmdbClient.imageUrl(if(backdrop)metadata.backdropPath else metadata.posterPath,backdrop) ?: return local
+        if(local!=null && (if(backdrop)input.explicitBackdrop else input.explicitPoster))return local.copy(fallback=input)
+        return cachedVideoArtwork(input,backdrop) ?: local
+    }
+
+    /** Cache only. The stored association also records a manual match or explicit exclusion. */
+    internal suspend fun cachedVideoArtwork(input:VideoLookup,backdrop:Boolean):VideoArtworkReference? {
+        if(!metadataDelegate.isInitialized() || !videoMetadata.enabled || !videoMetadata.configured)return null
+        val metadata=videoMetadata.cached(input) ?: return null
+        val url=TmdbClient.imageUrl(if(backdrop)metadata.backdropPath else metadata.posterPath,backdrop) ?: return null
         val key=java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString(""){"%02x".format(it)}
         return VideoArtworkReference(url,"tmdb-$key")
     }
@@ -203,6 +216,11 @@ class PersonalPlaylistRepository(context: Context, private val fetcher: Playlist
     }
     suspend fun videos(query:VideoQuery=VideoQuery()):VideoPage {load();return videoData.page(query)}
     suspend fun videoPreview(query:VideoQuery):VideoPage {load();return videoData.page(query.copy(offset=0,limit=16),true)}
+    /** One extra result lets the grid request a second page only if there are more matches. */
+    internal suspend fun videoSearchPreview(query:VideoQuery):VideoPage {
+        load()
+        return videoData.page(query.copy(offset=0,limit=51,details=false),preview=true)
+    }
     internal val initialVideoVersion=videoData.initialVersion.asStateFlow()
     internal fun readyVideoSources(query:VideoQuery)=videoData.availableDuringBuild(query)
     internal fun initialVideos(query:VideoQuery)=videoData.initial(query)

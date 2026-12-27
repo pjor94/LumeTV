@@ -20,7 +20,17 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
     private val artwork:VideoArtworkRepository,var width:Int,private val fixedWidth:Boolean=true,
     var wide:Boolean=false,private val mayRestore:(String)->Boolean={true},private val choose:(VideoItem)->Unit,
     private val focus:(VideoItem)->Unit={},private val episodeRows:Boolean=false,
-    private val directResume:Boolean=false) : RecyclerView.Adapter<VideoPosterAdapter.Holder>() {
+    private val directResume:Boolean=false,
+    private val resumeAction:((VideoItem)->Unit)?=null,private val options:((VideoItem)->Unit)?=null,
+    private val episodeInfo:((VideoItem)->Unit)?=null) : RecyclerView.Adapter<VideoPosterAdapter.Holder>() {
+    private val ribbon = wide && fixedWidth && !episodeRows
+    // Nested shelves share one pool. Wide cards have a different view tree.
+    override fun getItemViewType(position:Int) = if (ribbon) 1 else 0
+    private fun heightDp()=when {
+        ribbon -> if(mobile) 130 else 118
+        wide -> width*9/16
+        else -> width*3/2
+    }
     var items:List<VideoItem> = emptyList()
     var loadingCount=0
     var catalog:ContinuousCatalog<VideoItem>?=null
@@ -29,7 +39,7 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
     init {setHasStableIds(true)}
     inner class Holder(val card:LinearLayout,val image:ImageView,val placeholder:LinearLayout,val title:TextView,
         val detail:TextView,val progress:ProgressBar,val frame:FrameLayout,val fallbackTitle:TextView?,
-        val playIcon:ImageView?,val episodeState:TextView?,val badge:TextView?):RecyclerView.ViewHolder(card) {
+        val playIcon:ImageView?,val episodeState:TextView?,val badge:TextView?,val info:View?):RecyclerView.ViewHolder(card) {
         var request:Job?=null;var key="";var imageBinding="";var boundItem:VideoItem?=null
         fun release(){
             request?.cancel();request=null;key="";imageBinding="";boundItem=null;image.setImageDrawable(null)
@@ -93,18 +103,23 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
             max=1000;progressTintList=ColorStateList.valueOf(TvStyle.accent);progressBackgroundTintList=ColorStateList.valueOf(TvStyle.raised);visibility=View.GONE
         }
         if(!episodeRows || mobile)frame.addView(progress,FrameLayout.LayoutParams(-1,context.dp(if(mobile)3 else 4),Gravity.BOTTOM))
-        val playIcon=if(!mobile && !episodeRows)ImageView(context).apply {
+        val playIcon=if(ribbon || episodeRows || directResume)ImageView(context).apply {
             setImageResource(R.drawable.ic_tv_video_play)
             setColorFilter(TvStyle.background)
-            setPadding(context.dp(6),context.dp(6),context.dp(6),context.dp(6))
-            background=TvStyle.rounded(TvStyle.white,context.dp(20).toFloat())
-            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            tag="video_card_play"
+            val touch=mobile && !episodeRows
+            val size=context.dp(if(touch)48 else if(episodeRows)24 else 36)
+            val pad=size/4
+            setPadding(pad,pad,pad,pad)
+            background=TvStyle.rounded(0xEEF4F6F9.toInt(),size/2f)
+            if(touch)TvStyle.buttonSemantics(this) else importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             visibility=View.GONE
-            frame.addView(this,FrameLayout.LayoutParams(context.dp(29),context.dp(29),Gravity.BOTTOM or Gravity.START).apply {
-                marginStart=context.dp(9);bottomMargin=context.dp(10)
+            frame.addView(this,FrameLayout.LayoutParams(size,size,Gravity.START or if(ribbon)Gravity.CENTER_VERTICAL else Gravity.BOTTOM).apply {
+                marginStart=context.dp(if(episodeRows)4 else 10)
+                if(!ribbon)bottomMargin=context.dp(6)
             })
         } else null
-        val height=if(wide)width*9/16 else width*3/2
+        val height=heightDp()
         card.addView(frame,LinearLayout.LayoutParams(if(episodeRows)context.dp(width) else -1,context.dp(height)))
         val title=TvStyle.text(context,"",if(mobile)14f else 16f,bold=true).apply {maxLines=2;minLines=2;ellipsize=TextUtils.TruncateAt.END}
         val detail=TvStyle.text(context,"",12f,TvStyle.muted).apply {maxLines=1;ellipsize=TextUtils.TruncateAt.END}
@@ -113,6 +128,9 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
         val episodeState=if(episodeRows)TvStyle.text(context,"",13f,TvStyle.muted).apply {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             maxLines=1
+        } else null
+        val info=if(episodeRows && mobile && episodeInfo!=null)TvVideoStyle.action(context,"",R.drawable.ic_tv_video_info,quiet=true){}.apply {
+            tag="video_episode_info"
         } else null
         if(episodeState!=null){
             val copy=LinearLayout(context).apply {
@@ -125,30 +143,53 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
                 addView(detail,LinearLayout.LayoutParams(-1,-2).apply {topMargin=context.dp(4)})
             }
             card.addView(copy,LinearLayout.LayoutParams(0,-2,1f).apply {marginStart=context.dp(13);marginEnd=context.dp(if(mobile)0 else 12)})
+            if(info!=null)card.addView(info,LinearLayout.LayoutParams(context.dp(48),context.dp(48)))
             if(!mobile)card.addView(LinearLayout(context).apply {
                 orientation=LinearLayout.VERTICAL;gravity=Gravity.END
                 addView(episodeState,LinearLayout.LayoutParams(-2,-2))
                 addView(progress,LinearLayout.LayoutParams(context.dp(88),context.dp(4)).apply {topMargin=context.dp(4)})
             },LinearLayout.LayoutParams(-2,-2))
+        }else if(ribbon){
+            detail.setTextColor(TvStyle.white)
+            detail.textSize=if(mobile)13f else 14f
+            title.textSize=if(mobile)16f else 18f
+            val copy=LinearLayout(context).apply {
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER_VERTICAL
+                background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(0xDE050A12.toInt(),0xBB050A12.toInt(),0x38050A12))
+                setPadding(context.dp(if(mobile)68 else 58),0,context.dp(10),0)
+                addView(title,LinearLayout.LayoutParams(-1,-2))
+                addView(detail,LinearLayout.LayoutParams(-1,-2).apply {topMargin=context.dp(4)})
+            }
+            frame.addView(copy,FrameLayout.LayoutParams(-1,-1))
+            playIcon?.bringToFront()
+            progress.bringToFront()
         }else{
             card.addView(title,LinearLayout.LayoutParams(-1,-2).apply {topMargin=context.dp(if(mobile)8 else 6);leftMargin=context.dp(4);rightMargin=context.dp(4)})
             card.addView(detail,LinearLayout.LayoutParams(-1,-2).apply {topMargin=context.dp(3);leftMargin=context.dp(4);rightMargin=context.dp(4)})
         }
-        return Holder(card,image,fallback,title,detail,progress,frame,fallbackTitle,playIcon,episodeState,badge)
+        return Holder(card,image,fallback,title,detail,progress,frame,fallbackTitle,playIcon,episodeState,badge,info)
     }
     override fun onBindViewHolder(holder:Holder,position:Int) {
         val value=item(position);catalog?.ensure(position)
-        val target=context.dp(if(wide)width else width*3/2)
+        val target=context.dp(if(wide)width else heightDp())
         val binding=value?.let {artwork.bindingKey(it,wide,target)}.orEmpty()
         val reload=value==null || holder.imageBinding!=binding
         if(reload)holder.release()
-        val height=context.dp(if(wide)width*9/16 else width*3/2);if(holder.frame.layoutParams.height!=height)holder.frame.layoutParams.height=height
+        val height=context.dp(heightDp());if(holder.frame.layoutParams.height!=height)holder.frame.layoutParams.height=height
         if(fixedWidth && holder.card.layoutParams.width!=context.dp(width))holder.card.layoutParams.width=context.dp(width)
+        if(episodeRows && holder.frame.layoutParams.width!=context.dp(width))holder.frame.layoutParams.width=context.dp(width)
         if(reload){holder.placeholder.visibility=View.VISIBLE;holder.image.visibility=View.INVISIBLE}
         if(value==null) {
             val failed=catalog?.failedAt(position)==true
             holder.title.text=if(failed)"Riprova a caricare" else "Caricamento…";holder.detail.text="";holder.progress.visibility=View.GONE
             holder.fallbackTitle?.text="";holder.episodeState?.text="";holder.playIcon?.visibility=View.GONE
+            holder.title.visibility=View.VISIBLE
+            holder.info?.visibility=View.GONE
+            holder.placeholder.background=null
+            holder.card.setOnLongClickListener(null)
+            holder.card.isLongClickable=false
             holder.badge?.visibility=View.GONE
             holder.card.contentDescription=holder.title.text
             holder.card.setOnClickListener {catalog?.retry(holder.bindingAdapterPosition)}
@@ -159,16 +200,22 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
             holder.key=value.key
             holder.title.text=if(episodeRows)value.episodeHeading() else value.displayTitle
             holder.title.minLines=if(wide)1 else 2
-            holder.fallbackTitle?.text=if(episodeRows)value.season?.let {s->value.episode?.let {"S$s E$it"}} ?: value.title else value.displayTitle
+            if(reload) {
+                holder.placeholder.background=videoPlaceholder(value.key)
+                holder.title.visibility=if(episodeRows || ribbon)View.VISIBLE else View.INVISIBLE
+            }
+            holder.fallbackTitle?.text=if(ribbon)"" else if(episodeRows)value.season?.let {s->value.episode?.let {"S$s E$it"}} ?: value.title else value.displayTitle
             holder.badge?.let {badge->
                 badge.text=value.posterBadge()
-                badge.visibility=if(badge.text.isNullOrBlank())View.GONE else View.VISIBLE
+                badge.visibility=if(ribbon || badge.text.isNullOrBlank())View.GONE else View.VISIBLE
             }
             val duration=value.watchedDuration.takeIf {it>0} ?: value.duration
             val episode=if(value.season!=null && value.episode!=null)"S${value.season} E${value.episode}" else ""
             val remaining=videoRemaining(value.resume,duration)
             holder.detail.text=when {
                 episodeRows->value.description
+                ribbon && episode.isNotBlank()->listOfNotNull(episode,remaining).joinToString(" · ")
+                ribbon && value.resume>0->remaining ?: "Riprendi da ${videoTime(value.resume)}"
                 value.isSeries->"${value.episodes} ${if(value.episodes==1)"episodio" else "episodi"}"
                 episode.isNotBlank()->when {
                     value.completed->"$episode · Visto"
@@ -178,8 +225,7 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
                 value.completed->"Visto"
                 value.resume>0 && !mobile && wide->"Riprendi · "+episode.ifBlank {remaining ?: videoTime(value.resume)}
                 value.resume>0->"Riprendi · ${videoTime(value.resume)}"
-                value.year!=null->value.year.toString()
-                else->""
+                else->listOfNotNull(value.year?.toString(),value.genres.firstOrNull()).joinToString(" · ")
             }
             if(episodeRows)holder.detail.visibility=if(holder.detail.text.isBlank())View.GONE else View.VISIBLE
             holder.episodeState?.text=when {
@@ -195,12 +241,25 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
                 holder.episodeState?.text?.toString().orEmpty(),holder.badge?.text?.toString()?.removePrefix("✓").orEmpty(),
                 "Nella mia lista".takeIf {value.saved}.orEmpty()).filter(String::isNotBlank).joinToString(", ")
             holder.card.isClickable=true;holder.card.setOnClickListener {choose(value)}
-            val resumeCard=!episodeRows && (wide || directResume) && value.resume>0
-            fun playIcon(focused:Boolean){holder.playIcon?.visibility=if(focused && resumeCard)View.VISIBLE else View.GONE}
-            playIcon(holder.card.isFocused)
+            val longAction=if(episodeRows)episodeInfo else options
+            if(longAction!=null)holder.card.setOnLongClickListener {longAction(value);true}
+            holder.info?.apply {
+                visibility=View.VISIBLE
+                contentDescription="Dettagli, ${holder.title.text}"
+                setOnClickListener {episodeInfo?.invoke(value)}
+            }
+            val playable=episodeRows || ribbon || directResume && value.resume>0
+            val verb=if(value.resume>0)"Riprendi" else "Guarda"
+            holder.playIcon?.apply {
+                visibility=if(playable)View.VISIBLE else View.GONE
+                if(mobile && !episodeRows && resumeAction!=null) {
+                    contentDescription="$verb, ${holder.title.text}"
+                    setOnClickListener {resumeAction.invoke(value)}
+                }
+            }
+            if(playable && (!mobile || episodeRows))holder.card.contentDescription="${holder.card.contentDescription}, $verb"
             holder.card.setOnFocusChangeListener {view,focused->
                 TvStyle.focusMotion(if(!mobile && !episodeRows)holder.frame else view,focused,if(episodeRows)1.012f else 1.035f)
-                playIcon(focused)
                 if(focused){restoreFocusKey=null;focus(value)}
             }
             holder.boundItem=value
@@ -210,8 +269,8 @@ internal class VideoPosterAdapter(private val context:Context,private val mobile
         }
         fun display(bitmap:android.graphics.Bitmap?){
             if(holder.key==value.key && holder.imageBinding==binding && bitmap!=null){
-                holder.image.scaleType=if(!mobile && wide && bitmap.width>=bitmap.height*1.3f)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
-                holder.image.setImageBitmap(bitmap);holder.image.visibility=View.VISIBLE;holder.placeholder.visibility=View.GONE
+                holder.image.scaleType=if(wide && bitmap.width>=bitmap.height*1.3f || !wide && bitmap.width*10 in bitmap.height*5..bitmap.height*8)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                holder.title.visibility=View.VISIBLE;holder.image.setImageBitmap(bitmap);holder.image.visibility=View.VISIBLE;holder.placeholder.visibility=View.GONE
             }
         }
         if(reload || holder.request==null && holder.image.visibility!=View.VISIBLE) {

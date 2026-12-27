@@ -35,7 +35,7 @@ internal class VideoCategoryPicker(
     private val orderingChanged: () -> Unit,
     private val choose: (VideoQuery) -> Unit
 ) {
-    private val title = if (genres) "Generi" else "Categorie"
+    private val title = if (genres) "Generi" else "Categorie della lista"
     private val current = if (genres) query.genre else query.group
     private val sources = repository.state.value.filter { it.id in repository.videoSources.value }
     private val panel = CatalogPanelStyle.column(activity, mobile, title) { host.back() }
@@ -63,7 +63,8 @@ internal class VideoCategoryPicker(
         showHidden=!showHidden
         filter()
     }.apply {visibility=View.GONE}
-    private val search = CatalogPanelStyle.search(activity, "Cerca in $title") { filter() }.apply {
+    private val search = CatalogPanelStyle.search(activity, if (genres) "Cerca un genere" else "Cerca una categoria",
+        fullWidthFocus = !mobile) { filter() }.apply {
         setOnEditorActionListener { _, action, event ->
             when {
                 action == EditorInfo.IME_ACTION_SEARCH -> { submitSearch(); true }
@@ -80,10 +81,6 @@ internal class VideoCategoryPicker(
                 true
             } else false
         }
-    }
-    private val confirm = MobileStyle.button(activity, "", true) { selected?.let { apply(it, selectedOrigin) } }.apply {
-        tag = "video_apply_category"
-        visibility = View.GONE
     }
     private fun sourceName(id: String): String {
         val source = sources.firstOrNull { it.id == id } ?: return "Lista non disponibile"
@@ -106,7 +103,6 @@ internal class VideoCategoryPicker(
         panel.addView(search, LinearLayout.LayoutParams(-1, activity.dp(48)))
         panel.addView(header, LinearLayout.LayoutParams(-1, -2))
         panel.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (mobile) panel.addView(confirm, LinearLayout.LayoutParams(-1, -2))
         val root = if (!mobile) panel else FrameLayout(activity).apply {
             setBackgroundColor(Color.argb(150, 0, 0, 0))
             setOnClickListener { host.back() }
@@ -179,17 +175,12 @@ internal class VideoCategoryPicker(
             val index = if (restore && !focusRequested) entries.indexOf(selected).coerceAtLeast(0) else 0
             if (focusRequested || restore && !mobile && !search.hasFocus() && selected != null) focusResult(index)
             else (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, 0)
-            updateConfirm()
         }
     }
 
-    private fun updateConfirm() {
-        val value = selected
-        confirm.visibility = if (value != null && value in entries) View.VISIBLE else View.GONE
-        if (value != null) confirm.text = "Mostra ${videoCount(selectedOrigin?.count ?: value.count)}"
-    }
-
     private fun apply(category: VideoCategory, origin: VideoCategoryOrigin? = null) {
+        (activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(search.windowToken, 0)
         order.visit(category.name)
         host.back()
         val next = when {
@@ -270,16 +261,7 @@ internal class VideoCategoryPicker(
             holder.label.bind(value.label, notes.joinToString(" · "))
             holder.label.isSelected = active
             if (mobile) holder.label.background = MobileStyle.ripple(activity, active)
-            holder.label.setOnClickListener {
-                if (!mobile) apply(value) else {
-                    val previous = entries.indexOf(selected)
-                    selected = value
-                    selectedOrigin = null
-                    if (previous >= 0) notifyItemChanged(previous)
-                    notifyItemChanged(position)
-                    updateConfirm()
-                }
-            }
+            holder.label.setOnClickListener { apply(value) }
             holder.more.contentDescription = "Opzioni per ${value.label}"
             holder.more.setOnClickListener { options(value) }
         }

@@ -93,6 +93,8 @@ L’apertura del selettore documenti segue le normali regole di riproduzione in 
 
 ## Video on demand
 
+Se usi la **0.16.0-beta.7**, vai ai [comandi di Video nella beta](#video-beta). Le istruzioni qui sotto descrivono la stabile **0.14.1**.
+
 Per ordinare i titoli, salvare una ricerca o spostare le raccolte della home consulta la [guida a Video](VIDEO-0.14.0.md). Per le categorie consentite ai bambini e la sincronizzazione tra dispositivi consulta la [guida ai profili](PROFILI-VIDEO.md).
 
 **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
@@ -116,6 +118,19 @@ Dalla pagina principale di **Video** cambia sezione con la barra inferiore. Nell
 **Segna come visto** cambia il comando in **Riguarda**. **Segna come non visto** azzera la posizione. **Rimuovi da Continua a guardare** nasconde il titolo e conserva il punto raggiunto. Puoi ripristinarlo con **Mostra in Continua a guardare**. Queste scelte sono indipendenti da **La mia lista**. Se il video non si avvia, Lume conserva il punto salvato anche dopo un tentativo di ripartire dall’inizio.
 
 La scheda della serie propone l’episodio in corso o il primo non visto. Nel player trovi **Episodio successivo**. A fine puntata scegli **Guarda il prossimo episodio** per avviarlo. Il passaggio è manuale e il timer di arresto continua a scorrere.
+
+<a id="video-beta"></a>
+
+### Comandi di Video nella 0.16.0-beta.7
+
+Sul titolo in evidenza tocca **Guarda** o **Riprendi** per avviare la visione. Usa **La mia lista** per salvare un film, **Segui** per seguire una serie o l’icona **ⓘ** per aprire i dettagli.
+
+- In **Continua a guardare** e **Prossima puntata** tocca **▶** per avviare subito il video. Tocca il resto della copertina per aprire la scheda. Tieni premuta la copertina per le azioni rapide, tra cui **Dall’inizio** se hai già iniziato la visione.
+- In **Esplora per categoria** tocca un gruppo o **Generi**. Anche in **Categorie della lista** basta un tocco sul nome per vedere i titoli. **Per te** propone titoli in base alle scelte del profilo attivo.
+- Dalla home tocca **Altro** e scorri la barra per trovare **Anno e altri filtri**, **Raccolte** e **Profili**. Nella griglia usa **Filtri** e **Ordina**.
+- Se cerchi in una raccolta, tocca la **×** accanto a **In …** per estendere la ricerca a tutti i video. **Torna a …** ripristina la raccolta. Scorri i comandi sopra i risultati per vedere le altre scelte. Per esempio, cerca `commedie anni 90` e tocca **Usa come filtri**. Se compare **Intendevi …?**, tocca il suggerimento per correggere il testo.
+
+Nella scheda di una serie scorri fino a **Stagioni ed episodi**, scegli la stagione e tocca la riga della puntata per guardarla o riprenderla. Tocca **ⓘ** accanto alla puntata per leggerne i dettagli. Nella scheda del titolo l’icona **Guarda sulla TV** permette di inviare proprio quella puntata al televisore collegato.
 
 ### Comandi durante la visione
 
