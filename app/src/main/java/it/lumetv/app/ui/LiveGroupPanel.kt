@@ -103,7 +103,7 @@ internal fun openLiveGroups(
                 if (name == selected) pick("")
             }
         }
-        dialog = AlertDialog.Builder(activity).setTitle(name)
+        dialog = navigationAlert(activity).setTitle(name)
             .setItems(items.map { it.first }.toTypedArray()) { _, index ->
                 items[index].second()
                 if (host.currentView === panel) reload()
@@ -131,7 +131,7 @@ internal fun openLiveGroups(
         modeButton = control(mode.label, 1.2f) {
             val choices = GroupList.entries
             val labels = arrayOf("Tutti i gruppi visibili","Fissati","Recenti","Nascosti")
-            dialog = AlertDialog.Builder(activity).setTitle("Mostra gruppi")
+            dialog = navigationAlert(activity).setTitle("Mostra gruppi")
                 .setSingleChoiceItems(labels,mode.ordinal) { d, index ->
                     d.dismiss()
                     showMode(choices[index])
@@ -140,7 +140,7 @@ internal fun openLiveGroups(
     }
     initialButton = control("A–Z", .75f) {
         val choices = listOf("Tutte le iniziali", "#") + ('A'..'Z').map { it.toString() }
-        dialog = AlertDialog.Builder(activity).setTitle("Iniziale del gruppo")
+        dialog = navigationAlert(activity).setTitle("Iniziale del gruppo")
             .setSingleChoiceItems(choices.toTypedArray(), choices.indexOf(initial).coerceAtLeast(0)) { d, index ->
                 d.dismiss()
                 initial = choices[index].takeIf { index > 0 }

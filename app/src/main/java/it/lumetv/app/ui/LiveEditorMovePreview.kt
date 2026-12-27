@@ -91,7 +91,7 @@ internal class LiveEditorMovePreview(
             grid.addView(line,LayoutParams(-1,-2))
         }
         form.addView(grid,LayoutParams(-1,-2))
-        val dialog=AlertDialog.Builder(activity)
+        val dialog=navigationAlert(activity)
             .setView(ScrollView(activity).apply {addView(form)})
             .setPositiveButton("Salva",null).setNegativeButton("Annulla",null)
             .setOnDismissListener {pending?.cancel()}.show()
@@ -115,7 +115,7 @@ internal class LiveEditorMovePreview(
         if(!mobile) {
             grid.isFocusable=true
             grid.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
-            grid.setOnClickListener {save.performClick()}
+            grid.setOnClickListener {save.callOnClick()}
             grid.setOnLongClickListener {enterPosition();true}
             grid.setOnKeyListener {_,code,event->
                 val amount=when(code){

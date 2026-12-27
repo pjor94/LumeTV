@@ -121,7 +121,7 @@ internal fun LiveEditor.numbering(source:String) {
                     val note=if(p.number in occupied && stored[p.id]?.number!=p.number)" · già assegnato" else ""
                     "${p.number} · ${p.name}"+(old?.takeIf {it!=p.number}?.let {" (ora $it)"} ?: "")+note
                 }.toTypedArray()
-                val window=AlertDialog.Builder(activity).setTitle("Anteprima italiana · ${names.size} canali")
+                val window=navigationAlert(activity).setTitle("Anteprima italiana · ${names.size} canali")
                     .setMultiChoiceItems(names,checked){_,i,value->checked[i]=value}
                     .setNegativeButton("Annulla",null).setPositiveButton("Applica",null).show()
                 window.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

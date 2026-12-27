@@ -411,7 +411,7 @@ internal class LiveEditor(
         pending?.cancel()
         pending=scope.launch {
             val job=coroutineContext[Job]
-            val wait=AlertDialog.Builder(activity).setMessage(message).setNegativeButton("Annulla",null)
+            val wait=navigationAlert(activity).setMessage(message).setNegativeButton("Annulla",null)
                 .setOnCancelListener {job?.cancel()}.create()
             val open=Runnable {
                 current {
@@ -431,20 +431,20 @@ internal class LiveEditor(
 
     internal fun options(title:String,items:List<Pair<String,()->Unit>>) {
         if(items.isEmpty()){notifyUser("Nessuna opzione disponibile");return}
-        AlertDialog.Builder(activity).setTitle(title).setItems(items.map {it.first}.toTypedArray()){_,index->
+        navigationAlert(activity).setTitle(title).setItems(items.map {it.first}.toTypedArray()){_,index->
             items[index].second()
         }.setNegativeButton("Annulla",null).show()
     }
 
     internal fun select(title:String,items:List<String>,index:Int,choose:(Int)->Unit) {
-        AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(items.toTypedArray(),index){d,selected->
+        navigationAlert(activity).setTitle(title).setSingleChoiceItems(items.toTypedArray(),index){d,selected->
             d.dismiss()
             choose(selected)
         }.setNegativeButton("Annulla",null).show()
     }
 
     internal fun confirm(title:String,message:String,positive:String,action:()->Unit) {
-        AlertDialog.Builder(activity).setTitle(title).setMessage(message)
+        navigationAlert(activity).setTitle(title).setMessage(message)
             .setPositiveButton(positive){_,_->action()}.setNegativeButton("Annulla",null).show()
     }
 
@@ -459,7 +459,7 @@ internal class LiveEditor(
             selectAll()
             minimumHeight=activity.dp(48)
         }
-        val dialog=AlertDialog.Builder(activity).setTitle(title).setView(field)
+        val dialog=navigationAlert(activity).setTitle(title).setView(field)
             .setNegativeButton("Annulla",null).setPositiveButton("Salva",null).apply {
                 if(restore)setNeutralButton("Originale"){_,_->save(null)}
             }.show()
@@ -474,7 +474,7 @@ internal class LiveEditor(
                 save(value)
             }
         }
-        field.setOnEditorActionListener {_,action,_ ->if(action==EditorInfo.IME_ACTION_DONE)ok.performClick() else false}
+        field.setOnEditorActionListener {_,action,_ ->if(action==EditorInfo.IME_ACTION_DONE)ok.performEditorClick() else false}
         field.requestFocus()
     }
 

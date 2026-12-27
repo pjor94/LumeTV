@@ -24,6 +24,7 @@ import it.lumetv.app.R
 import it.lumetv.app.data.SourceException
 import it.lumetv.app.ui.TvStyle
 import it.lumetv.app.ui.TvStyle.dp
+import it.lumetv.app.ui.navigationAlert
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -180,7 +181,7 @@ internal class UpdateController(
         val previousFocus = activity.currentFocus
         val title = if (info.prerelease) R.string.update_beta_title else R.string.update_available_title
         val description = if (info.prerelease) R.string.update_beta_message else R.string.update_available_message
-        val window = AlertDialog.Builder(activity).setTitle(title)
+        val window = navigationAlert(activity).setTitle(title)
             .setMessage(activity.getString(description, info.versionName, BuildConfig.VERSION_NAME))
             .setPositiveButton(R.string.update_open) { _, _ -> show() }
             .setNegativeButton(R.string.update_later, null).create()
@@ -231,7 +232,7 @@ internal class UpdateController(
         content.addView(TvStyle.text(activity, activity.getString(R.string.update_beta_help), 14f, TvStyle.muted)
             .apply { setPadding(0, 0, 0, activity.dp(8)) })
         val scroll = ScrollView(activity).apply { addView(content) }
-        val window = AlertDialog.Builder(activity).setTitle("Aggiornamenti").setView(scroll)
+        val window = navigationAlert(activity).setTitle("Aggiornamenti").setView(scroll)
             .setPositiveButton("Controlla ora", null).setNeutralButton("Controlla ora", null)
             .setNegativeButton("Chiudi") { _, _ -> cancel() }.create()
         dialog = window
@@ -305,7 +306,7 @@ internal class UpdateController(
             catch (_: ActivityNotFoundException) { message = "Il dispositivo non dispone di un programma per installare le APK."; show() }
             catch (_: SecurityException) { message = "L’installazione è bloccata dalle impostazioni del dispositivo."; show() }
         } else {
-            permissionDialog = AlertDialog.Builder(activity).setTitle("Consenti l’aggiornamento di Lume TV")
+            permissionDialog = navigationAlert(activity).setTitle("Consenti l’aggiornamento di Lume TV")
                 .setMessage("Nella schermata successiva consenti a Lume TV di installare app, poi torna qui per completare l’aggiornamento.")
                 .setPositiveButton("Apri impostazioni") { _, _ ->
                     dialog?.dismiss()

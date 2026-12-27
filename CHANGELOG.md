@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.0-beta.9 · Navigazione silenziosa su TV — 2026-12-27
+
+Nell’interfaccia TV di Lume TV, i suoni delle frecce e del tasto OK sono **disattivati per impostazione predefinita**, anche per chi aggiorna dalla beta.8.
+
+- In **Opzioni → Navigazione** puoi riattivare separatamente **Suoni di navigazione** e **Suono del tasto OK**. Le scelte hanno effetto immediato e restano salvate sulla TV dopo il riavvio.
+- Per sentire i clic riattivati, lascia abilitati anche i suoni di sistema sul dispositivo. Lume TV rispetta questa impostazione. Eventuali suoni prodotti direttamente dal televisore o dal telecomando dipendono dal modello.
+- Restano invariati l’audio di canali, radio e video, le animazioni di selezione e l’interfaccia smartphone. La modifica agisce sui controlli a schermo senza rileggere la lista o ricostruire gli indici.
+
+La beta include le ottimizzazioni dello spazio della beta.8. Per riceverla dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**.
+
 ## 0.15.0-beta.8 · Meno spazio per le liste Video su TV e smartphone — 2026-12-27
 
 Questa beta include le novità di Canali della beta.7. Per riceverla dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** su ciascun dispositivo.

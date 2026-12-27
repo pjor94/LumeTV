@@ -33,7 +33,7 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
         fun show(focus:View?=null,height:Int=560) {
             if(activity.isDestroyed || activity.isFinishing || !scope.isActive)return
             dialogs+=dialog
-            dialog.show()
+            dialog.withTvNavigation(activity).show()
             dialog.window?.apply {
                 setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 val config=activity.resources.configuration

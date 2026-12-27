@@ -99,6 +99,7 @@ internal class TrailerPlayerDialog(
             if(portrait!=portraitLayout)root.post {if(!closed)arrange(portrait)}
         }
         setContentView(root)
+        withTvNavigation(activity)
         window?.setLayout(-1,-1)
         window?.let { window ->
             WindowCompat.getInsetsController(window,root).apply {

@@ -376,8 +376,17 @@ class LiveChannelPanel(
         else if (focusedId != null && channels.items.none { it.id == focusedId }) focusChannel(currentId)
     }
 
-    private fun focusChannel(id: String?, anchor: Boolean = true) {
-        personalCatalog?.let {model->focusPosition(model.indexOf {it.id==id} ?: pendingCatalogFocus ?: model.anchor,anchor);return}
+    // Only completed, user-initiated moves need a click after an asynchronous layout.
+    private fun focusAfterLayout(row: View, movement: Int) {
+        if (row.requestFocus() && movement != 0) {
+            (context as? it.lumetv.app.TvActivity)?.navigationSounds?.playMove(
+                row.rootView, if (movement > 0) View.FOCUS_DOWN else View.FOCUS_UP
+            )
+        }
+    }
+
+    private fun focusChannel(id: String?, anchor: Boolean = true, movement: Int = 0) {
+        personalCatalog?.let {model->focusPosition(model.indexOf {it.id==id} ?: pendingCatalogFocus ?: model.anchor,anchor,movement);return}
         val generation = ++focusGeneration
         pendingFocusId = null
         if (channels.items.isEmpty()) {
@@ -398,14 +407,14 @@ class LiveChannelPanel(
         list.doOnNextLayout {
             if (isOpen && generation == focusGeneration) {
                 pendingFocusId = null
-                list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+                list.findViewHolderForAdapterPosition(position)?.itemView?.let { focusAfterLayout(it, movement) }
             }
         }
         if (anchor) layout.scrollToPositionWithOffset(position, context.dp(4))
         else layout.scrollToPosition(position)
     }
 
-    private fun focusPosition(value:Int,anchor:Boolean=true) {
+    private fun focusPosition(value:Int,anchor:Boolean=true,movement:Int=0) {
         if(channels.itemCount==0){selectedTab.requestFocus();return}
         val position=value.coerceIn(0,channels.itemCount-1)
         personalCatalog?.ensure(position);pendingCatalogFocus=position
@@ -415,7 +424,7 @@ class LiveChannelPanel(
             pendingCatalogFocus=null;it.itemView.requestFocus();return
         }
         list.doOnNextLayout {if(isOpen && generation==focusGeneration) {
-            list.findViewHolderForAdapterPosition(position)?.itemView?.let {pendingCatalogFocus=null;it.requestFocus()}
+            list.findViewHolderForAdapterPosition(position)?.itemView?.let {pendingCatalogFocus=null;focusAfterLayout(it,movement)}
         }}
         if(anchor)layout.scrollToPositionWithOffset(position,context.dp(4)) else layout.scrollToPosition(position)
     }
@@ -440,10 +449,11 @@ class LiveChannelPanel(
                 selectedTab.requestFocus()
             } else {
                 val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
+                val next = (rowPosition + direction).coerceIn(0, channels.itemCount - 1)
                 if (personalCatalog != null) {
                     scrollDirection = direction
-                    focusPosition((rowPosition + direction).coerceIn(0, channels.itemCount - 1), false)
-                } else focusChannel(channels.items[(rowPosition + direction).coerceIn(0, channels.items.lastIndex)].id, anchor = false)
+                    focusPosition(next, false, next - rowPosition)
+                } else focusChannel(channels.items[next].id, anchor = false, movement = next - rowPosition)
             }
             return true
         }

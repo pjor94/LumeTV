@@ -3,6 +3,7 @@ package it.lumetv.app.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,6 +22,7 @@ enum class TvOption(val label: String, val description: String) {
     CHANNELS("Canali e preferiti", "Riordina i preferiti di TV e radio. Nascondi i canali dal catalogo, dalla guida e dal cambio canale; ripristinali dalla vista Nascosti."),
     BACKUP("Backup e ripristino", "Crea un file protetto da password con liste, preferiti e riprese. Verifica l’anteprima e scegli i dati da recuperare mantenendo quelli già presenti."),
     INTERFACE("Interfaccia", "Scegli la disposizione TV o smartphone, oppure lascia il riconoscimento automatico."),
+    NAVIGATION("Navigazione", "Scegli se sentire un clic quando ti sposti con le frecce o premi OK sul telecomando."),
     ZAPPING("CH+/CH−", "Scegli se i tasti di cambio canale scorrono tutte le emittenti o soltanto i preferiti."),
     COMPANION("Collega telefono", "Apri Telecomando sul telefono e inquadra il QR per collegarti subito. Gestisci qui anche i telefoni autorizzati."),
     AURA("Collegamento con AURA", "Gestisci la condivisione di canali, preferiti e guida con AURA su questa TV."),
@@ -86,6 +88,11 @@ class TvOptionsView(context: Context, choose: (TvOption) -> Unit) : FrameLayout(
             rows[option] = Row(row)
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(2) })
         }
+        // ScrollView may consume Up to reveal the top padding instead of leaving the list.
+        rows.getValue(TvOption.PLAYLISTS).view.setOnKeyListener { _, key, event ->
+            key == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN &&
+                event.hasNoModifiers() && optionsTab?.requestFocus() == true
+        }
         showDescription(); linkFocus()
     }
 
@@ -94,6 +101,7 @@ class TvOptionsView(context: Context, choose: (TvOption) -> Unit) : FrameLayout(
             TvOption.METADATA to "Trama, cast e immagini da TMDB",
             TvOption.STORAGE to "Dimensioni delle liste e cache video",
             TvOption.BACKUP to "Liste, preferiti, riprese e preferenze",
+            TvOption.NAVIGATION to "Suoni delle frecce e del tasto OK",
             TvOption.ZAPPING to if (favoritesOnly) "Solo preferiti" else "Tutti i canali",
             TvOption.COMPANION to "Telecomando dal telefono sulla rete di casa",
             TvOption.AURA to if (auraAllowed) "Attivo" else "Non attivo",

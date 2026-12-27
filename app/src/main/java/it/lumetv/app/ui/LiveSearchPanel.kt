@@ -128,7 +128,7 @@ private class LiveSearchPanel(
     private fun choose(title:String, labels:List<String>, active:Int, onSelection:(Int)->Unit) {
         hideKeyboard()
         dialog?.dismiss()
-        dialog=AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(labels.toTypedArray(),active) { window,i->
+        dialog=navigationAlert(activity).setTitle(title).setSingleChoiceItems(labels.toTypedArray(),active) { window,i->
             window.dismiss()
             onSelection(i)
         }.setNegativeButton("Annulla",null).show()
@@ -263,7 +263,7 @@ private class LiveSearchPanel(
         filterAction.contentDescription="${filterAction.text} · $applied"
         if(active.size>1)filterSummary.setOnClickListener {
             dialog?.dismiss()
-            dialog=AlertDialog.Builder(activity).setTitle("Filtri per lista").setMessage(active.joinToString("\n"))
+            dialog=navigationAlert(activity).setTitle("Filtri per lista").setMessage(active.joinToString("\n"))
                 .setPositiveButton("Chiudi",null).show()
         } else filterSummary.setOnClickListener(null)
         filterSummary.isClickable=active.size>1
@@ -457,7 +457,7 @@ private class LiveSearchPanel(
             if(hit.start>System.currentTimeMillis()) {
                 val item=DiscoveryProgramme(hit.channel,Programme(hit.title,hit.start,hit.end))
                 val alert=if(reminders.contains(item))"Rimuovi avviso" else "Avvisami prima dell’inizio"
-                dialog=AlertDialog.Builder(activity).setTitle(hit.title)
+                dialog=navigationAlert(activity).setTitle(hit.title)
                     .setMessage("$label · $clock\nIl programma deve ancora iniziare.")
                     .setNeutralButton(alert) { _,_->
                         val saved=reminders.toggle(item,System.currentTimeMillis())

@@ -35,6 +35,10 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Navigazione silenziosa su TV nella 0.15.0-beta.9
+
+Nell’interfaccia TV i clic delle frecce e del tasto OK sono disattivati all’installazione e al primo aggiornamento. Per riattivarli separatamente vai in **Opzioni → Navigazione** e verifica che i suoni di sistema della TV siano attivi. Le scelte restano salvate sul dispositivo. L’audio dei contenuti e l’interfaccia smartphone rimangono invariati.
+
 ## Spazio per i video nella 0.15.0-beta.8
 
 Su TV e smartphone le nuove liste usano un archivio video compatto. Per ridurre lo spazio di quelle già salvate apri **Opzioni → Spazio utilizzato → Ottimizza spazio** da un profilo adulto. La stessa schermata mostra quanto occupa ogni lista e permette di regolare i limiti delle cache. Consulta la [guida allo spazio](docs/SPAZIO-0.15.0.md) per preparare l’aggiornamento su una TV con poca memoria.

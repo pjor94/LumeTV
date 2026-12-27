@@ -44,7 +44,7 @@ internal class VideoVersions(
         var job: Job? = null
         var picker: ContinuousPicker<VideoItem>? = null
         dialog.setOnDismissListener { job?.cancel(); picker?.close() }
-        dialog.show()
+        dialog.withTvNavigation(activity).show()
         val config = activity.resources.configuration
         dialog.window?.setLayout(activity.dp((config.screenWidthDp-24).coerceIn(200,640)),
             activity.dp((config.screenHeightDp-60).coerceIn(190,520)))

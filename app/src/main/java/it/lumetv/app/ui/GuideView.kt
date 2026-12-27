@@ -68,7 +68,7 @@ class GuideView(
     private val day=control("Giorno") {
         val today=java.time.LocalDate.now()
         val days=(-7..2).map {today.plusDays(it.toLong())}
-        android.app.AlertDialog.Builder(context).setTitle("Giorno della guida").setItems(days.map {it.format(DateTimeFormatter.ofPattern("EEE d MMM",Locale.ITALY))}.toTypedArray()) {_,index->
+        navigationAlert(context).setTitle("Giorno della guida").setItems(days.map {it.format(DateTimeFormatter.ofPattern("EEE d MMM",Locale.ITALY))}.toTypedArray()) {_,index->
             jump(days[index].atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
         }.setNegativeButton("Chiudi",null).show()
     }
@@ -397,7 +397,7 @@ class GuideView(
             }
         }
         dialog = details
-        details.show()
+        details.withTvNavigation(context).show()
         details.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             setLayout(context.dp(minOf(620, context.resources.configuration.screenWidthDp - 92)), -2)

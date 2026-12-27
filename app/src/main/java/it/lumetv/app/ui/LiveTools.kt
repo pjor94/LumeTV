@@ -196,7 +196,7 @@ internal fun showLivePosition(context: android.content.Context, total: Int, jump
         }
     }
     field.setOnEditorActionListener { _, action, _ ->
-        action == android.view.inputmethod.EditorInfo.IME_ACTION_GO && go.performClick()
+        action == android.view.inputmethod.EditorInfo.IME_ACTION_GO && go.performEditorClick()
     }
     field.requestFocus()
     return dialog

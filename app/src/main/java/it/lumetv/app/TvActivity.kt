@@ -1,6 +1,10 @@
 package it.lumetv.app
 
 import androidx.core.view.doOnPreDraw
+import it.lumetv.app.ui.TvNavigationPanel
+import it.lumetv.app.ui.TvNavigationSounds
+import it.lumetv.app.ui.navigationAlert
+import it.lumetv.app.ui.withTvNavigation
 import it.lumetv.app.ui.awaitLiveFrame
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -70,6 +74,8 @@ import java.util.Locale
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class TvActivity : ComponentActivity() {
+    internal lateinit var navigationSounds: TvNavigationSounds
+        private set
     private val handler = Handler(Looper.getMainLooper())
     private val http = HttpClient()
     private lateinit var repository: ChannelRepository
@@ -286,6 +292,7 @@ class TvActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        navigationSounds = TvNavigationSounds(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -720,7 +727,7 @@ class TvActivity : ComponentActivity() {
     private fun showIntegrationOptions() {
         val enabled = IntegrationStore.allowed(this)
         integrationDialog?.dismiss()
-        integrationDialog = android.app.AlertDialog.Builder(this).setTitle("Collegamento con AURA")
+        integrationDialog = navigationAlert(this).setTitle("Collegamento con AURA")
             .setMessage("Condividi con AURA i canali, i preferiti, la guida e l’ultimo canale guardato su questa TV. " +
                 "I dati sono comuni al dispositivo, non ai profili AURA. Puoi revocare il collegamento in qualsiasi momento da Opzioni.")
             .setPositiveButton(if (enabled) "Revoca collegamento" else "Consenti collegamento") { _, _ ->
@@ -749,7 +756,9 @@ class TvActivity : ComponentActivity() {
         val catalogInset = dp(if (narrowScreen) 28 else 46)
         val toolbarHeight = dp(if (shortScreen) 40 else 44)
         root = object : FrameLayout(this) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean = handleRemoteKey(event) || super.dispatchKeyEvent(event)
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean = navigationSounds.dispatch(window, event) {
+                handleRemoteKey(event) || super.dispatchKeyEvent(event)
+            }
         }.apply {
             setBackgroundColor(TvStyle.background); isFocusableInTouchMode = true
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -1154,7 +1163,7 @@ class TvActivity : ComponentActivity() {
         launchQueue.consume(true)
         // A pending numeric selection must not open a channel beneath the confirmation.
         handler.removeCallbacks(numberAction); digits = ""
-        exitDialog = android.app.AlertDialog.Builder(this)
+        exitDialog = navigationAlert(this)
             .setTitle(R.string.exit_app_title)
             .setMessage(R.string.exit_app_message)
             .setPositiveButton(R.string.exit_app) { _, _ ->
@@ -1233,6 +1242,7 @@ class TvActivity : ComponentActivity() {
                     .setData(android.net.Uri.parse("lumetv://$destination"))))
                 finish()
             })
+            TvOption.NAVIGATION -> TvNavigationPanel(this, navigationSounds).show()
             TvOption.ZAPPING -> showZappingOptions()
             TvOption.AURA -> showIntegrationOptions()
             TvOption.HOME -> homeSettings.show()
@@ -1243,6 +1253,7 @@ class TvActivity : ComponentActivity() {
     }
 
     private fun trackDialog(dialog: android.app.AlertDialog) {
+        dialog.withTvNavigation(this)
         catalogDialogs += dialog
         dialog.setOnDismissListener {
             catalogDialogs -= dialog
@@ -1748,7 +1759,7 @@ class TvActivity : ComponentActivity() {
     private fun moreLiveActions() {
         val labels=arrayOf("Gestisci canali", if(liveList)"Mostra griglia" else "Mostra elenco")
         trackDialog(android.app.AlertDialog.Builder(this).setTitle("Canali")
-            .setItems(labels) { _,which->if(which==0)editChannels.performClick() else viewButton.performClick() }
+            .setItems(labels) { _,which->if(which==0)editChannels.callOnClick() else viewButton.callOnClick() }
             .setNegativeButton("Annulla",null).show())
     }
 
@@ -2286,7 +2297,7 @@ class TvActivity : ComponentActivity() {
         val due = reminders.takeDue(available.keys, System.currentTimeMillis()) ?: return@launch
         val channel = available[due.channelId] ?: return@launch
         val start = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(due.start))
-        reminderDialog = android.app.AlertDialog.Builder(this@TvActivity)
+        reminderDialog = navigationAlert(this@TvActivity)
             .setTitle(R.string.discovery_reminder_title)
             .setMessage(getString(R.string.discovery_reminder_message, due.title, channel.name, start))
             .setPositiveButton(R.string.discovery_watch) { _, _ -> selectChannel(channel) }
@@ -2449,13 +2460,21 @@ class TvActivity : ComponentActivity() {
         val down=android.os.SystemClock.uptimeMillis()
         fun event(action:Int)=KeyEvent(down,android.os.SystemClock.uptimeMillis(),action,code,0,0,
             android.view.KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_VIRTUAL_HARD_KEY,android.view.InputDevice.SOURCE_DPAD)
-        val handled=if(dialog!=null)dialog.dispatchKeyEvent(event(KeyEvent.ACTION_DOWN)) else window.superDispatchKeyEvent(event(KeyEvent.ACTION_DOWN))
-        if(dialog!=null)dialog.dispatchKeyEvent(event(KeyEvent.ACTION_UP)) else window.superDispatchKeyEvent(event(KeyEvent.ACTION_UP))
+        val handled=if (dialog != null) dialog.window?.callback?.dispatchKeyEvent(event(KeyEvent.ACTION_DOWN)) == true
+            else window.superDispatchKeyEvent(event(KeyEvent.ACTION_DOWN))
+        if (dialog != null) dialog.window?.callback?.dispatchKeyEvent(event(KeyEvent.ACTION_UP))
+        else window.superDispatchKeyEvent(event(KeyEvent.ACTION_UP))
         if(!handled) {
             val direction=when(key){"up"->View.FOCUS_UP;"down"->View.FOCUS_DOWN;"left"->View.FOCUS_LEFT;"right"->View.FOCUS_RIGHT;else->null}
             // ViewRootImpl normally performs this after hardware input. Local dispatch deliberately
             // avoids that system input pipeline, so honor the focused view's own focusSearch here.
-            if(direction!=null)(dialog?.currentFocus ?: currentFocus)?.focusSearch(direction)?.requestFocusFromTouch()
+            if (direction != null) {
+                val focused = dialog?.currentFocus ?: currentFocus
+                val next = focused?.focusSearch(direction)
+                if (next != null && next !== focused && next.requestFocusFromTouch()) {
+                    navigationSounds.playMove(next.rootView, direction)
+                }
+            }
         }
     }
 

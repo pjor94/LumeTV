@@ -358,7 +358,7 @@ class DiscoveryView(
         val copy = TvStyle.text(context, item.programme.description.ifBlank { context.getString(R.string.discovery_no_description) }, 16f)
             .apply { setPadding(context.dp(24), context.dp(14), context.dp(24), context.dp(14)) }
         val scroll = ScrollView(context).apply { addView(copy); isFocusable = true }
-        dialog = AlertDialog.Builder(context).setTitle(item.programme.title)
+        dialog = navigationAlert(context).setTitle(item.programme.title)
             .setMessage("${item.channel.name} · ${time(item.programme.start)}–${time(item.programme.end)}")
             .setView(scroll).setPositiveButton(action.text) { _, _ -> activate(item) }
             .setNegativeButton(R.string.discovery_close, null).create().also { window ->

@@ -1,6 +1,5 @@
 package it.lumetv.app.ui
 
-import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -213,7 +212,7 @@ class OnDemandControls(context:Context,private val television:Boolean=true):Line
     private fun showChapters(){
         val values=state.chapters;if(values.isEmpty())return
         cancelSeek();menuOpen=true;removeCallbacks(hideControls)
-        AlertDialog.Builder(context).setTitle("Capitoli").setItems(values.map {clock(it.position)+"  "+it.title}.toTypedArray()){_,index->onSeek(values[index].position)}
+        navigationAlert(context).setTitle("Capitoli").setItems(values.map {clock(it.position)+"  "+it.title}.toTypedArray()){_,index->onSeek(values[index].position)}
             .setOnDismissListener {menuOpen=false;interact()}.show()
     }
     fun focusNextEpisode():Boolean {showControls();return next.isShown && next.requestFocus()}

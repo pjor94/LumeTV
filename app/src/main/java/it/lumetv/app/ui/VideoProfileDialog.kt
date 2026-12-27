@@ -27,10 +27,10 @@ import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
 
 /** Companion navigation must never grant itself consent or act behind a profile/PIN dialog. */
-internal class VideoProfileAlert(activity:ComponentActivity,title:String):
+internal class VideoProfileAlert(private val activity:ComponentActivity,title:String):
     AlertDialog.Builder(activity,android.R.style.Theme_Material_Dialog_Alert) {
     init {setTitle(title)}
-    override fun show():AlertDialog=super.show().also {window=WeakReference(it)}
+    override fun show():AlertDialog=super.show().withTvNavigation(activity).also {window=WeakReference(it)}
     companion object {
         private var window:WeakReference<AlertDialog>?=null
         val visible get()=window?.get()?.isShowing==true

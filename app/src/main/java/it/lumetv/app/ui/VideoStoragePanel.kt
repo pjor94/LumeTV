@@ -120,7 +120,7 @@ internal class VideoStoragePanel(
             if (it == VideoStorageProfile.AUTO) "Automatico · in base al dispositivo"
             else "${it.label} · ${it.limitMiB} MiB per cache"
         }
-        dialog = AlertDialog.Builder(activity).setTitle("Profilo di spazio")
+        dialog = navigationAlert(activity).setTitle("Profilo di spazio")
             .setSingleChoiceItems(rows.toTypedArray(), choices.indexOf(selected)) { window, i ->
                 window.dismiss()
                 val choice = choices[i]
@@ -135,7 +135,7 @@ internal class VideoStoragePanel(
     }
 
     private fun confirmClear() {
-        dialog = AlertDialog.Builder(activity).setTitle("Svuotare la cache video?")
+        dialog = navigationAlert(activity).setTitle("Svuotare la cache video?")
             .setMessage("Rimuove immagini e schede scaricate per tutti i profili. Torneranno disponibili online. Liste, preferiti, riprese e associazioni manuali restano salvati.")
             .setNegativeButton("Annulla", null)
             .setPositiveButton("Svuota") { _, _ ->
