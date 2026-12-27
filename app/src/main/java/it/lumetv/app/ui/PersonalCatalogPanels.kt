@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 internal class PersonalCatalogPanels(private val activity:ComponentActivity,private val scope:CoroutineScope,private val hostOverride:CatalogPanelHost?=null) {
     private val mobile=activity is it.lumetv.app.MobileActivity
     var watchOnTv:((Channel)->Unit)?=null
+    var tvLiveFilters:((String,()->Unit)->Unit)?=null
     var beforeTrailer:()->Unit={}
     private val host get()=hostOverride ?: CatalogPanelHost.get(activity)
     private var embedded:CatalogPanelHost?=null
@@ -47,7 +48,11 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
         if(restored?.getBoolean("video_parked")==true)target.park()
     }
     fun handleBack():Boolean {
-        if(host.isOpen){if(embedded==null && host.currentView===video?.view && video?.back()==true)return true;return host.back()}
+        if(host.isOpen){
+            if((host.currentView?.tag as? LiveSearchBack)?.restore?.invoke()==true)return true
+            if(embedded==null && host.currentView===video?.view && video?.back()==true)return true
+            return host.back()
+        }
         if(embedded?.isOpen==true){if(embedded?.currentView===video?.view && video?.back()==true)return true;return embedded?.back()==true}
         return false
     }
@@ -72,10 +77,13 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
     }
     fun liveGroup(repository:PersonalPlaylistRepository,query:PersonalCatalogQuery,choose:(String)->Unit) =
         openLiveGroups(activity,scope,host,repository,query,choose)
+    fun tvLiveGroups(repository:it.lumetv.app.data.ChannelRepository,source:String,
+        onChange:()->Unit={},choose:(String)->Unit) =
+        openTvLiveGroups(activity,scope,host,repository,source,onChange,choose)
     fun liveSearch(repository:it.lumetv.app.data.ChannelRepository, guide:it.lumetv.app.data.GuideRepository,
         reminders:it.lumetv.app.data.ProgrammeReminders, source:String, group:String?, initial:String,
         apply:(String,String?)->Unit, watch:(Channel)->Unit) =
-        openLiveSearch(activity,scope,host,repository,guide,reminders,source,group,initial,apply,watch)
+        openLiveSearch(activity,scope,host,repository,guide,reminders,source,group,initial,apply,watch,tvLiveFilters)
     fun group(repository:PersonalPlaylistRepository,query:it.lumetv.app.data.PersonalCatalogQuery,choose:(String)->Unit) {
         groupPicker(repository,query,"Scegli il gruppo","Tutti i gruppi",choose=choose)
     }

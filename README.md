@@ -35,6 +35,12 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Canali e Opzioni su Android TV nella 0.17.0-beta.7
+
+La [beta 0.17.0-beta.7](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0-beta.7) è disponibile per chi attiva **Partecipa al programma beta** in **Aggiornamenti**. Dopo l’aggiornamento su TV trovi questa voce in **Opzioni → App e aggiornamenti**.
+
+In **Canali → Vista** e in **Opzioni → Canali → Vista canali** scegli tra Griglia, Ora e Dopo e Per gruppi. **All’apertura** permette di iniziare dalla prima riga, ritrovare l’ultimo canale selezionato, andare ai preferiti o riprendere la diretta. La [guida alle nuove Opzioni TV](docs/GUIDA-ANDROID-TV.md#canali-e-opzioni-nella-beta-0170-beta7) spiega dove trovare i comandi e quali preferenze vengono conservate.
+
 ## Video su TV e smartphone nella 0.16.0-beta.7
 
 La [beta 0.16.0-beta.7](https://github.com/pjor94/LumeTV/releases/tag/v0.16.0-beta.7) aggiorna la home Video, la ricerca e le categorie. Riprendi con **OK** su TV o **Play** sul telefono. Nella scheda di una serie puoi avviare direttamente ogni puntata. Per partecipare attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**.

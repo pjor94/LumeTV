@@ -95,8 +95,16 @@ object VodDetectionInspection {
         fun edit(label:String,value:String)=main {visible().filterIsInstance<EditText>().single {it.contentDescription==label}.setText(value)}
         fun back()=main {activity.onBackPressedDispatcher.onBackPressed()}
         fun names()=io {repo.library(id,"",null).rows.map {it.name}.toSet()}
-        fun manage(){click("Opzioni");click("Le mie liste");click("Riconoscimento VOD")}
-        fun closeManagement(){main {all(content).filterIsInstance<PersonalPlaylistsScreen>().single().hide()};back()}
+        fun manage(){
+            click("Opzioni")
+            if(!mobile)click("Liste e spazio")
+            click("Le mie liste");click("Riconoscimento VOD")
+        }
+        fun closeManagement(){
+            main {all(content).filterIsInstance<PersonalPlaylistsScreen>().single().hide()}
+            back()
+            if(!mobile)back()
+        }
         await("migrated source is published"){repo.state.value.any {it.id==id}}
         verify("migration discovers explicit Kodi and provider VOD past the preview"){names()==setOf("Esplicito","Alias","Percorso","Episodio","Cartella","Dimensione","MarcatoKodi","DopoKodi")}
         verify("preview remains bounded and does not control Video availability"){repo.cached().size==200 && repo.cached().none {it.isVod} && repo.videoSources.value==setOf(id)}

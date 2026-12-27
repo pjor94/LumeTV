@@ -93,6 +93,7 @@ def main():
 
     def manager():
         click("Opzioni", description=args.mode == "phone")
+        if args.mode == "tv": click("Liste e spazio")
         d.wait("options page", lambda: any("Le mie liste:" in n.get("content-desc", "") for n in d.nodes()))
         click_contains("Le mie liste:", True)
         d.wait("personal sources page", lambda: "Aggiungi URL" in d.texts())
@@ -249,6 +250,7 @@ def main():
             (args.output / args.serial / "capture-focus.json").write_text(json.dumps({"postDeleteFocus": focused(), "checks": d.checks}, ensure_ascii=False, indent=2) + "\n")
             return
         click("Indietro"); d.key(4)
+        if args.mode == "tv": d.key(4)
         d.wait("source selector appears", lambda: "Lista: Catalogo Lume" in d.texts())
         click("Lista: Catalogo Lume"); click("Lista Test")
         d.wait("personal TV catalog is isolated", lambda: any("Personale Uno" in t for t in d.texts()) and not any("TV Test 1" in t or "Radio Personale" in t for t in d.texts()))

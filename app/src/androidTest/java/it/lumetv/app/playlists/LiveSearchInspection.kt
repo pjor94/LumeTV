@@ -17,6 +17,7 @@ import it.lumetv.app.data.ChannelRepository
 import it.lumetv.app.data.HttpClient
 import it.lumetv.app.data.liveGroupMatches
 import it.lumetv.app.data.searchableBuiltins
+import it.lumetv.app.ui.TvGroupPages
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ object LiveSearchInspection {
                 owner.javaClass.getDeclaredMethod(if(phone)"openLiveSearch" else "searchOptions").apply { isAccessible=true }.invoke(owner)
             }
             waitFor("panel") { edit()!=null && has("Appena iniziati") }
+            if(!phone)waitFor("voiceAndListFilters") { has("Voce") && (has("Filtri lista") || has("Filtri")) }
             capture("empty")
             val start=System.nanoTime()
             type("01")
@@ -97,6 +99,19 @@ object LiveSearchInspection {
             type("Sport Faro")
             waitFor("rareSearch") { has("200000 · Faro Sport") && !has("1 · Rai 1") }
             capture("rare")
+            if(!phone && ctx.resources.configuration.let { it.screenWidthDp>=830*it.fontScale }) {
+                main {
+                    val pane=checkNotNull(edit()).parent.parent as View
+                    check(views(pane).filterIsInstance<TextView>().first {it.text=="Tutte le liste"}.performClick())
+                }
+                waitFor("allLists") { !has("Filtri lista") && has("200000 · Faro Sport") }
+                type("01")
+                waitFor("numberAllLists") { has("1 · Rai 1") }
+                main {activity.onBackPressedDispatcher.onBackPressed()}
+                waitFor("originAndTextRestored") {
+                    has("Filtri lista") && edit()?.text.toString()=="Sport Faro" && has("200000 · Faro Sport")
+                }
+            }
             type("Gruppo 10")
             waitFor("groups") { has("Gruppo 10") && !has("200000 · Faro Sport") }
             capture("groups")
@@ -117,6 +132,33 @@ object LiveSearchInspection {
             // This check needs the actual bundled catalogue and radio assets.
             runBlocking(Dispatchers.IO) {
                 val channels=ChannelRepository(ctx,HttpClient())
+                if(!phone) {
+                    val checkpoint=prefs.edits.checkpoint(source.id)
+                    try {
+                        prefs.savePins(source.id,listOf("Gruppo 32","Gruppo 55"))
+                        prefs.hide(source.id,"Gruppo 33",true)
+                        prefs.saveTvGroupSlots(source.id,mapOf("Gruppo 90" to 53))
+                        val pages=TvGroupPages(channels,source.id)
+                        val (head,total)=pages.page(0,50)
+                        check(total==999 && head.take(2).map {it.first}==listOf("Gruppo 32","Gruppo 55"))
+                        val (tail,rest)=pages.page(50,50)
+                        val rows=(head+tail).map {it.first}
+                        check(total==rest && rows.size==100 && rows.distinct().size==100)
+                        check(rows[54]=="Gruppo 90" && "Gruppo 33" !in rows)
+                        check(pages.page(950,50).first.size==49)
+                        prefs.saveTvGroupSlots(source.id,emptyMap())
+                        prefs.setGroup(source.id,"Gruppo 88")
+                        val automatic=TvGroupPages(channels,source.id)
+                        val first=automatic.page(0,50).first
+                        check(first[2].first=="Gruppo 88")
+                        prefs.setGroup(source.id,"Gruppo 96")
+                        check(automatic.page(0,50).first==first)
+                        check(TvGroupPages(channels,source.id).page(0,50).first[2].first=="Gruppo 96")
+                        out.put("stableGroupPages",true)
+                    } finally {
+                        check(prefs.edits.undo(source.id,checkpoint,prefs.edits.checkpoint(source.id)))
+                    }
+                }
                 val before=channels.liveGroupMatches("builtin","",0,15).rows
                 val quality=channels.live.quality("builtin")
                 val market=channels.live.market("builtin")

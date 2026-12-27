@@ -111,6 +111,18 @@ class LivePreferences(context: Context) {
     fun pinned(source: String) = list(source, "pins")
     internal fun recentGroups(source: String) = list(source, "groups")
     internal fun hidden(source: String) = list(source, "hidden")
+    /** Only explicit moves, relative to the first unpinned group. Never snapshot the provider list. */
+    internal fun tvGroupSlots(source: String): Map<String, Int> {
+        val raw = prefs.getString(key(source, "tv_group_slots"), null) ?: return emptyMap()
+        return runCatching {
+            val json = JSONObject(raw)
+            json.keys().asSequence().associateWith { json.getInt(it) }.filterValues { it in 1..1_000_000 }
+        }.getOrDefault(emptyMap())
+    }
+    internal fun saveTvGroupSlots(source: String, positions: Map<String, Int>) {
+        prefs.edit().putString(key(source, "tv_group_slots"),
+            positions.takeIf { it.isNotEmpty() }?.let { JSONObject(it).toString() }).apply()
+    }
     internal fun savePins(source: String, names: List<String>) = save(source, "pins", names.distinct().take(50))
     internal fun hide(source: String, name: String, hide: Boolean) {
         val old = hidden(source)

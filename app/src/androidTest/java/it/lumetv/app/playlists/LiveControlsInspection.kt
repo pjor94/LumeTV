@@ -125,6 +125,11 @@ object LiveControlsInspection {
                 main { val button=field(owner,name) as View; check(button.isShown && button.performClick()){name} }
                 Thread.sleep(200)
             }
+            fun tvView(value: String) {
+                val tag = "tv_live_view_$value"
+                waitFor("choice$value") { shown().any { it.tag == tag } }
+                main { check(shown().single { it.tag == tag }.performClick()) }
+            }
             fun hasCount(n:Int)=shown().filterIsInstance<androidx.recyclerview.widget.RecyclerView>().any {it.adapter?.itemCount==n}
             fun modal()=(field(activity,"catalogDialogs") as Set<*>)
                 .filterIsInstance<android.app.AlertDialog>().single {it.isShowing}
@@ -184,6 +189,87 @@ object LiveControlsInspection {
                 }
                 waitFor("jumpToEnd") {shown().filterIsInstance<TextView>().any {"Faro Sport" in it.text}}
                 capture("jump")
+                if (!phone) {
+                    val liveGrid = main { field(activity, "grid") as androidx.recyclerview.widget.RecyclerView }
+                    val liveAdapter = main { liveGrid.adapter as it.lumetv.app.ui.ChannelAdapter }
+                    val selected = main { liveAdapter.channelAt(199999)!!.id }
+                    val catalog = main { liveAdapter.catalog!! }
+                    fun atEnd() = liveGrid.findViewHolderForAdapterPosition(199999)?.itemView?.hasFocus() == true &&
+                        liveAdapter.channelAt(199999)?.id == selected && liveAdapter.catalog === catalog &&
+                        catalog.size == 200000 && catalog.cachedRows in 1..600
+                    waitFor("focusedAtEnd", ::atEnd)
+                    clickField("viewButton")
+                    main { activity.onBackPressedDispatcher.onBackPressed() }
+                    check(main { liveAdapter.channelAt(199999)?.id == selected })
+                    val times = JSONArray()
+                    val draws = JSONArray()
+                    val rounds = args.getString("switchRounds")?.toIntOrNull()?.coerceIn(1, 20) ?: 1
+                    repeat(rounds) { round ->
+                        for (view in listOf("NOW_NEXT", "GROUPS", "GRID")) {
+                            clickField("viewButton")
+                            val tag = "tv_live_view_$view"
+                            waitFor("choice$view") { shown().any { it.tag == tag } }
+                            val frame = java.util.concurrent.CountDownLatch(1)
+                            var start = 0L
+                            var ready = 0L
+                            main {
+                                val choice = shown().single { it.tag == tag }
+                                liveGrid.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                                    override fun onPreDraw(): Boolean {
+                                        if (atEnd()) {
+                                            liveGrid.viewTreeObserver.removeOnPreDrawListener(this)
+                                            ready = System.nanoTime()
+                                            frame.countDown()
+                                        }
+                                        return true
+                                    }
+                                })
+                                start = System.nanoTime()
+                                check(choice.performClick())
+                            }
+                            check(frame.await(5, java.util.concurrent.TimeUnit.SECONDS)) { "View $view never regained focus" }
+                            draws.put((ready-start) / 1000000.0)
+                            runner.waitForIdleSync()
+                            waitFor("keepEnd$view", ::atEnd)
+                            times.put((System.nanoTime()-start) / 1000000.0)
+                            if (view == "GROUPS" && round == 0) {
+                                waitFor("groupRail") { shown().any { it.tag == "tv_live_groups" } }
+                                capture("rail")
+                                runner.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
+                                waitFor("groupFocus") { shown().any { it.tag == "tv_live_groups" && it.hasFocus() } }
+                                runner.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+                                waitFor("leaveGroup", ::atEnd)
+                            }
+                        }
+                    }
+                    o.put("layoutSelectableMs", draws)
+                    o.put("layoutIdleMs", times)
+                    // The settings route must use the same choice, including confirmation of the
+                    // already active view. No second catalogue and no phantom click on playback.
+                    main { check(shown().single { it.tag == "Opzioni" }.performClick()) }
+                    waitFor("settingsVisible") { shown().any { it.tag == "tv_option_VIEW" } }
+                    main { check(shown().single { it.tag == "tv_option_VIEW" }.performClick()) }
+                    tvView("GRID")
+                    waitFor("settingsFocusEnd", ::atEnd)
+                    // Visit both sides of page boundaries after the starting blocks were evicted.
+                    if (args.getString("edges") == "true") {
+                        for (number in listOf(1, 199, 200, 201, 399, 400, 401, 150001, 200000)) {
+                            clickField("sortButton")
+                            main { check(modal().getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick()) }
+                            Thread.sleep(250)
+                            main {
+                                val dialog = modal()
+                                views(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText(number.toString())
+                                check(dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick())
+                            }
+                            waitFor("position$number") {
+                                liveGrid.findViewHolderForAdapterPosition(number - 1)?.itemView?.hasFocus() == true &&
+                                    liveAdapter.channelAt(number - 1)?.displayNumber == number &&
+                                    liveAdapter.catalog === catalog && catalog.cachedRows in 1..600
+                            }
+                        }
+                    }
+                }
                 showFilters()
                 clickField("groupButton")
                 waitFor("groupLoaded") { shown().any {it.contentDescription=="Gruppo 1" && it.isClickable} }
@@ -191,7 +277,12 @@ object LiveControlsInspection {
                 waitFor("groupSelected") { prefs.group(source)=="Gruppo 1" && hasCount(200) }
                 showFilters()
                 clickField(if(phone)"compactButton" else "viewButton")
-                waitFor("compactMode") { field(owner,if(phone)"compactRows" else "liveList")==true && hasCount(200) }
+                if (!phone) tvView("NOW_NEXT")
+                waitFor("compactMode") {
+                    val compact = if (phone) field(owner,"compactRows") == true
+                        else ctx.getSharedPreferences("lume",0).getString("tv_live_view",null) == "NOW_NEXT"
+                    compact && hasCount(200)
+                }
                 Thread.sleep(200)
                 capture("compact")
                 showFilters()
@@ -236,7 +327,8 @@ object LiveControlsInspection {
                 prefs.setGroup(source,null)
                 prefs.selectGroupForZap(source,null)
                 ctx.getSharedPreferences("live_channels",0).edit().commit()
-                ctx.getSharedPreferences(if(phone)"mobile_channels" else "lume",0).edit().putBoolean(if(phone)"compact" else "tv_live_list",false).commit()
+                if (phone) ctx.getSharedPreferences("mobile_channels",0).edit().putBoolean("compact", false).commit()
+                else ctx.getSharedPreferences("lume",0).edit().remove("tv_live_view").putBoolean("tv_live_list",false).commit()
             }
             return o
         }

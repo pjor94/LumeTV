@@ -86,7 +86,8 @@ internal class LiveTools(
         if(locks.hasLocks(source))ask {editor.show(source,group)} else editor.show(source,group)
     }
     fun edit(channel:Channel,group:String?) {
-        if(locks.locked(channel))ask {editor.edit(channel,group)} else editor.edit(channel,group)
+        val open = { editor.edit(channel,group,quick=!editor.mobile) }
+        if(locks.locked(channel))ask(ok=open) else open()
     }
     fun variants(channel:Channel) {
         if(locks.locked(channel))ask {editor.variants(channel)} else editor.variants(channel)

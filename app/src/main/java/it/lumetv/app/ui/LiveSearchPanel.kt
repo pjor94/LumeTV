@@ -1,7 +1,10 @@
 package it.lumetv.app.ui
 
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -11,6 +14,8 @@ import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.MobileActivity
@@ -50,9 +55,12 @@ internal fun openLiveSearch(
     repository:ChannelRepository, guide:GuideRepository, reminders:ProgrammeReminders,
     source:String, group:String?, initial:String,
     apply:(String,String?)->Unit, watch:(Channel)->Unit,
+    editFilters:((String,()->Unit)->Unit)?=null,
 ) {
-    LiveSearchPanel(activity,scope,host,repository,guide,reminders,source,group,apply,watch).show(initial)
+    LiveSearchPanel(activity,scope,host,repository,guide,reminders,source,group,apply,watch,editFilters).show(initial)
 }
+
+internal class LiveSearchBack(val restore:()->Boolean)
 
 private enum class Matches(val label:String,val time:LiveTimeFilter?=null) {
     ALL("Tutto"), CHANNELS("Canali"), GROUPS("Gruppi"),
@@ -62,15 +70,19 @@ private enum class Matches(val label:String,val time:LiveTimeFilter?=null) {
 }
 
 private data class SearchScope(val source:String?,val group:String?=null)
+private data class SearchStep(val scope:SearchScope,val type:Matches,val text:String,
+    val exact:Boolean,val ignoreFilters:Boolean,val offset:Int,val instant:Long)
 
 private class LiveSearchPanel(
     private val activity:ComponentActivity, private val scope:CoroutineScope, private val host:CatalogPanelHost,
     private val repository:ChannelRepository, private val guide:GuideRepository,
     private val reminders:ProgrammeReminders, private val origin:String, private val originalGroup:String?,
     private val applyToCatalog:(String,String?)->Unit, private val watch:(Channel)->Unit,
+    private val editFilters:((String,()->Unit)->Unit)?,
 ) {
     private val mobile=activity is MobileActivity
-    private val panel=CatalogPanelStyle.column(activity,mobile,"Cerca in Canali"){host.back()}
+    private val compact=activity.resources.configuration.let { it.screenWidthDp<830*it.fontScale }
+    private val panel=CatalogPanelStyle.column(activity,mobile,"Cerca in Canali"){if(!restorePrevious())host.back()}
     private val rowHeight=activity.dp(48)
     private val results=LiveSearchList(mobile)
     private val list=RecyclerView(activity).apply {
@@ -78,10 +90,18 @@ private class LiveSearchPanel(
         adapter=results
         itemAnimator=null
     }
-    private val search=CatalogPanelStyle.search(activity,"Canale, gruppo o programma") { refresh(typing=true) }
+    private var restoring=false
+    private val previous=ArrayDeque<SearchStep>()
+    private var voiceLauncher:ActivityResultLauncher<Intent>?=null
+    private val search=CatalogPanelStyle.search(activity,"Canale, gruppo o programma",fullWidthFocus=!mobile) {
+        if(!restoring)refresh(typing=true)
+    }
     private val clear=button("Cancella"){ search.setText("");search.requestFocus() }
     private val scopeButton=button("Lista"){ changeScope() }
     private val typeButton=button("Tutto"){ chooseType() }
+    private var allLists:TextView?=null
+    private var recentButton:TextView?=null
+    private var listFilters:TextView?=null
     private var ignoreFilters=false
     private var anyGuide=false
     private val filterAction=button("Cerca senza filtri") {
@@ -125,6 +145,53 @@ private class LiveSearchPanel(
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(search.windowToken,0)
     }
+    // Keep only small navigation snapshots. Each return reuses the bounded query, never old rows.
+    private fun keepStep() {
+        if(mobile)return
+        val step=SearchStep(selected,mode,term(),byNumber,ignoreFilters,offset,at)
+        if(step==previous.lastOrNull())return
+        if(previous.size==12)previous.removeFirst()
+        previous.addLast(step)
+    }
+
+    private fun restorePrevious():Boolean {
+        val step=previous.removeLastOrNull() ?: return false
+        hideKeyboard()
+        selected=step.scope
+        mode=step.type
+        byNumber=step.exact
+        ignoreFilters=step.ignoreFilters
+        offset=step.offset
+        at=step.instant
+        restoring=true
+        try {fill(step.text)} finally {restoring=false}
+        refresh(paging=true)
+        return true
+    }
+
+    private fun voice() {
+        hideKeyboard()
+        try {
+            val launcher=voiceLauncher ?: activity.activityResultRegistry.register("live_channel_voice",
+                ActivityResultContracts.StartActivityForResult()) { result->
+                if(host.currentView!==panel || !host.isOpen || result.resultCode!=android.app.Activity.RESULT_OK)return@register
+                result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                    ?.trim()?.takeIf(String::isNotBlank)?.let { fill(it.take(300)) }
+            }.also {voiceLauncher=it}
+            launcher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT,"Nome del canale, gruppo o programma"))
+        } catch (_:ActivityNotFoundException) {
+            voiceUnavailable()
+        } catch (_:SecurityException) {
+            voiceUnavailable()
+        }
+    }
+
+    private fun voiceUnavailable() {
+        Toast.makeText(activity,"Ricerca vocale non disponibile. Usa la tastiera.",Toast.LENGTH_SHORT).show()
+        search.requestFocus()
+    }
     private fun choose(title:String, labels:List<String>, active:Int, onSelection:(Int)->Unit) {
         hideKeyboard()
         dialog?.dismiss()
@@ -143,9 +210,17 @@ private class LiveSearchPanel(
             choices[SearchScope(id)]=if(id==selected.source && selected.group!=null)"$name · Tutti i gruppi" else name
         }
         choose("Dove cercare",choices.values.toList(),choices.keys.indexOf(selected)) { i->
-            selected=choices.keys.elementAt(i)
-            refresh()
+            selectScope(choices.keys.elementAt(i))
         }
+    }
+
+    private fun selectScope(next:SearchScope) {
+        if(next==selected)return
+        keepStep()
+        hideKeyboard()
+        selected=next
+        if(!mobile)search.requestFocus()
+        refresh()
     }
 
     private fun chooseType() {
@@ -153,7 +228,8 @@ private class LiveSearchPanel(
         choose("Cosa cerchi?",choices.map { it.label },choices.indexOf(mode)) { i-> switch(choices[i]) }
     }
 
-    private fun switch(next:Matches,source:String?=selected.source,page:Int=0,exact:Boolean=byNumber) {
+    private fun switch(next:Matches,source:String?=selected.source,page:Int=0,exact:Boolean=byNumber,expand:Boolean=false) {
+        if(expand)keepStep()
         hideKeyboard()
         selected=if(source==selected.source)selected else SearchScope(source)
         mode=next
@@ -166,11 +242,43 @@ private class LiveSearchPanel(
         val input=LinearLayout(activity)
         input.addView(search,LayoutParams(0,rowHeight,1f))
         input.addView(clear,LayoutParams(-2,rowHeight))
+        if(!mobile) {
+            panel.tag=LiveSearchBack(::restorePrevious)
+            fun action(label:String,click:()->Unit) = button(label,click).apply {
+                setPadding(activity.dp(12),0,activity.dp(12),0)
+                input.addView(this,LayoutParams(-2,rowHeight))
+            }
+            action("Voce",::voice)
+            if(!compact) {
+                recentButton=action("Recenti") {
+                    val terms=repository.live.history(origin)
+                    if(terms.isNotEmpty())choose("Ricerche recenti",terms,-1) { index->
+                        keepStep()
+                        fill(terms[index])
+                    }
+                }
+                allLists=action("Tutte le liste") {selectScope(SearchScope(null))}
+            }
+            if(editFilters!=null)listFilters=action(if(compact)"Filtri" else "Filtri lista") {
+                selected.source?.let { id ->
+                    hideKeyboard()
+                    editFilters.invoke(id) {
+                        if(host.currentView===panel && host.isOpen) {
+                            ignoreFilters=false
+                            refresh()
+                        }
+                    }
+                }
+            }
+        }
         panel.addView(input)
         val options=LinearLayout(activity)
         if(!mobile) {
-            for(value in listOf(Matches.ALL,Matches.CHANNELS,Matches.GROUPS,Matches.NOW,Matches.NEXT)) {
+            val shortcuts=if(compact) listOf(Matches.ALL,Matches.CHANNELS,Matches.GROUPS)
+                else listOf(Matches.ALL,Matches.CHANNELS,Matches.GROUPS,Matches.NOW,Matches.NEXT)
+            for(value in shortcuts) {
                 val control=button(value.label){ switch(value) }
+                control.setPadding(activity.dp(10),0,activity.dp(10),0)
                 options.addView(control,LayoutParams(-2,rowHeight))
                 quick[value]=control
             }
@@ -192,6 +300,8 @@ private class LiveSearchPanel(
         host.push(panel) {
             generation++
             job?.cancel()
+            voiceLauncher?.unregister()
+            panel.tag=null
             dialog?.dismiss()
             list.adapter=null
         }
@@ -215,6 +325,7 @@ private class LiveSearchPanel(
             applyToCatalog("",name)
         } else {
             // Search across lists without replacing the user's selected list on return.
+            keepStep()
             hideKeyboard()
             selected=SearchScope(source,name)
             mode=Matches.CHANNELS
@@ -279,6 +390,13 @@ private class LiveSearchPanel(
         if(!paging) { at=System.currentTimeMillis();offset=0 }
         val numeric=liveNumber(text)
         val exact=byNumber && numeric!=null
+        recentButton?.visibility=if(repository.live.history(origin).isNotEmpty())View.VISIBLE else View.GONE
+        allLists?.visibility=if(sources.size>1 && selected.source!=null)View.VISIBLE else View.GONE
+        listFilters?.apply {
+            val id=selected.source
+            visibility=if(id==null)View.GONE else View.VISIBLE
+            contentDescription=id?.let { "Qualità e lingua della lista · ${sourceName(it)}" }
+        }
         clear.visibility=if(search.length()==0)View.GONE else View.VISIBLE
         quick.forEach { (type,button)->TvStyle.setButtonSelected(button,type==mode) }
         typeButton.text=when {
@@ -331,7 +449,7 @@ private class LiveSearchPanel(
                         }
                     }
                     if(kind==Matches.CHANNELS) {
-                        if(exact)results.append(LiveResult("Cerca anche nel nome","Mostra le corrispondenze con «$text»"){switch(Matches.ALL,exact=false)})
+                        if(exact)results.append(LiveResult("Cerca anche nel nome","Mostra le corrispondenze con «$text»"){switch(Matches.ALL,exact=false,expand=true)})
                         if(!any && !exact && text.length>=3 && !errors) {
                             try { suggest(text) }
                             catch(cancelled:CancellationException) { throw cancelled }
@@ -357,12 +475,10 @@ private class LiveSearchPanel(
                 }
                 if(!any || text.isNotEmpty()) {
                     if(selected.group!=null)results.append(LiveResult("Cerca in tutti i gruppi") {
-                        selected=SearchScope(selected.source)
-                        refresh()
+                        selectScope(SearchScope(selected.source))
                     })
                     if(selected.source!=null && sources.size>1)results.append(LiveResult("Cerca in tutte le liste") {
-                        selected=SearchScope(null)
-                        refresh()
+                        selectScope(SearchScope(null))
                     })
                 }
             } catch(cancelled:CancellationException) {
@@ -386,7 +502,7 @@ private class LiveSearchPanel(
             }
             liveSuggestions(text,history.asSequence()+sample.asSequence())
         }
-        for(value in suggestions)results.append(LiveResult("Forse cercavi «$value»?"){fill(value)})
+        for(value in suggestions)results.append(LiveResult("Forse cercavi «$value»?"){keepStep();fill(value)})
     }
 
     private fun guideMessage():String {
@@ -442,7 +558,7 @@ private class LiveSearchPanel(
             if(skip>0)add(LiveResult("Risultati precedenti") {switch(kind,id,(skip-size).coerceAtLeast(0))})
             addAll(rows)
             if(page.more)add(LiveResult(if(preview)"Mostra altri risultati" else "Risultati successivi",kind.label+prefix){
-                switch(kind,id,if(preview)0 else skip+size)
+                switch(kind,id,if(preview)0 else skip+size,expand=preview)
             })
         }
     }

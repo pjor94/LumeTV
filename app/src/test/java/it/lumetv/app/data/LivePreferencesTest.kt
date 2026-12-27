@@ -110,4 +110,23 @@ class LivePreferencesTest {
         assertEquals("id1",live.rows(input,source).single().id)
         assertEquals("id2",live.rows(input.drop(1),source).single().id)
     }
+
+    @Test fun tvGroupPositionsSurviveRenameButAreLocalAndNotPartOfChannelQueries() {
+        val before=live.query(query)
+        live.saveTvGroupSlots(source,mapOf("Sport" to 4500,"Cinema" to 1))
+        assertEquals(before,live.query(query))
+        assertEquals(mapOf("Sport" to 4500,"Cinema" to 1), LivePreferences(app).tvGroupSlots(source))
+        assertTrue(live.tvGroupSlots("other").isEmpty())
+        val initial=live.edits.checkpoint(source)
+        live.edits.renameGroup(source,"Sport","Calcio")
+        val renamed=live.edits.checkpoint(source)
+        assertEquals(mapOf("Calcio" to 4500,"Cinema" to 1), live.tvGroupSlots(source))
+        assertTrue(live.edits.undo(source,initial,renamed))
+        assertEquals(mapOf("Sport" to 4500,"Cinema" to 1), live.tvGroupSlots(source))
+        live.edits.reset(source)
+        assertTrue(live.tvGroupSlots(source).isEmpty())
+        live.saveTvGroupSlots(source,mapOf("A" to 9))
+        live.remove(source)
+        assertTrue(live.tvGroupSlots(source).isEmpty())
+    }
 }

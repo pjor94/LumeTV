@@ -212,6 +212,7 @@ def main():
         d.wait("catalog or manager visible", lambda: "Aggiungi URL" in d.texts() or any(n.get("text")=="Opzioni" or n.get("content-desc")=="Opzioni" for n in d.nodes()))
         if "Aggiungi URL" in d.texts(): return
         click("Opzioni", description=args.mode == "phone")
+        if args.mode == "tv": click("Liste e spazio")
         d.wait("options ready", lambda: any(n.get("content-desc", "").startswith("Le mie liste:") for n in d.nodes()))
         click("Le mie liste:", description=True, contains=True)
         d.wait("personal manager ready", lambda: "Aggiungi URL" in d.texts())

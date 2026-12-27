@@ -99,6 +99,11 @@ internal class LiveEditor(
         page?.let { it.group=group;it.reload() }
     }
 
+    internal fun groupsUpdated() {
+        page?.let { if(it.group in live.hidden(it.source))applyGroup(null) }
+        refreshHost(null)
+    }
+
     private inner class Page(var source:String,var group:String?) {
         val panel=CatalogPanelStyle.column(activity,mobile,"Gestisci canali") { host.back() }
         val controls=LinearLayout(activity).apply { gravity=Gravity.CENTER_VERTICAL }
@@ -319,6 +324,12 @@ internal class LiveEditor(
             editing=null
             val items=mutableListOf<Pair<String,()->Unit>>()
             items+="Ordina canali" to {order(source,group)}
+            if(!mobile)manageFavorites?.let { open ->
+                items+="Preferiti e nascosti TV e radio" to {
+                    host.back()
+                    open()
+                }
+            }
             items+="Crea gruppo" to {createGroup(source)}
             items+="Gestisci gruppi" to {manageGroups(source)}
             items+="Numerazione italiana" to {numbering(source)}
@@ -345,7 +356,7 @@ internal class LiveEditor(
 
     }
 
-    fun edit(channel:Channel,group:String?=null) {
+    fun edit(channel:Channel,group:String?=null,quick:Boolean=false) {
         if(channel.isVod || channel.isRadio)return
         editing=channel
         val source=channel.sourceId
@@ -369,6 +380,7 @@ internal class LiveEditor(
             }){repository.toggleFavorite(channel)}
         }
         items+="Sposta canale" to {move(channel,scopeGroup,false)}
+        val shortcuts=if(quick)items.toMutableList().also {items.clear()} else null
         items+="Assegna numero" to {assign(channel)}
         items+="Rinomina" to {
             input("Nome del canale",channel.name,160,false,current.name!=null){text->
@@ -377,7 +389,8 @@ internal class LiveEditor(
         }
         items+="Fissa in cima" to {move(channel,scopeGroup,true)}
         items+="Gruppi personali" to {membership(channel)}
-        items+="Varianti e qualità" to {manageVariants(channel)}
+        val primary=shortcuts ?: items
+        primary+="Varianti e qualità" to {manageVariants(channel)}
         items+=(if(locks.channelLocked(channel))"Rimuovi blocco con PIN" else "Blocca con PIN") to {lock(channel)}
         items+="Nascondi canale" to {
             confirm("Nascondere ${channel.name}?","Puoi ripristinarlo da Gestisci canali → Strumenti → Canali nascosti.","Nascondi"){
@@ -390,8 +403,9 @@ internal class LiveEditor(
                 save("Canale ripristinato"){edits.reset(source,id)}
             }
         }
-        if(undo?.source==editorKey(source))items+="Annulla ultima modifica" to ::undoLast
-        options(channel.name,items)
+        if(shortcuts!=null)shortcuts+="Altre azioni" to {options(channel.name,items)}
+        if(undo?.source==editorKey(source))primary+="Annulla ultima modifica" to ::undoLast
+        options(channel.name,primary)
     }
 
     fun variants(channel:Channel) {

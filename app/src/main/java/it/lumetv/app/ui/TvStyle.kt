@@ -14,6 +14,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.TextView
+import it.lumetv.app.TvActivity
 
 object TvStyle {
     val background = Color.rgb(10, 11, 14)
@@ -50,9 +51,11 @@ object TvStyle {
         includeFontPadding = false
         if (size >= 28f) letterSpacing = -0.035f
     }
-    internal fun animationsEnabled(context: Context): Boolean =
-        if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
+    internal fun animationsEnabled(context: Context): Boolean {
+        if ((context as? TvActivity)?.reduceNavigationMotion == true) return false
+        return if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
         else Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
 
     fun focusMotion(view: View, focused: Boolean, scale: Float = 1.04f) {
         // Retarget the current presentation rather than queueing focus animations.

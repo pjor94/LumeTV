@@ -36,23 +36,35 @@ internal class TvChannelDetails(
     openPlayback: () -> Unit,
     playbackActions: () -> Unit,
 ) : LinearLayout(context) {
+    private var live = TvChannelLayout()
+    internal fun applyLivePreferences(prefs: TvLivePreferences) {
+        live = TvChannelLayout(prefs)
+    }
+
     private val configuration = resources.configuration
     private val compact = configuration.screenHeightDp < 450
     private val narrow = configuration.screenWidthDp < 740
     private val largeText = configuration.fontScale > 1.15f
     private val tightSpacing = compact || largeText
+    private val iconSchedule = narrow || largeText
+    private val logoSize = context.dp(if (compact) 24 else 34)
+    private val buttonHeight = context.dp(if (compact) 39 else 43)
+    private val buttonWidth = context.dp(if (narrow) 38 else 44)
+    private val topInset = context.dp(if (compact) 4 else 10)
+    private val actionGap = context.dp(if (compact) 5 else if (largeText) 7 else 12)
+    private var contentHeight = context.dp(configuration.screenHeightDp)
     private val time = SimpleDateFormat("HH:mm", Locale.ITALY)
     private var selection: Channel? = null
     private var playing: Channel? = null
     private var artworkId: String? = null
     private val detail = LinearLayout(context).apply { orientation = VERTICAL }
     private val identityLogo = ChannelLogoView(context, logos, compact = true, fallbackIcon = true)
-    private val identity = label(14f, TvStyle.white, bold = true).apply {
+    private val identity = label(if (narrow) 14f else 16f, TvStyle.white, bold = true).apply {
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val group = label(12f, TvStyle.accent).apply { tag = "tv_channel_group" }
-    private val synopsis = label(if (narrow) 12f else 14f).apply {
+    private val group = label(13f, TvStyle.accent).apply { tag = "tv_channel_group" }
+    private val synopsis = label(if (narrow) 12f else 14f, 0xFFBEC9D9.toInt()).apply {
         tag = "tv_channel_synopsis"
         setLineSpacing(context.dp(2).toFloat(), 1f)
         maxLines = if (tightSpacing) 2 else 4
@@ -64,7 +76,7 @@ internal class TvChannelDetails(
         else -> 26f
     }, lines = if (tightSpacing) 2 else 3).apply { tag = "tv_channel_programme" }
     private val interval = label(if (narrow) 12f else 13f, bold = true).apply { fontFeatureSettings = "tnum" }
-    private val remaining = label(if (narrow) 11f else 12f).apply { gravity = Gravity.END }
+    private val remaining = label(if (narrow) 12f else 13f, TvStyle.accent).apply { gravity = Gravity.END }
     private val timing = row().apply {
         addView(interval, LayoutParams(0, -2, 1f))
         addView(remaining, LayoutParams(-2, -2).apply { marginStart = context.dp(5) })
@@ -76,11 +88,11 @@ internal class TvChannelDetails(
         progressBackgroundTintList = ColorStateList.valueOf(0x3CB4C9E2)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val nextTitle = label(if (narrow) 11f else 12f, TvStyle.white, bold = true).apply { tag = "tv_channel_next" }
-    private val nextTime = label(11f).apply { fontFeatureSettings = "tnum"; isVisible = !compact }
+    private val nextTitle = label(if (narrow) 12f else 13f, TvStyle.white, bold = true).apply { tag = "tv_channel_next" }
+    private val nextTime = label(12f).apply { fontFeatureSettings = "tnum" }
     private val nextRow = row().apply {
         gravity = Gravity.TOP
-        addView(label(if (narrow) 11f else 12f).apply { setText(R.string.tv_channel_next) },
+        addView(label(if (narrow) 11f else 12f, TvStyle.accent).apply { setText(R.string.tv_channel_next) },
             LayoutParams(-2, -2).apply { marginEnd = context.dp(if (narrow) 6 else 10) })
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
@@ -90,7 +102,7 @@ internal class TvChannelDetails(
     }
     private val watch = action("Guarda", R.drawable.ic_tv_video_play, primary = true) { selection?.let(watchChannel) }
     private val schedule = action(
-        if (narrow) "" else "Palinsesto", R.drawable.ic_mobile_guide
+        if (iconSchedule) "" else "Guida", R.drawable.ic_mobile_guide
     ) { selection?.let(showSchedule) }.apply { tag = "tv_channel_schedule" }
     private val favorite = action("", R.drawable.ic_mobile_heart) { selection?.let(toggleFavorite) }
 
@@ -160,7 +172,6 @@ internal class TvChannelDetails(
             bottomMargin = context.dp(7)
         })
 
-        val logoSize = context.dp(if (compact) 20 else 29)
         detail.addView(row().apply {
             addView(identityLogo, LayoutParams(logoSize, logoSize).apply { marginEnd = context.dp(8) })
             addView(identity, LayoutParams(0, -2, 1f))
@@ -174,15 +185,13 @@ internal class TvChannelDetails(
         detail.addView(row().apply {
             clipChildren = false
             addView(watch, LayoutParams(0, -2, 1f))
-            val iconWidth = context.dp(if (narrow) 38 else 44)
             val spacing = context.dp(if (narrow) 5 else 8)
-            val scheduleWeight = if (narrow) 0f else if (largeText) 1.2f else 1f
-            addView(schedule, LayoutParams(if (narrow) iconWidth else 0, -2, scheduleWeight).apply {
+            addView(schedule, LayoutParams(if (iconSchedule) buttonWidth else 0, -2, if (iconSchedule) 0f else .9f).apply {
                 marginStart = spacing
             })
-            addView(favorite, LayoutParams(iconWidth, -2).apply { marginStart = spacing })
-        }, detailParams(if (compact) 5 else if (largeText) 7 else 12))
-        addView(detail, detailParams(if (compact) 4 else 11))
+            addView(favorite, LayoutParams(buttonWidth, -2).apply { marginStart = spacing })
+        }, LayoutParams(-1, -2).apply { topMargin = actionGap })
+        addView(detail, LayoutParams(-1, -2).apply { topMargin = topInset })
         bindPlayback(PlaybackSnapshot())
     }
 
@@ -192,48 +201,85 @@ internal class TvChannelDetails(
         }
         selection = channel
         detail.isVisible = channel != null
-        val programme = window.current
-        val upcoming = window.next
-        val number = channel?.displayNumber?.let { "%02d".format(Locale.ITALY, it) }
+        val guideVisible = live.programmes != TvLiveProgrammes.HIDDEN
+        val programme = window.current.takeIf { guideVisible }
+        val upcoming = window.next.takeIf { guideVisible }
+        val number = live.number(channel?.displayNumber).takeIf { it.isNotEmpty() }
         val category = channel?.groups?.firstOrNull() ?: channel?.group?.takeIf(String::isNotBlank)
         identity.text = if (programme == null)
             listOfNotNull(number?.let { "Canale $it" }, category).joinToString(" · ").ifBlank { "In diretta" }
         else listOfNotNull(number, channel?.name).joinToString(" · ")
-        group.text = if (programme == null) "" else category.orEmpty()
+        group.text = if (programme == null) "" else listOfNotNull("In onda", category).joinToString(" · ")
         title.text = programme?.title ?: channel?.name.orEmpty()
         synopsis.text = when {
+            !guideVisible -> ""
             programme != null -> programme.description.trim().take(500)
             upcoming != null -> "Programma in onda non indicato"
-            else -> guideFeedback ?: "Palinsesto non disponibile per questo canale."
+            guideFeedback != null -> guideFeedback
+            live.programmes == TvLiveProgrammes.ALWAYS -> "Palinsesto non disponibile per questo canale."
+            else -> ""
         }
-        updateLayout()
         timing.isVisible = programme != null
         interval.text = programme?.let { formatTime(it.start) + "–" + formatTime(it.end) }.orEmpty()
         remaining.text = programme?.let {
-            window.remainingMinutes.toString() + if (narrow) " min" else " min alla fine"
+            window.remainingMinutes.toString() + if (narrow || largeText) " min" else " min alla fine"
         }.orEmpty()
         progress.isVisible = programme != null
         progress.progress = window.progress
-        nextRow.isVisible = upcoming != null
         nextTitle.text = upcoming?.title.orEmpty()
         nextTitle.contentDescription = upcoming?.let { it.title + ", " + formatTime(it.start) + "–" + formatTime(it.end) }
         nextTime.text = upcoming?.let { formatTime(it.start) + "–" + formatTime(it.end) }.orEmpty()
         watch.contentDescription = channel?.let { "Guarda " + it.name }
+        if (schedule.hasFocus() && programme == null && upcoming == null) watch.requestFocus()
         schedule.isVisible = programme != null || upcoming != null
         schedule.contentDescription = channel?.let { "Palinsesto di " + it.name }
         favorite.isSelected = isFavorite
-        favorite.compoundDrawablesRelative[0]?.setTint(if (isFavorite) TvStyle.accent else TvStyle.white)
         favorite.contentDescription = if (isFavorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti"
+        updateLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val available = MeasureSpec.getSize(heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && contentHeight != available) {
+            contentHeight = available
+            updateLayout()
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun updateLayout() {
         val idle = playing == null
+        if (idle && preview.hasFocus() && watch.isShown) watch.requestFocus()
         preview.isVisible = !idle
-        group.isVisible = idle && !tightSpacing && group.text.isNotBlank()
-        synopsis.isVisible = idle && !compact && synopsis.text.isNotBlank()
-        val lines = if (idle) { if (tightSpacing) 2 else 3 } else if (tightSpacing) 1 else 2
+        // Search, the keyboard and larger fonts reduce space. Keep the primary action reachable
+        // and trim the least important copy first, without changing the playback surface.
+        val headerLines = if (idle && !tightSpacing) 2 else 1
+        if (identity.maxLines != headerLines) identity.maxLines = headerLines
+        var space = contentHeight - buttonHeight - actionGap - topInset -
+            maxOf(logoSize, identity.lineHeight * headerLines) - context.dp(6)
+        if (!idle) space -= minOf(contentHeight / 3, context.dp(118))
+        if (timing.isVisible) space -= interval.lineHeight + context.dp(15)
+        val maxTitle = if (idle) { if (tightSpacing) 2 else 3 } else if (tightSpacing) 1 else 2
+        val lines = (space / title.lineHeight.coerceAtLeast(1)).coerceIn(1, maxTitle)
         if (title.maxLines != lines) title.maxLines = lines
-        if (nextTitle.maxLines != lines.coerceAtMost(2)) nextTitle.maxLines = lines.coerceAtMost(2)
+        space -= title.lineHeight * lines
+
+        val nextGap = context.dp(if (compact) 4 else if (largeText) 6 else 10)
+        nextRow.isVisible = nextTitle.text.isNotBlank() && space >= nextGap + nextTitle.lineHeight
+        if (nextRow.isVisible) {
+            space -= nextGap + nextTitle.lineHeight
+            val nextLines = if (space >= nextTitle.lineHeight && !tightSpacing) 2 else 1
+            if (nextTitle.maxLines != nextLines) nextTitle.maxLines = nextLines
+            if (nextLines == 2) space -= nextTitle.lineHeight
+            nextTime.isVisible = !compact && space >= nextTime.lineHeight + context.dp(2)
+            if (nextTime.isVisible) space -= nextTime.lineHeight + context.dp(2)
+        }
+
+        group.isVisible = idle && !tightSpacing && group.text.isNotBlank() && space >= group.lineHeight + context.dp(5)
+        if (group.isVisible) space -= group.lineHeight + context.dp(5)
+        val summaryLines = ((space - context.dp(10)) / synopsis.lineHeight.coerceAtLeast(1)).coerceAtMost(4)
+        synopsis.isVisible = idle && synopsis.text.isNotBlank() && summaryLines > 0
+        if (synopsis.isVisible && synopsis.maxLines != summaryLines) synopsis.maxLines = summaryLines
     }
 
     fun focusActions(): Boolean = if (watch.isShown) watch.requestFocus() else preview.requestFocus()
@@ -242,8 +288,9 @@ internal class TvChannelDetails(
 
     fun bindPlayback(state: PlaybackSnapshot) {
         val channel = state.channel
+        val previewChanged = preview.isVisible != (channel != null)
         playing = channel
-        updateLayout()
+        if (previewChanged) updateLayout()
         val video = channel != null && !state.audioOnly && !channel.isRadio && state.error == null
         playerSlot.visibility = if (video) VISIBLE else INVISIBLE
         placeholder.isVisible = channel != null && (!video || !state.ready)
@@ -295,15 +342,44 @@ internal class TvChannelDetails(
         }
 
     private fun action(label: String, icon: Int, primary: Boolean = false, choose: () -> Unit) =
-        TvVideoStyle.action(context, label, icon, primary, choose = choose).apply {
+        TvVideoStyle.action(context, label, icon, choose = choose).apply {
             textSize = if (narrow) 12f else 13f
-            minHeight = context.dp(if (compact) 39 else 43)
+            minHeight = buttonHeight
             minWidth = 0
-            val inset = context.dp(if (narrow) 4 else 7)
+            val iconSize = context.dp(if (narrow) 15 else 18)
+            val inset = if (label.isEmpty()) (buttonWidth - iconSize) / 2 else context.dp(if (narrow) 4 else 6)
             setPadding(inset, 0, inset, 0)
-            compoundDrawablePadding = context.dp(if (narrow) 4 else 6)
-            if (narrow) compoundDrawablesRelative[0]?.setBounds(0, 0, context.dp(15), context.dp(15))
+            compoundDrawablePadding = if (label.isEmpty()) 0 else context.dp(if (narrow) 4 else 6)
             ellipsize = TextUtils.TruncateAt.END
+            val colors = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_selected), intArrayOf()),
+                intArrayOf(TvStyle.background, TvStyle.accent, TvStyle.white)
+            )
+            setTextColor(colors)
+            compoundDrawablesRelative[0]?.apply {
+                setBounds(0, 0, iconSize, iconSize)
+                setTintList(colors)
+            }
+            if (label.isNotEmpty()) {
+                // Centre the icon and text together when Guarda expands into the guide slot.
+                val contentWidth = iconSize + compoundDrawablePadding + paint.measureText(label) + context.dp(2)
+                addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                    val width = right - left
+                    if (width != oldRight - oldLeft) {
+                        val margin = ((width - contentWidth) / 2).toInt().coerceAtLeast(inset)
+                        if (paddingLeft != margin) setPadding(margin, 0, margin, 0)
+                    }
+                }
+            }
+            // Only the focused control is white, whether focus is in the grid or here.
+            val radius = context.dp(10).toFloat()
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused, android.R.attr.state_pressed),
+                    TvStyle.rounded(TvStyle.pressed, radius))
+                addState(intArrayOf(android.R.attr.state_focused),
+                    TvStyle.rounded(TvStyle.white, radius, TvStyle.accent, context.dp(2)))
+                addState(intArrayOf(), TvStyle.rounded(if (primary) 0xFF304560.toInt() else 0xFF242C38.toInt(), radius))
+            }
         }
 
     private fun formatTime(value: Long): String = time.format(Date(value))

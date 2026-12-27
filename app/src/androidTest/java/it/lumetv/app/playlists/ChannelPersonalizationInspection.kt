@@ -96,7 +96,7 @@ object ChannelPersonalizationInspection {
                 all(content).filterIsInstance<TextView>().any {it.isShown && it.text.toString()=="Strumenti"}
             }
             click(content,"Preferiti")
-        } else {click(content,"Opzioni");click(content,"Canali e preferiti")}
+        } else {click(content,"Opzioni");click(content,"Preferiti e nascosti")}
         editor=main {field("channelManagement") as ChannelManagementScreen}
         editorReady(3)
         verify("management rows occupy the full list width"){list().findViewHolderForAdapterPosition(0)?.itemView?.width==list().width-list().paddingLeft-list().paddingRight}
@@ -169,7 +169,7 @@ object ChannelPersonalizationInspection {
         main {search.setText("")};click(editor,"Preferiti");editorReady(3)
         capture("04-final-editor")
         back();await("closing management restores the catalog or options"){!editor.isShowing}
-        if(!mobile)back()
+        if(!mobile){back();back()}
         if(mobile) {
             main {context.startActivity(Intent(context,MobileActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("lumetv://favorites")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
             await("legacy favorites deep link remains available and highlights Canali"){

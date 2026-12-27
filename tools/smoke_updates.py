@@ -281,6 +281,7 @@ def main():
         key(4)
         passed("Il ritorno dal controllo manuale non duplica il popup", TITLE not in texts())
         click("Opzioni")
+        if args.mode == "tv": click("Interfaccia e telecomando")
         click("Interfaccia")
         click("Smartphone" if args.mode == "tv" else "TV")
         wait_for("Cambio interfaccia", lambda items: "Canali" in texts(items))
@@ -326,6 +327,8 @@ def main():
                  n.get("resource-id") == PACKAGE + ":id/tv_options" for n in items))
         passed("Il popup attende anche la chiusura della pagina Opzioni", TITLE not in texts())
         key(4)
+        if args.mode == "tv" and any(n.get("resource-id") == PACKAGE + ":id/tv_options" for n in nodes()):
+            key(4)
         wait_for("Avviso dopo la finestra", lambda items: TITLE in texts(items))
         passed("L’avviso in attesa compare alla chiusura dell’altra finestra")
         click("Più tardi")

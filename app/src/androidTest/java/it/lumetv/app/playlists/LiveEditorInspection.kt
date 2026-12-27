@@ -119,7 +119,7 @@ object LiveEditorInspection {
         }
         fun editor(){
             wait("Catalogo"){visible("Canale nazion")}
-            if(phone)click("Filtri")
+            if(phone)click("Filtri") else click("Altro")
             click("Gestisci canali")
             wait("Editor"){visible("Strumenti") && visible("Rai 1")}
         }
@@ -162,6 +162,8 @@ object LiveEditorInspection {
             key(KeyEvent.KEYCODE_DPAD_LEFT)
             button("Lista")
             for(label in listOf("Gruppi","Ordina")){key(KeyEvent.KEYCODE_DPAD_RIGHT);button(label)}
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            focus("Vista") { it.tag == "tv_live_view" }
             key(KeyEvent.KEYCODE_DPAD_RIGHT)
             val more=button("Gestisci","Altro")=="Altro"
             key(KeyEvent.KEYCODE_DPAD_CENTER)

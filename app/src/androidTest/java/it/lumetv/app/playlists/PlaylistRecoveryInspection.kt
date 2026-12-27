@@ -60,7 +60,9 @@ object PlaylistRecoveryInspection {
         }
         fun click(label:String){await("action $label is reachable"){main {visible().lastOrNull {matches(it,label)}?.let {if(!mobile)it.requestFocus();it.performClick();true}==true}}}
         fun edit(label:String,value:String)=main {visible().filterIsInstance<EditText>().single {it.contentDescription==label}.setText(value)}
-        click("Opzioni");click("Le mie liste");click("Aggiungi URL")
+        click("Opzioni")
+        if(!mobile)click("Liste e spazio")
+        click("Le mie liste");click("Aggiungi URL")
         edit("Nome della lista","Recupero importazione");edit("Indirizzo HTTP o HTTPS della lista","$root/${if(compatibility)"compatibility" else "recovery"}.m3u")
         click("Consenti HTTP per questa lista");click("Verifica lista")
         await("preview contains all valid entries"){text("$expected voci importabili") && text("Importa lista")}

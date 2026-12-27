@@ -4,9 +4,44 @@ La TV, fatta semplice. Lume TV porta le dirette italiane su Android TV e Google 
 
 Questa guida descrive l’interfaccia per telecomando. Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
 
-Questa guida descrive **Lume TV 0.14.1**, con liste personali, libreria Video, canali nella Home dei launcher, radio, anteprima durante la navigazione e pagina Opzioni con menu superiore. Le versioni fino alla 0.5.3 comprendono soltanto la UI TV e non hanno la scelta dell’interfaccia.
+La prima sezione descrive le novità di **Lume TV 0.17.0-beta.7**. Il resto della guida si riferisce alla versione stabile **0.14.1**.
 
 [Download e installazione](../README.md#distribuzione-e-installazione) · [Tutte le guide](GUIDA-UTENTE.md) · [Torna al progetto](../README.md) · [Novità](../CHANGELOG.md)
+
+## Canali e Opzioni nella beta 0.17.0-beta.7
+
+Apri **Canali → Vista** o **Opzioni → Canali → Vista canali**. Usa le frecce per vedere le anteprime. Premi **OK** per confermare oppure **Indietro** per annullare. Se apri il selettore da Canali, dopo la conferma il telecomando torna sul canale che stavi sfogliando.
+
+| Vista | Come usarla |
+| --- | --- |
+| Griglia | Scorri le tessere con le frecce. Le colonne si adattano alle dimensioni e al testo impostato sulla TV. |
+| Ora e Dopo | Confronta il programma in corso e il successivo quando la guida è disponibile. |
+| Per gruppi | In **Tutti** premi **Sinistra** per entrare nella colonna dei gruppi. Scorri con **Su/Giù** e conferma con **OK**. **Destra** o **Indietro** ti riportano ai canali. Senza gruppi visibili resta l’elenco compatto. |
+
+La vista è una preferenza di questa TV. Al primo avvio trovi la Griglia. Se nella versione precedente avevi scelto Elenco, trovi Ora e Dopo. La scelta non modifica l’ordine dei canali, la lista del fornitore o il formato dei backup.
+
+### Ritrovare un canale
+
+- In **Opzioni → Canali → All’apertura**, scegli **Ultimo canale selezionato** per tornare alla riga che stavi sfogliando e decidere quando avviare la visione. Le altre scelte sono **Prima riga**, **Preferiti** e **Riprendi la diretta**, che conserva il comportamento di avvio precedente.
+- Per raggiungere un punto di una lista lunga apri **Ordina → Vai alla posizione**. La posizione dipende dall’ordinamento. Il numero che digiti sul telecomando rimane valido anche se nascondi la numerazione.
+- **Cerca** filtra i canali per nome o numero. Da **Altro → Ricerca completa** puoi cercare anche gruppi e programmi, provare la voce o estendere la ricerca a tutte le liste. La ricerca vocale richiede il riconoscimento vocale sulla TV. I programmi richiedono una guida disponibile.
+- Apri **Gruppi** e tieni premuto **OK** su una voce per fissarla, spostarla o nasconderla. I gruppi fissati restano in alto. Dopo il primo spostamento manuale, i gruppi visitati non cambiano più l’ordine e rimangono disponibili in **Recenti**.
+- Per modificare un canale tieni premuto **OK** sulla sua tessera. Per lavorare su tutta la lista apri **Altro → Gestisci canali** o **Opzioni → Canali → Ordine e gruppi**. Per riordinare i preferiti e ripristinare canali nascosti apri **Preferiti e nascosti**.
+
+### Orientarsi nelle Opzioni
+
+Seleziona la sezione a sinistra con **Su/Giù**. Entra con **Destra** o **OK**. A destra trovi le impostazioni e il valore attuale. Premi **Sinistra** o **Indietro** per risalire. Quando una diretta è attiva, puoi raggiungere l’anteprima dalla colonna delle impostazioni.
+
+| Sezione | Voci |
+| --- | --- |
+| Canali | Vista canali, All’apertura, CH+/CH−, Ordine e gruppi, Preferiti e nascosti, Canali nella Home, Dimensione canali, Numerazione, Informazioni sui programmi |
+| Liste e spazio | Le mie liste, Spazio utilizzato, Backup e ripristino |
+| Video | Informazioni sui video |
+| Interfaccia e telecomando | Interfaccia, Navigazione e suoni, Animazioni |
+| Collegamenti | Collega telefono, Collegamento con AURA |
+| App e aggiornamenti | Aggiornamenti e adesione alle beta, Informazioni, Licenze e avvisi |
+
+Per leggere meglio dal divano prova **Dimensione canali → Grande**. Con **Informazioni sui programmi → Automatiche** la vista Per gruppi mostra il palinsesto del canale evidenziato nei dettagli. Scegli **Sempre visibili** per averlo anche nelle righe, oppure **Nascoste** per consultarlo solo nella Guida TV. I suoni di navigazione sono disattivati alla prima installazione.
 
 <a id="collega-telefono-in-sviluppo"></a>
 

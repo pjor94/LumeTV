@@ -70,6 +70,7 @@ object PlaylistPagesInspection {
         val content=main {activity.findViewById<View>(android.R.id.content)}
         await("Options is available from the real catalog navigation"){main {all(content).any {matches(it,"Opzioni")}}}
         main {all(content).last {matches(it,"Opzioni")}.performClick()}
+        if(!mobile)main {all(content).single {matches(it,"Liste e spazio")}.performClick()}
         await("Options displays its playlist entry"){main {all(content).any {matches(it,"Le mie liste")}}}
         capture("00-options")
         main {all(content).last {matches(it,"Le mie liste")}.performClick()}

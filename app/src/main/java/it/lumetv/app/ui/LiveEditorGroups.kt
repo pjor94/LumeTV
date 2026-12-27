@@ -117,7 +117,11 @@ internal fun LiveEditor.batchActions(rows:List<Channel>,source:String,group:Stri
 }
 
 internal fun LiveEditor.chooseGroup(source:String,choose:(String?)->Unit) {
-    if(isBuiltin(source)){
+    if(!mobile) {
+        openTvLiveGroups(activity,scope,host,repository,source,onChange=::groupsUpdated) {name->
+            choose(name.takeIf(String::isNotBlank))
+        }
+    } else if(isBuiltin(source)){
         read("Carico i gruppi…",{
             val rows=repository.personalization.visible(repository.backupBuiltins()).filter { !it.isRadio && !it.isVod }
             val groups=rows.flatMap {row->listOf(row.family)+edits.apply(row).groups}.distinct()
@@ -188,11 +192,11 @@ private fun LiveEditor.groupOptions(source:String,name:String) {
         }
     }
     val pins=live.pinned(source)
-    if(!isBuiltin(source)){
+    if(!mobile || !isBuiltin(source)){
         if(name in pins)items+="Rimuovi dai fissati" to {save("Gruppo rimosso dai fissati"){live.savePins(source,pins-name)}}
         else if(pins.size<50)items+="Fissa gruppo" to {save("Gruppo fissato"){live.savePins(source,pins+name)}}
     }
-    if(!isBuiltin(source) || isCustom)items+="Nascondi gruppo" to {
+    if(!mobile || !isBuiltin(source) || isCustom)items+="Nascondi gruppo" to {
         save("Gruppo nascosto"){
             live.hide(source,name,true)
             groupReplaced(name,null)

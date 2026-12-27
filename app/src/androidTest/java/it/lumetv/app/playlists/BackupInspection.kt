@@ -86,7 +86,9 @@ object BackupInspection {
         }
         val saved=File(context.cacheDir,"inspection-saved.lumebackup").apply {delete()}
         await("app options are available"){visible().any {it.isClickable && (it.contentDescription?.toString()=="Opzioni" || it is TextView && it.text.toString()=="Opzioni")}}
-        click("Opzioni");click("Backup e ripristino")
+        click("Opzioni")
+        if(!mobile)click("Liste e spazio")
+        click("Backup e ripristino")
         await("backup opens inside the existing app window"){backupShowing() && text("Crea backup") && text("Ripristina backup")}
         capture("00-overview")
         click("Crea backup");capture("01-password")

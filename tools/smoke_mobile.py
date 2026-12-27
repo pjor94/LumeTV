@@ -266,6 +266,7 @@ def main():
         stop(); launch()
         passed("Scelta manuale conservata al riavvio", foreground(".TvActivity"))
         click("Opzioni")
+        click("Interfaccia e telecomando")
         click("Interfaccia:", description=True, prefix=True)
         click("Automatica")
         passed("Ritorno automatico alla UI smartphone", foreground(".MobileActivity"))

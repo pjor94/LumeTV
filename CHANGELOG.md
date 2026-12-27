@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.17.0-beta.7 · Canali e Opzioni su Android TV — 2026-12-27
+
+Questa beta riunisce le modifiche a **Canali** e **Opzioni** nell’interfaccia per telecomando. La libreria Video e l’interfaccia per smartphone mantengono il comportamento precedente.
+
+Per riceverla dalla versione precedente attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. Dopo l’aggiornamento, sulla TV trovi **Aggiornamenti** in **Opzioni → App e aggiornamenti**. La versione stabile resta la 0.14.1.
+
+### Canali
+
+- Apri **Vista** o **Opzioni → Canali → Vista canali**. Con le frecce confronti Griglia, Ora e Dopo e Per gruppi. Premi **OK** per applicare la scelta e tornare al canale evidenziato. **Indietro** annulla.
+- La griglia adatta le colonne al testo della TV. Ora e Dopo sfrutta lo spazio disponibile per il nome quando manca il palinsesto. In **Tutti → Per gruppi**, puoi esplorare la colonna di sinistra senza cambiare i canali finché non confermi.
+- **Gruppi** permette di trovare, fissare, spostare e nascondere i gruppi. **Altro → Ricerca completa** offre ricerca per numero, voce sui dispositivi compatibili e risultati nelle altre liste. Con **Indietro** recuperi la ricerca di partenza.
+- Tieni premuto **OK** su un canale per le azioni rapide. Apri **Altro → Gestisci canali** per organizzare la lista. Il cambio di vista riutilizza le pagine caricate e conserva gruppo, ordinamento e selezione.
+
+### Opzioni
+
+- Le impostazioni sono divise in sei sezioni. A sinistra scegli la sezione, a destra trovi le voci e il loro valore. Le frecce e **Indietro** permettono di risalire al livello precedente.
+- In **Canali** scegli il punto di partenza, le dimensioni, la numerazione e le informazioni sui programmi. In **Interfaccia e telecomando** puoi ridurre le animazioni e regolare i suoni.
+- La Griglia resta la vista iniziale. Chi usava Elenco ritrova Ora e Dopo. All’avvio resta attiva **Riprendi la diretta** finché non scegli una delle altre modalità. Le scelte di visualizzazione restano su questa TV.
+
 ## 0.16.0-beta.7 · Video su Android TV e smartphone — 2026-12-27
 
 Questa beta riunisce le novità di **Video** per TV e telefono. Per riceverla dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**. La versione stabile resta la 0.14.1.

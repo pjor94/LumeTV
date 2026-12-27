@@ -301,7 +301,9 @@ object ContinuousCatalogInspection {
         main {activity.onBackPressedDispatcher.onBackPressed();activity.onBackPressedDispatcher.onBackPressed()}
         rv=main {catalog()}
         // The real management route must recycle its channel-matching choices too.
-        click("Opzioni");click("Le mie liste");click("Scorrimento continuo");click("Guida e archivio");click("Associa canali")
+        click("Opzioni")
+        if(!mobile)click("Liste e spazio")
+        click("Le mie liste");click("Scorrimento continuo");click("Guida e archivio");click("Associa canali")
         val screen=main {all(content).filterIsInstance<PersonalPlaylistsScreen>().single()}
         await("guide matching list uses the entire source"){main {all(screen).filterIsInstance<RecyclerView>().any {it.isShown && it.adapter?.itemCount==5000}}}
         val matching=main {all(screen).filterIsInstance<RecyclerView>().single {it.isShown}}
@@ -314,6 +316,7 @@ object ContinuousCatalogInspection {
         if(!mobile)await("matching detail restores the focused row"){main {matching.findContainingViewHolder(activity.currentFocus ?: matching)?.bindingAdapterPosition==201}}
         main {screen.hide()}
         main {activity.onBackPressedDispatcher.onBackPressed()}
+        if(!mobile)main {activity.onBackPressedDispatcher.onBackPressed()}
         io {repo.setEnabled(source,false)}
         await("disabling the last VOD source hides Video"){main {views().none {match(it,"Video")}}}
         io {repo.setEnabled(source,true)}

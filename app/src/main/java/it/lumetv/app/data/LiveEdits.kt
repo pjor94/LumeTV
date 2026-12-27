@@ -145,14 +145,14 @@ class LiveEdits(context:Context) {
         require(raw.length<=16*1024*1024) // Keep every saved layout within the reader's limit.
         val editor=prefs.edit().putString("$k/edits",raw.ifBlank { null })
         if(order!=null)editor.putString("$k/order",order.name)
-        if(reset)listOf("group","zap_group","zap_ranks","zap_enabled","pins","groups","hidden","market","quality").forEach {editor.remove("$k/$it")}
+        if(reset)listOf("group","zap_group","zap_ranks","zap_enabled","pins","groups","hidden","market","quality","tv_group_slots").forEach {editor.remove("$k/$it")}
         editor.apply()
         cached[k]=raw to layout
     }
     fun restore(source:String,value:String)=synchronized(lock) { write(source,LiveLayout.read(value)) }
     internal fun checkpoint(source:String):LiveEditCheckpoint = synchronized(lock) {
         val prefix=key(source)+"/"
-        val fields=listOf("edits","order","group","zap_group","zap_ranks","pins","groups","hidden","market")
+        val fields=listOf("edits","order","group","zap_group","zap_ranks","pins","groups","hidden","market","tv_group_slots")
         val rows=fields.associateWithTo(mutableMapOf<String,Any?>()) {prefs.getString(prefix+it,null)}
         rows["quality"]=prefs.getInt(prefix+"quality",-1)
         rows["zap_enabled"]=prefs.getBoolean(prefix+"zap_enabled",true)
@@ -261,6 +261,12 @@ class LiveEdits(context:Context) {
             val previous=runCatching {JSONArray(raw)}.getOrNull() ?: continue
             val names=(0 until previous.length()).mapNotNull {previous.optString(it).let {name->if(name==old)new else name}}
             editor.putString("$k/$field",JSONArray(names.distinct()).toString())
+        }
+        prefs.getString("$k/tv_group_slots",null)?.let { raw ->
+            val slots=runCatching {JSONObject(raw)}.getOrNull() ?: return@let
+            val position=slots.remove(old) ?: return@let
+            if(new!=null)slots.put(new,position)
+            editor.putString("$k/tv_group_slots",if(slots.length()==0)null else slots.toString())
         }
         editor.apply()
     }

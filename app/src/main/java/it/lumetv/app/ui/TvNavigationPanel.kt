@@ -14,7 +14,7 @@ internal class TvNavigationPanel(
     private val activity: ComponentActivity,
     private val sounds: TvNavigationSounds
 ) {
-    fun show() {
+    fun show(onClose: () -> Unit = {}) {
         val host = CatalogPanelHost.get(activity)
         val panel = CatalogPanelStyle.column(activity, false, TvOption.NAVIGATION.label) { host.back() }
         val back = panel.descendants.firstOrNull { it.isFocusable }
@@ -58,7 +58,7 @@ internal class TvNavigationPanel(
             upper.nextFocusDownId = lower.id
             lower.nextFocusUpId = upper.id
         }
-        host.push(panel)
+        host.push(panel, onClose)
         panel.post { if (host.currentView === panel) first.requestFocusFromTouch() }
     }
 }
