@@ -33,7 +33,7 @@ La sincronizzazione è manuale e riguarda i due profili adulti attivi. Controlla
 ### Prerequisiti
 
 - Installa Lume 0.14.0 o successiva su entrambi i dispositivi e collegali alla stessa rete locale IPv4. La TV può usare Wi-Fi o Ethernet. Tieni Lume aperta in primo piano.
-- Abbina il telefono da **Opzioni → Collega telefono** sulla TV e **Telecomando** sullo smartphone. Segui la [guida al collegamento](GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv).
+- Abbina il telefono da **Opzioni → Collegamenti → Collega telefono** sulla TV e **Telecomando** sullo smartphone. Segui la [guida al collegamento](GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv).
 - Attiva le stesse playlist sui due dispositivi. Per una lista da file, usa la stessa copia. Puoi trasferirla prima con **Telecomando → Invia lista alla TV**. Con una lista da URL mantieni lo stesso indirizzo e le stesse impostazioni di accesso.
 
 ### Procedura

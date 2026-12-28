@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.17.0 · Mediaset, Canali e Video su TV e smartphone — 2026-12-28
+
+Questa versione stabile corregge l’errore **«Risposta del servizio troppo grande»** sui canali Mediaset del catalogo Lume. Per avviare la diretta, Lume legge solo la parte iniziale della pagina di Mediaset Infinity che contiene i dati necessari all’accesso. La correzione vale per TV e smartphone.
+
+Puoi aggiornare direttamente dalla **0.14.1** e dalle beta fino alla **0.17.0-beta.7**. Le novità delle beta sono ora disponibili per tutti. Installa l’aggiornamento sopra la versione esistente per conservare liste, preferiti, riprese e impostazioni.
+
+### Canali e Opzioni
+
+- Su Android TV, apri **Canali → Vista** e scegli **Griglia**, **Ora e Dopo** o **Per gruppi**. Il cambio di vista conserva la selezione. In **Opzioni → Canali** puoi scegliere anche il punto di partenza, le dimensioni, la numerazione e le informazioni sui programmi.
+- Le Opzioni TV sono suddivise in sei sezioni. In **Interfaccia e telecomando** puoi ridurre le animazioni e riattivare separatamente i suoni delle frecce e del tasto OK.
+- Su entrambi i dispositivi puoi cercare per nome o numero, filtrare i gruppi, personalizzare l’ordine e annullare una modifica. Sulla TV apri **Altro → Gestisci canali**. Sul telefono tocca **Gestisci** per trascinare una riga o modificare più canali insieme.
+
+### Video e spazio sul dispositivo
+
+- Su TV e smartphone la home Video riunisce titoli in evidenza, suggerimenti personali e prossime puntate. Cerca anche per cast o regia, esplora le categorie e ordina per anno. Dal dettaglio di una serie puoi avviare o riprendere ogni episodio.
+- Le nuove liste usano un archivio video più compatto. Per ridurre lo spazio delle liste già presenti, apri **Spazio utilizzato → Ottimizza spazio**. Sulla TV trovi la voce in **Opzioni → Liste e spazio**, sul telefono in **Opzioni**.
+
+Per controllare gli aggiornamenti successivi apri **Opzioni → App e aggiornamenti → Aggiornamenti** sulla TV oppure **Opzioni → Aggiornamenti** sul telefono.
+
 ## 0.17.0-beta.7 · Canali e Opzioni su Android TV — 2026-12-27
 
 Questa beta riunisce le modifiche a **Canali** e **Opzioni** nell’interfaccia per telecomando. La libreria Video e l’interfaccia per smartphone mantengono il comportamento precedente.

@@ -17,11 +17,11 @@
 </p>
 
 > [!TIP]
-> ### [Scarica Lume TV 0.14.1 per Android e Android TV](https://github.com/pjor94/LumeTV/releases/download/v0.14.1/LumeTV-0.14.1.apk)
+> ### [Scarica Lume TV 0.17.0 per Android e Android TV](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk)
 >
 > Un’unica APK firmata per **smartphone Android, Android TV e Google TV con Android 6.0 o successivo**. L’interfaccia viene scelta automaticamente in base al dispositivo.
 >
-> [Apri la release per novità, sorgenti e checksum](https://github.com/pjor94/LumeTV/releases/tag/v0.14.1) · [Guida Android TV](docs/GUIDA-ANDROID-TV.md) · [Guida smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md) · [Istruzioni di installazione](#distribuzione-e-installazione)
+> [Apri la release per novità, sorgenti e checksum](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0) · [Guida Android TV](docs/GUIDA-ANDROID-TV.md) · [Guida smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md) · [Istruzioni di installazione](#distribuzione-e-installazione)
 
 ![Cosa guardare: vista Focus nativa con palinsesto di esempio](docs/screenshots/discovery.png)
 
@@ -35,37 +35,27 @@ Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedica
 
 Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Canali e Opzioni su Android TV nella 0.17.0-beta.7
+## Novità della 0.17.0
 
-La [beta 0.17.0-beta.7](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0-beta.7) è disponibile per chi attiva **Partecipa al programma beta** in **Aggiornamenti**. Dopo l’aggiornamento su TV trovi questa voce in **Opzioni → App e aggiornamenti**.
+La versione stabile **0.17.0** corregge l’errore «Risposta del servizio troppo grande» all’apertura delle dirette Mediaset del catalogo Lume su TV e smartphone. Include tutte le novità fino alla 0.17.0-beta.7. Puoi aggiornare direttamente dalla stabile precedente o da una beta.
 
-In **Canali → Vista** e in **Opzioni → Canali → Vista canali** scegli tra Griglia, Ora e Dopo e Per gruppi. **All’apertura** permette di iniziare dalla prima riga, ritrovare l’ultimo canale selezionato, andare ai preferiti o riprendere la diretta. La [guida alle nuove Opzioni TV](docs/GUIDA-ANDROID-TV.md#canali-e-opzioni-nella-beta-0170-beta7) spiega dove trovare i comandi e quali preferenze vengono conservate.
+### Canali e Opzioni
 
-## Video su TV e smartphone nella 0.16.0-beta.7
+Su Android TV scegli **Griglia**, **Ora e Dopo** o **Per gruppi** da **Canali → Vista**. In **Opzioni → Canali → All’apertura** puoi riprendere la diretta, ritrovare il canale selezionato o iniziare dalla prima riga o dai preferiti. La sezione **Interfaccia e telecomando** permette di ridurre le animazioni e riattivare separatamente i clic delle frecce e del tasto OK. Consulta la [guida alle nuove Opzioni TV](docs/GUIDA-ANDROID-TV.md#canali-e-opzioni).
 
-La [beta 0.16.0-beta.7](https://github.com/pjor94/LumeTV/releases/tag/v0.16.0-beta.7) aggiorna la home Video, la ricerca e le categorie. Riprendi con **OK** su TV o **Play** sul telefono. Nella scheda di una serie puoi avviare direttamente ogni puntata. Per partecipare attiva **Opzioni → Aggiornamenti → Partecipa al programma beta**.
+Su entrambi i dispositivi puoi cercare anche per numero, filtrare i gruppi e scegliere l’ordine dei canali. Su TV apri **Altro → Gestisci canali**. Sul telefono tocca **Gestisci** accanto a Recenti per trascinare una diretta o selezionarne più di una. La [guida a Canali](docs/CANALI-0.15.0.md) spiega come spostare un canale, annullare una modifica e sospendere i filtri.
 
-[Comandi per Android TV](docs/GUIDA-ANDROID-TV.md#video-beta) · [Comandi per smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md#video-beta)
+### Video e spazio sul dispositivo
 
-## Gestisci canali su Android TV nella 0.15.0-beta.10
+La home Video mostra suggerimenti personali e le prossime puntate. Apri **Cerca** per trovare un titolo anche per cast o regia, esplora le categorie e ordina per anno. Dalla scheda di una serie puoi avviare o riprendere ogni episodio.
 
-La [beta.10](https://github.com/pjor94/LumeTV/releases/tag/v0.15.0-beta.10) corregge il blocco delle frecce su **Indietro**. In **Canali → Gestisci** premi **Giù** per passare ai comandi, alla ricerca e all’elenco. Nell’interfaccia compatta apri **Altro → Gestisci canali**. Se nascondi l’ultimo risultato, premi **Giù** dalla ricerca per raggiungere **Annulla modifica**.
+[Comandi per Android TV](docs/GUIDA-ANDROID-TV.md#comandi-di-video) · [Comandi per smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md#comandi-di-video)
 
-## Navigazione silenziosa su TV nella 0.15.0-beta.9
+Le nuove liste usano un archivio video compatto. Per ridurre lo spazio delle liste già salvate apri **Spazio utilizzato → Ottimizza spazio** da un profilo adulto. Trovi la voce in **Opzioni → Liste e spazio** sulla TV e in **Opzioni** sul telefono. Consulta la [guida allo spazio](docs/SPAZIO-0.15.0.md) per preparare l’aggiornamento su una TV con poca memoria.
 
-Nell’interfaccia TV i clic delle frecce e del tasto OK sono disattivati all’installazione e al primo aggiornamento. Per riattivarli separatamente vai in **Opzioni → Navigazione** e verifica che i suoni di sistema della TV siano attivi. Le scelte restano salvate sul dispositivo. L’audio dei contenuti e l’interfaccia smartphone rimangono invariati.
+### Programma beta
 
-## Spazio per i video nella 0.15.0-beta.8
-
-Su TV e smartphone le nuove liste usano un archivio video compatto. Per ridurre lo spazio di quelle già salvate apri **Opzioni → Spazio utilizzato → Ottimizza spazio** da un profilo adulto. La stessa schermata mostra quanto occupa ogni lista e permette di regolare i limiti delle cache. Consulta la [guida allo spazio](docs/SPAZIO-0.15.0.md) per preparare l’aggiornamento su una TV con poca memoria.
-
-## Canali nella 0.15.0-beta.7
-
-Con la [beta.7](https://github.com/pjor94/LumeTV/releases/tag/v0.15.0-beta.7) puoi vedere i canali vicini prima di spostare una diretta. Su TV apri **Gestisci** e usa le frecce. Sul telefono tocca **Gestisci** accanto a Recenti per trascinare una diretta o selezionarne più di una. La [guida a Canali](docs/CANALI-0.15.0.md) spiega come annullare una modifica, sospendere i filtri durante la ricerca e organizzare liste grandi.
-
-## Programma beta nella 0.14.1
-
-Per provare le novità in anteprima, apri **Opzioni → Aggiornamenti** e attiva **Partecipa al programma beta**. La scelta vale sul dispositivo ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**. Lume segnala le versioni di prova prima del download.
+Per provare le novità in anteprima, apri **Opzioni → App e aggiornamenti → Aggiornamenti** su TV oppure **Opzioni → Aggiornamenti** sul telefono. Attiva **Partecipa al programma beta**. La scelta vale sul dispositivo ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**.
 
 Per uscire, deseleziona la stessa voce. L’app conserva la versione installata e proporrà la prossima stabile con un codice di versione superiore.
 
@@ -119,14 +109,14 @@ Il **Telecomando** smartphone controlla la TV sulla rete privata IPv4. Il colleg
 - **Guida e loghi delle liste personali** completati dai dati Lume quando la lista non li fornisce. L’associazione considera l’intera sorgente EPG pubblica, compresi i canali fuori dal catalogo integrato, tramite ID o nome univoco. Le guide configurate, i loghi dichiarati e le esclusioni manuali hanno la precedenza.
 - **EPGShare IT1**, come sul desktop, completa i palinsesti e i loghi ancora assenti dopo Lume, con cache e aggiornamenti separati. La guida mantiene una sola sorgente per canale e indica l’origine dei programmi supplementari.
 - **Guarda sulla TV** dal player smartphone, dalle schede Video e dai dettagli dei programmi: verifica il contenuto sulla TV abbinata, trasferisce il punto di ripresa dei video e apre il telecomando dopo l’avvio. Usa canali integrati e liste già disponibili su entrambi i dispositivi, con Lume aperta sulla TV.
-- **Opzioni → Canali nella Home** pubblica fino a 24 canali del catalogo integrato nei launcher Android TV compatibili, con consenso separato da AURA. [Funzionamento e contratto per launcher](docs/integration-launchers.md).
-- Liste M3U personali da URL HTTP/HTTPS o file, con consenso HTTP per sorgente, guida XMLTV, Video e archivio per i servizi compatibili, gestibili in **Opzioni → Le mie liste**, con filtri per sorgente e gruppo. Le liste restano sul dispositivo e sono escluse dalla condivisione AURA e dalla Home dei launcher.
+- **Opzioni → Canali → Canali nella Home** pubblica fino a 24 canali del catalogo integrato nei launcher Android TV compatibili, con consenso separato da AURA. [Funzionamento e contratto per launcher](docs/integration-launchers.md).
+- Liste M3U personali da URL HTTP/HTTPS o file, con consenso HTTP per sorgente, guida XMLTV, Video e archivio per i servizi compatibili, gestibili in **Le mie liste** nelle Opzioni, sotto **Liste e spazio** sulla TV, con filtri per sorgente e gruppo. Le liste restano sul dispositivo e sono escluse dalla condivisione AURA e dalla Home dei launcher.
 - Canali Rai, Rai/TGR e Mediaset presenti nella lista WLTV, insieme alle altre sorgenti supportate.
 - Riproduzione a tutto schermo di flussi HLS e DASH, con supporto Widevine quando richiesto dall’emittente.
 - Su TV: navigazione con telecomando, selezione numerica e cambio canale con CH+/CH−.
 - Su smartphone Android: navigazione touch con **Canali / Video / Radio / Guida / Scopri**, con Video quando disponibile, ricerca e pulsanti per preferiti, pausa/ripresa, cambio canale e schermo intero.
 - Elenco canali durante la diretta, con loghi, programma in onda e filtro preferiti, senza interrompere la visione: laterale sulla TV e touch sul telefono.
-- Preferiti e memorizzazione dell’ultimo canale guardato. Sulla TV, l’ultimo canale viene riaperto all’avvio; sul telefono si apre il catalogo.
+- Preferiti e memorizzazione dell’ultimo canale guardato. Sulla TV puoi scegliere il comportamento all’avvio. Sul telefono si apre il catalogo.
 - Cambio canale su tutti i canali o solo sui preferiti, configurabile in **Opzioni**, con CH+/CH− sulla TV e pulsanti precedente/successivo sul telefono.
 - Guida TV a griglia sulla TV e per canale sullo smartphone, con dettagli dei programmi e palinsesto conservato sul dispositivo.
 - Cosa guardare: programmi **Ora / Tra poco / Stasera**, ricerca, filtro preferiti e avvisi locali per i programmi futuri mentre l’app è aperta. Sulla TV, la vista Focus affianca dettagli ed elenco.
@@ -134,8 +124,8 @@ Il **Telecomando** smartphone controlla la TV sulla rete privata IPv4. Il colleg
 - Recupero automatico delle interruzioni temporanee, con attesa del ritorno della rete.
 - Catalogo aggiornato automaticamente, con una copia locale disponibile al primo avvio.
 - Loghi dei canali nel catalogo, nella guida e nel pannello della diretta, scaricati dalle sorgenti originali e conservati sul dispositivo.
-- Controllo automatico delle nuove versioni su GitHub e aggiornamento dall’app, da **Opzioni → Aggiornamenti**.
-- Collegamento locale facoltativo con AURA: preferiti, guida e apertura dei canali dal launcher, revocabile in **Opzioni → Collegamento con AURA**. [Contratto e configurazione delle firme](docs/integration-aura.md).
+- Controllo automatico delle nuove versioni su GitHub e aggiornamento dall’app. Sulla TV apri **Opzioni → App e aggiornamenti → Aggiornamenti**, sul telefono **Opzioni → Aggiornamenti**.
+- Collegamento locale facoltativo con AURA: preferiti, guida e apertura dei canali dal launcher, revocabile in **Opzioni → Collegamenti → Collegamento con AURA**. [Contratto e configurazione delle firme](docs/integration-aura.md).
 
 Le integrazioni attuali comprendono Rai, Mediaset, Sky, La7, WBD/Discovery e URL diretti. La disponibilità dei singoli canali dipende dalle emittenti, dalla rete utilizzata e dagli eventuali eventi in corso.
 
@@ -151,7 +141,7 @@ Il progetto supporta entrambe le interfacce nella stessa APK, da **Android 6.0 i
 | Android TV e Google TV | Telecomando e navigazione con le frecce | [Guida Android TV e Google TV](docs/GUIDA-ANDROID-TV.md) |
 | Tablet e altri dispositivi | UI TV; puoi selezionare Smartphone per usare i comandi touch | [Scelta dell’interfaccia](docs/GUIDA-UTENTE.md#quale-interfaccia-si-apre) |
 
-**Opzioni → Interfaccia → Automatica / Smartphone / TV** permette di cambiare modalità. La scelta rimane salvata e conserva catalogo, guida, preferiti e impostazioni sullo stesso dispositivo. Ogni telefono e ogni TV mantiene i propri dati locali.
+Per scegliere **Automatica**, **Smartphone** o **TV** apri **Opzioni → Interfaccia** sul telefono oppure **Opzioni → Interfaccia e telecomando → Interfaccia** sulla TV. La scelta rimane salvata e conserva catalogo, guida, preferiti e impostazioni sullo stesso dispositivo. Ogni telefono e ogni TV mantiene i propri dati locali.
 
 Durante la diretta sullo smartphone, un tocco sul video mostra i controlli. Il passaggio tra verticale e schermo intero conserva il player e l’eventuale pausa. I collegamenti al canale e all’ultima diretta restano disponibili in entrambe le interfacce.
 
@@ -192,9 +182,9 @@ Per le istruzioni illustrate su installazione, preferiti, palinsesto e aggiornam
 
 Le [release su GitHub](https://github.com/pjor94/LumeTV/releases) contengono l’APK firmata `LumeTV-<versione>.apk`, i sorgenti completi della stessa versione, l’impronta del certificato e i checksum SHA-256. GitHub Actions esegue test, Lint e compilazione prima della pubblicazione. Le versioni con suffisso come `-beta.1` sono prerelease pubbliche. Il collegamento di download in alto porta alla stabile.
 
-Lume TV **0.14.1** supporta **smartphone Android, Android TV e Google TV con Android 6.0 o successivo** nella stessa APK. Le versioni fino alla **0.5.3** comprendono soltanto la UI TV.
+Lume TV **0.17.0** supporta **smartphone Android, Android TV e Google TV con Android 6.0 o successivo** nella stessa APK. Le versioni fino alla **0.5.3** comprendono soltanto la UI TV.
 
-Su Android 9 e 10, le versioni fino alla 0.6.0 possono bloccare l’aggiornamento dall’app con un falso errore di firma. Installa manualmente l’APK ufficiale 0.14.1 sopra quella esistente per conservare preferiti e impostazioni e ripristinare il controllo degli aggiornamenti.
+Su Android 9 e 10, le versioni fino alla 0.6.0 possono bloccare l’aggiornamento dall’app con un falso errore di firma. Installa manualmente l’APK ufficiale 0.17.0 sopra quella esistente per conservare preferiti e impostazioni e ripristinare il controllo degli aggiornamenti.
 
 La versione TV è stata provata anche su Sony Bravia KD-55X81J con Android 12. Le due interfacce attuali sono state collaudate su emulatori Android TV e smartphone; codec e DRM possono comportarsi diversamente sui dispositivi fisici.
 
@@ -212,7 +202,7 @@ Sostituisci `VERSIONE` con la versione scaricata. Gli aggiornamenti delle releas
 
 ### Aggiornamenti dall’app
 
-Le versioni che includono l’aggiornatore controllano le release pubbliche di `pjor94/LumeTV` all’avvio, se sono trascorsi almeno 30 minuti dall’ultimo controllo riuscito, e ogni 30 minuti mentre l’app è in uso. Quando è disponibile una nuova versione compatibile, un popup nel catalogo propone **Aggiorna** o **Più tardi**. Durante una diretta il popup attende il ritorno al catalogo. **Più tardi** o Indietro lo rinviano al prossimo avvio dell’app; il pulsante nel catalogo e **Opzioni → Aggiornamenti** restano disponibili. Il controllo non viene eseguito a dispositivo spento o con l’app chiusa. In caso di errore attende un’ora, o più a lungo se GitHub richiede una pausa.
+Le versioni che includono l’aggiornatore controllano le release pubbliche di `pjor94/LumeTV` all’avvio, se sono trascorsi almeno 30 minuti dall’ultimo controllo riuscito, e ogni 30 minuti mentre l’app è in uso. Quando è disponibile una nuova versione compatibile, un popup nel catalogo propone **Aggiorna** o **Più tardi**. Durante una diretta il popup attende il ritorno al catalogo. **Più tardi** o Indietro lo rinviano al prossimo avvio dell’app. Restano disponibili il pulsante nel catalogo e la voce **Aggiornamenti** nelle Opzioni. Il controllo non viene eseguito a dispositivo spento o con l’app chiusa. In caso di errore attende un’ora, o più a lungo se GitHub richiede una pausa.
 
 Scegli **Scarica e aggiorna** per scaricare l’APK, verificarne dimensione, SHA-256, package, versione e certificato di firma e aprire il programma di installazione Android. Se richiesto, consenti a **Lume TV** di installare app, poi conferma l’aggiornamento sul dispositivo. La sostituzione dell’app può chiudere Lume: riaprila dal launcher. Preferiti e impostazioni vengono conservati negli aggiornamenti con la stessa firma. Puoi annullare un download o rinviare l’installazione; il controllo e il download non richiedono un account GitHub.
 
@@ -244,7 +234,7 @@ I tasti GUIDE e MENU aprono guida e catalogo quando il sistema della TV li rende
 
 Per chiudere Lume TV scegli **Esci**, in alto dopo **Opzioni**, oppure premi **Indietro** dalla Home di Canali. La conferma apre con **Annulla** selezionato: scegli **Esci** per chiudere, oppure **Annulla** o Indietro per continuare. Il pulsante è disponibile anche in Guida TV e Cosa guardare. Preferiti, impostazioni e ultimo canale guardato vengono conservati.
 
-In **Opzioni → CH+/CH−** puoi scegliere **Solo preferiti**. La scelta resta salvata sul dispositivo; i numeri e la selezione dal catalogo continuano ad accedere a tutti i canali. Se non hai preferiti, tieni premuto OK su una scheda e scegli **Aggiungi ai preferiti**.
+In **Opzioni → Canali → CH+/CH−** puoi scegliere **Solo preferiti**. La scelta resta salvata sul dispositivo; i numeri e la selezione dal catalogo continuano ad accedere a tutti i canali. Se non hai preferiti, tieni premuto OK su una scheda e scegli **Aggiungi ai preferiti**.
 
 Durante la diretta, OK o INFO mostra gli orari del programma, l’avanzamento, i minuti rimanenti, la descrizione e il titolo successivo, quando disponibili. Le descrizioni lunghe si leggono con **↑/↓**, mantenendo il video in riproduzione e fino a tre righe visibili. Il pannello resta per 15 secondi quando viene aperto con OK o INFO e contiene una descrizione; ogni scorrimento rinnova il tempo di lettura. Al cambio canale, o senza descrizione, resta per sei secondi. Si aggiorna anche al cambio di programma.
 

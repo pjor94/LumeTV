@@ -10,12 +10,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
+import java.io.Reader
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 interface Transport {
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String
+    suspend fun getHtmlHead(url: String, headers: Map<String, String>): String =
+        get(url, headers).reader().use { it.readHtmlHead() }
     suspend fun post(url: String, data: JSONObject, headers: Map<String, String> = emptyMap()): String
 }
 
@@ -36,6 +39,12 @@ class HttpClient(val client: OkHttpClient = OkHttpClient.Builder()
             bytes.toString(Charsets.UTF_8)
         }
     }
+
+    override suspend fun getHtmlHead(url: String, headers: Map<String, String>): String =
+        read(request(url, headers)) { response ->
+            val body = response.body ?: throw SourceException("L’emittente non ha restituito dati.")
+            body.charStream().use { it.readHtmlHead() }
+        }
 
     override suspend fun post(url: String, data: JSONObject, headers: Map<String, String>): String {
         val request = request(url, headers).newBuilder()
@@ -76,6 +85,24 @@ class HttpClient(val client: OkHttpClient = OkHttpClient.Builder()
             }
         })
     }
+}
+
+// Only HTML metadata is needed. Bound the decoded text even when the closing tag is absent.
+private fun Reader.readHtmlHead(): String {
+    val limit = 64 * 1024
+    val marker = "</head>"
+    val buffer = CharArray(4096)
+    val head = StringBuilder(buffer.size)
+    while (head.length < limit) {
+        val count = read(buffer, 0, minOf(buffer.size, limit - head.length))
+        if (count < 0) break
+        // Include a closing tag split across consecutive reads.
+        val start = (head.length - marker.length + 1).coerceAtLeast(0)
+        head.append(buffer, 0, count)
+        val end = head.indexOf(marker, start, ignoreCase = true)
+        if (end >= 0) return head.substring(0, end)
+    }
+    return head.toString()
 }
 
 private fun java.io.InputStream.readNBytesBounded(limit: Int): ByteArray {

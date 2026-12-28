@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Mediaset broadcaster flow adapted from WorldLiveTV (WLTV Group).
 // Modified by the Lume TV project, 2026-10-25: Kotlin/Android port and Media3 integration.
+// Modified by the Lume TV project, 2026-12-28: read only the HTML head for session setup.
 package it.lumetv.app.data
 
 import it.lumetv.core.Channel
@@ -31,8 +32,8 @@ class MediasetResolver(private val http: Transport) {
 
     private suspend fun getSession(): Session = sessionLock.withLock {
         session?.takeIf { System.currentTimeMillis() - it.createdAt < 15 * 60_000 }?.let { return@withLock it }
-        val page = http.get(host, headers)
-        val appName = Regex("[\"']app-name[\"']\\s+content=[\"']([^\"']+)").find(page)?.groupValues?.get(1)
+        val head = http.getHtmlHead(host, headers)
+        val appName = Regex("[\"']app-name[\"']\\s+content=[\"']([^\"']+)[\"']").find(head)?.groupValues?.get(1)
             ?: throw SourceException("Il servizio di accesso Mediaset è cambiato. Serve un aggiornamento.")
         val response = JSONObject(http.post("$api/PROD/play/idm/anonymous/login/v2.0",
             JSONObject().put("appName", appName).put("client_id", UUID.randomUUID().toString()), headers)).optJSONObject("response")

@@ -1,13 +1,13 @@
 # Spazio per le liste Video
 
-La 0.15.0-beta.8 usa lo stesso formato su Android TV, Google TV e smartphone. Per ricevere le beta dall’app attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** su ogni dispositivo.
+Nella 0.17.0 le liste usano lo stesso formato compatto su Android TV, Google TV e smartphone.
 
 ## Se hai già una lista
 
-1. Apri **Opzioni → Spazio utilizzato** con un profilo adulto. Controlla lo spazio libero e quanto occupa ogni lista. **Aggiorna misure** ricalcola le dimensioni dei file.
+1. Con un profilo adulto apri **Opzioni → Liste e spazio → Spazio utilizzato** sulla TV oppure **Opzioni → Spazio utilizzato** sul telefono. Controlla lo spazio libero e quanto occupa ogni lista. **Aggiorna misure** ricalcola le dimensioni dei file.
 2. Se serve, usa **Svuota cache video**. Rimuove le immagini e le schede online di tutti i profili. Le associazioni manuali, i preferiti e i punti di ripresa restano salvati. Servirà una connessione per recuperare immagini e schede.
 3. Premi **Ottimizza spazio**. L’app lavora in locale, una lista alla volta, partendo dalle più piccole. Puoi interrompere con **Indietro**. Per una lista che si sta aggiornando riprova al termine del rinnovo.
-4. Controlla la misura finale. Le nuove importazioni usano già la compressione. Puoi aprire le liste della beta.7 senza aspettare la conversione all’avvio.
+4. Controlla la misura finale. Le nuove importazioni usano già la compressione. Puoi aprire le liste delle versioni precedenti senza aspettare la conversione all’avvio.
 
 ### Se lo spazio è quasi esaurito
 

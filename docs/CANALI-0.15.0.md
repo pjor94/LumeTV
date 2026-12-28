@@ -1,17 +1,15 @@
-# Canali su TV e smartphone · 0.15.0-beta.7
-
-Per ricevere le versioni di prova dalla 0.14.1 attiva **Opzioni → Aggiornamenti → Partecipa al programma beta** su ciascun dispositivo. Puoi aggiornare direttamente dalla beta.1 o dalla beta.4. Le modifiche descritte qui riguardano le dirette di Canali.
+# Canali su TV e smartphone · 0.17.0
 
 ## Portare il canale 150.000 al decimo posto
 
 | Passaggio | TV | Smartphone |
 | --- | --- | --- |
-| Apri l’editor | Scegli **Gestisci** sopra la griglia o **Altro → Gestisci canali** con poco spazio. | Tocca **Gestisci** accanto a Recenti o **Filtri → Gestisci canali**. |
+| Apri l’editor | Scegli **Altro → Gestisci canali**. | Tocca **Gestisci** accanto a Recenti o **Filtri → Gestisci canali**. |
 | Trova il canale | Cerca il nome o il numero, poi premi **OK** sul risultato. | Cerca il nome o il numero e tocca il risultato. |
 | Cambia posizione | Scegli **Sposta canale**. Tieni premuto **OK**, inserisci `10`, controlla i vicini e scegli **Salva**. | Scegli **Sposta canale**, inserisci `10` e tocca **Salva**. |
 | Verifica | Torna alla griglia. Anche **CH+** e **CH−** seguono l’ordine scelto. | Torna a Canali e verifica la decima riga. |
 
-Se è già visibile, tieni premuto **OK** sul canale o tieni premuta la riga sul telefono e scegli **Modifica canale**. Per metterlo per primo usa **Fissa in cima**.
+Se il canale è già visibile, tieni premuto **OK** sulla TV e scegli **Sposta canale** oppure **Altre azioni → Fissa in cima**. Sul telefono tieni premuta la riga e scegli **Modifica canale**.
 
 **Posizione e numero sono indipendenti.** Lo spostamento attiva l’ordine **Personalizzato** e conserva il numero del telecomando. Con **Assegna numero** cambi la sintonia numerica. In caso di conflitto Lume chiede conferma e dà la precedenza all’assegnazione manuale. **Rinomina** cambia il nome locale.
 
