@@ -1,6 +1,6 @@
 # Manutenzione del sito di Lume TV
 
-Apri `website/index.html` da disco. Il sito incorpora i dati di rilascio durante la generazione delle pagine. La lettura delle pagine e la ricerca nell’archivio funzionano senza richieste a GitHub. I download richiedono Internet.
+Il [sito ufficiale di Lume TV](https://pjor94.github.io/LumeTV/) è pubblicato su GitHub Pages. Per l’anteprima locale apri `website/index.html` da disco. Il sito incorpora i dati di rilascio durante la generazione delle pagine. La lettura delle pagine e la ricerca nell’archivio funzionano senza richieste alle API di GitHub. I download richiedono Internet.
 
 ## Come si aggiorna il sito
 
@@ -35,18 +35,14 @@ Il [riquadro di download](../../README.md#scarica) usa gli stessi dati del sito.
 - Solo il job `readme` dispone di `contents: write`. Usa il token temporaneo di GitHub Actions e l’API Contents sul solo `README.md` del ramo predefinito. Invia l’impronta del file letto dal commit verificato per evitare di sovrascrivere modifiche concorrenti. In caso di conflitto ripeti il workflow sul ramo aggiornato. Se il ramo richiede una pull request, conserva la protezione e usa la procedura locale qui sotto su un ramo separato.
 - Per sospendere le scritture rimuovi `LUME_README_ENABLED`. Il README conserva l’ultimo aggiornamento riuscito.
 
-## Attivazione futura di GitHub Pages
+## Configurazione di GitHub Pages
 
-La pubblicazione è disabilitata per impostazione predefinita. Il workflow deve essere presente nel ramo predefinito di `pjor94/LumeTV`.
+In `pjor94/LumeTV` sono attivi sia Pages sia l’aggiornamento del README. Per verificare la configurazione o ripristinarla, usa il workflow sul ramo predefinito `main`.
 
-1. In **Settings → Pages**, seleziona **GitHub Actions** come sorgente. Verifica le regole eventualmente presenti nell’ambiente `github-pages`. Le pubblicazioni manuali su GitHub possono fornire il riferimento del tag.
-2. In **Settings → Secrets and variables → Actions → Variables**, imposta `LUME_PAGES_ENABLED` a `true` solo quando vuoi abilitare la pubblicazione. Se usi un dominio personalizzato, imposta anche `LUME_SITE_URL` con l’URL pubblico di base. Il valore predefinito è `https://pjor94.github.io/LumeTV/`.
-3. Per la prima pubblicazione avvia **Actions → Lume TV website → Run workflow** da `main`. Per la sola pubblicazione del sito non occorrono un nuovo tag o una nuova APK.
-4. Verifica home, altre sette pagine, galleria, demo, ricerca, archivio, download, `sitemap.xml` e anteprima di condivisione all’indirizzo pubblico. Solo dopo la verifica aggiungi il collegamento al sito nella navigazione iniziale del README, fuori dal riquadro automatico, e aggiorna **About → Website** su GitHub.
-
-Testo proposto per **About** da usare al lancio
-
-> Lume TV per Android TV, Google TV e smartphone Android. Dirette e radio già incluse, liste IPTV personali, film e serie VOD dalle tue liste e telecomando sul telefono.
+1. In **Settings → Pages**, verifica che la sorgente sia **GitHub Actions**. L’ambiente `github-pages` accetta il ramo `main` e i tag di versione con lo schema `v[0-9]*.[0-9]*.[0-9]*` per gli eventi di release manuali. Anche in quel caso il workflow genera il sito dai file di `main`.
+2. In **Settings → Secrets and variables → Actions → Variables**, controlla le due variabili nella tabella. Non occorre modificare i segreti né le impostazioni di firma Android. Se usi un dominio personalizzato, imposta `LUME_SITE_URL` con l’URL pubblico di base. Il valore predefinito è `https://pjor94.github.io/LumeTV/`.
+3. Per rigenerare il sito avvia **Actions → Lume TV website → Run workflow** da `main`. Non occorrono un nuovo tag o una nuova APK.
+4. Verifica home, altre sette pagine, galleria, demo, ricerca, archivio, download, `sitemap.xml` e anteprima di condivisione all’indirizzo pubblico. Se cambi dominio, aggiorna i collegamenti nel README fuori dal riquadro automatico e in **About → Website** su GitHub.
 
 Rimuovendo `LUME_PAGES_ENABLED` si sospendono i nuovi caricamenti e le nuove pubblicazioni. Il sito già pubblicato rimane online.
 

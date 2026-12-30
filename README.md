@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="website/assets/lume-tv.jpg" width="100%" alt="Lume TV · La TV, fatta semplice. Dirette, radio e le tue liste IPTV su Android TV, Google TV e smartphone.">
+  <a href="https://pjor94.github.io/LumeTV/"><img src="website/assets/lume-tv.jpg" width="100%" alt="Lume TV · La TV, fatta semplice. Apri il sito di Lume TV."></a>
 </p>
 
 <p align="center">
+  <a href="https://pjor94.github.io/LumeTV/"><b>Sito ufficiale</b></a> ·
   <a href="#scarica"><b>Scarica</b></a> ·
   <a href="docs/GUIDA-ANDROID-TV.md">Android&nbsp;TV e Google&nbsp;TV</a> ·
   <a href="docs/GUIDA-SMARTPHONE-ANDROID.md">Smartphone&nbsp;Android</a> ·
@@ -11,7 +12,7 @@
   <a href="#compilazione">Sorgenti</a>
 </p>
 
-**Lume TV** è un’app gratuita e open source per smartphone Android, Android TV e Google TV. Nel **Catalogo Lume** scegli una diretta italiana o una radio. Puoi iniziare subito, senza account e senza importare liste.
+**Lume TV** è un’app gratuita e open source per smartphone Android, Android TV e Google TV. Con il [Catalogo Lume](https://pjor94.github.io/LumeTV/catalogo-lume.html) puoi guardare i canali italiani in chiaro e ascoltare la radio dal primo avvio, senza account e senza importare liste.
 
 Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Se include film e serie, li trovi in **Video**. Con il telefono puoi controllare Lume sulla TV, inviare una lista e riprendere un film dal punto in cui eri arrivato.
 
@@ -26,7 +27,7 @@ Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Se include 
 > [Note di rilascio](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0) · [Checksum SHA-256](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/SHA256SUMS) · [Sorgenti ZIP](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0-source.zip)
 <!-- lume:release:end -->
 
-[Come installare l’APK](#distribuzione-e-installazione) · [Versioni precedenti e beta](https://github.com/pjor94/LumeTV/releases) · [Tutte le guide](docs/GUIDA-UTENTE.md)
+[Come installare l’APK](#distribuzione-e-installazione) · [Versioni precedenti e beta](https://pjor94.github.io/LumeTV/versioni.html) · [Cerca nella guida](https://pjor94.github.io/LumeTV/guida.html) · [Manuali](docs/GUIDA-UTENTE.md)
 
 ## Grazie a WorldLiveTV
 
