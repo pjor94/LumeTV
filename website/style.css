@@ -1239,6 +1239,79 @@ figcaption {
   margin-top: 4px;
   max-width: 56ch;
 }
+.supportLume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 32px;
+  padding-block: clamp(32px, 3.5vw, 55px);
+  border-top: 1px solid var(--line);
+}
+.supportLume h2 {
+  font-size: clamp(25px, 2.2vw, 35px);
+  letter-spacing: -0.035em;
+}
+.supportLume p {
+  margin-top: 9px;
+  font-size: 16px;
+  color: var(--muted);
+}
+.supportActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 26px;
+}
+.supportActions button {
+  min-height: 46px;
+  padding: 10px 19px;
+  border-radius: 30px;
+  background: #1c3045;
+  font-weight: 600;
+  color: #daedff;
+}
+.supportActions .more {
+  font-size: 16px;
+}
+.supportActions .more:hover svg {
+  transform: none;
+  fill: currentColor;
+}
+.shareFeedback {
+  grid-column: 1 / -1;
+  text-align: right;
+  color: var(--ice);
+  font-size: 15px;
+}
+.shareFeedback span:not(:empty) {
+  display: inline-block;
+  margin-top: 12px;
+}
+.shareFeedback input {
+  display: block;
+  margin: 8px 0 0 auto;
+  width: min(100%, 330px);
+  padding: 10px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #101d2d;
+  color: var(--white);
+}
+@media (max-width: 1030px) {
+  .supportLume {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .supportActions {
+    margin-top: 21px;
+  }
+  .shareFeedback {
+    text-align: left;
+  }
+  .shareFeedback input {
+    margin-left: 0;
+  }
+}
 .faq {
   border-top: 1px solid var(--line);
 }

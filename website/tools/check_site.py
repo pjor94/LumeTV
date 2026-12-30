@@ -103,9 +103,11 @@ def check(site):
     versions = script_data(site, 'versions.js', 'LUME_VERSIONS')
     archive = pages['versioni.html']
     home = pages['index.html']
+    require({'shareLume', 'shareStatus', 'shareAddress'} <= home.ids, 'Missing sharing controls')
     require(home.references.count(release['apk']) >= 3 and release['apk'] in archive.references, 'Stable links')
     app = next(n for n in home.graph if n['@type'] == 'SoftwareApplication')
     require(app['downloadUrl'] == release['apk'] and app['softwareVersion'] == release['version'], 'App metadata')
+    require(app.get('inLanguage') == 'it', 'App language')
     for item in versions:
         require((item['tag'] in archive.ids) == (item['version'] != release['version']), 'Archive membership')
         if item.get('apk'):

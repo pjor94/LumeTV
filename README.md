@@ -14,6 +14,8 @@
 
 **Lume TV** è un’app gratuita e open source per smartphone Android, Android TV e Google TV. Con il [Catalogo Lume](https://pjor94.github.io/LumeTV/catalogo-lume.html) puoi guardare i canali italiani in chiaro e ascoltare la radio dal primo avvio, senza account e senza importare liste.
 
+L’interfaccia è disponibile solo in italiano. La guida TV integrata mostra il palinsesto dei canali italiani, quando disponibile.
+
 Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Se include film e serie, li trovi in **Video**. Con il telefono puoi controllare Lume sulla TV, inviare una lista e riprendere un film dal punto in cui eri arrivato.
 
 <a id="scarica"></a>
@@ -28,6 +30,8 @@ Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Se include 
 <!-- lume:release:end -->
 
 [Come installare l’APK](#distribuzione-e-installazione) · [Versioni precedenti e beta](https://pjor94.github.io/LumeTV/versioni.html) · [Cerca nella guida](https://pjor94.github.io/LumeTV/guida.html) · [Manuali](docs/GUIDA-UTENTE.md)
+
+**Ti è utile Lume TV?** Premi **⭐ Star** in alto su GitHub per ritrovare il progetto oppure condividi il [sito ufficiale](https://pjor94.github.io/LumeTV/) con un amico.
 
 ## Grazie a WorldLiveTV
 

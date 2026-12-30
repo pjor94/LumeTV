@@ -22,7 +22,7 @@
     <meta name="twitter:title" content="Lume TV per Android TV e smartphone | Dirette, IPTV e VOD" />
     <meta name="twitter:description" content="Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando." />
     <meta name="twitter:image" content="https://pjor94.github.io/LumeTV/assets/lume-tv.jpg" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://pjor94.github.io/LumeTV/#site","name":"Lume TV","url":"https://pjor94.github.io/LumeTV/","inLanguage":"it-IT"},{"@type":"WebPage","@id":"https://pjor94.github.io/LumeTV/#pagina","name":"Lume TV per Android TV e smartphone | Dirette, IPTV e VOD","description":"Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando.","url":"https://pjor94.github.io/LumeTV/","inLanguage":"it-IT","isPartOf":{"@id":"https://pjor94.github.io/LumeTV/#site"},"about":{"@id":"https://pjor94.github.io/LumeTV/#app"},"mainEntity":{"@id":"https://pjor94.github.io/LumeTV/#app"}},{"@type":"SoftwareApplication","@id":"https://pjor94.github.io/LumeTV/#app","name":"Lume TV","url":"https://pjor94.github.io/LumeTV/","description":"Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando.","image":"https://pjor94.github.io/LumeTV/assets/lume-tv.jpg","applicationCategory":"MultimediaApplication","operatingSystem":"Android 6.0 o successivo","softwareVersion":"0.17.0","downloadUrl":"https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk","releaseNotes":"https://github.com/pjor94/LumeTV/releases/tag/v0.17.0","license":"https://github.com/pjor94/LumeTV/blob/main/LICENSE","sameAs":"https://github.com/pjor94/LumeTV","screenshot":["https://pjor94.github.io/LumeTV/assets/catalogo-lume-tv.png","https://pjor94.github.io/LumeTV/assets/catalogo-lume-telefono.png","https://pjor94.github.io/LumeTV/assets/tv-vod.webp","https://pjor94.github.io/LumeTV/assets/mobile-telecomando.png"],"offers":{"@type":"Offer","price":0,"priceCurrency":"EUR","url":"https://pjor94.github.io/LumeTV/#download"}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://pjor94.github.io/LumeTV/#site","name":"Lume TV","url":"https://pjor94.github.io/LumeTV/","inLanguage":"it-IT"},{"@type":"WebPage","@id":"https://pjor94.github.io/LumeTV/#pagina","name":"Lume TV per Android TV e smartphone | Dirette, IPTV e VOD","description":"Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando.","url":"https://pjor94.github.io/LumeTV/","inLanguage":"it-IT","isPartOf":{"@id":"https://pjor94.github.io/LumeTV/#site"},"about":{"@id":"https://pjor94.github.io/LumeTV/#app"},"mainEntity":{"@id":"https://pjor94.github.io/LumeTV/#app"}},{"@type":"SoftwareApplication","@id":"https://pjor94.github.io/LumeTV/#app","name":"Lume TV","url":"https://pjor94.github.io/LumeTV/","description":"Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando.","image":"https://pjor94.github.io/LumeTV/assets/lume-tv.jpg","applicationCategory":"MultimediaApplication","operatingSystem":"Android 6.0 o successivo","inLanguage":"it","softwareVersion":"0.17.0","downloadUrl":"https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk","releaseNotes":"https://github.com/pjor94/LumeTV/releases/tag/v0.17.0","license":"https://github.com/pjor94/LumeTV/blob/main/LICENSE","sameAs":"https://github.com/pjor94/LumeTV","screenshot":["https://pjor94.github.io/LumeTV/assets/catalogo-lume-tv.png","https://pjor94.github.io/LumeTV/assets/catalogo-lume-telefono.png","https://pjor94.github.io/LumeTV/assets/tv-vod.webp","https://pjor94.github.io/LumeTV/assets/mobile-telecomando.png"],"offers":{"@type":"Offer","price":0,"priceCurrency":"EUR","url":"https://pjor94.github.io/LumeTV/#download"}}]}</script>
     <link rel="icon" type="image/svg+xml" href="assets/app-icon.svg" />
     <link rel="stylesheet" href="style.css" />
     <noscript><link rel="stylesheet" href="static.css" /></noscript>
@@ -472,8 +472,8 @@
           <div>
             <h2>Scarica Lume TV.</h2>
             <p>
-              Un solo file APK per telefono e TV. Lume riconosce il dispositivo e adatta i comandi al touch o al
-              telecomando.
+              Un solo APK per telefono e TV. L’interfaccia è solo in italiano e la guida TV integrata
+              mostra il palinsesto dei canali italiani.
             </p>
             <div class="version">
               <span>
@@ -626,6 +626,24 @@
           </div>
         </div>
       </section>
+      <aside class="wrap supportLume" aria-labelledby="supportTitle">
+        <div>
+          <h2 id="supportTitle">Ti è utile Lume TV?</h2>
+          <p>Consigliala a un amico o premi <strong>Star</strong> su GitHub per ritrovare il progetto.</p>
+        </div>
+        <div class="supportActions">
+          <button type="button" id="shareLume" hidden>
+            <i data-icon="share"></i> Condividi Lume TV
+          </button>
+          <a href="https://github.com/pjor94/LumeTV" class="more">
+            <i data-icon="star"></i> Lascia una stella su GitHub
+          </a>
+        </div>
+        <div class="shareFeedback">
+          <span id="shareStatus" role="status"></span>
+          <input id="shareAddress" aria-label="Indirizzo del sito da copiare" type="url" readonly hidden />
+        </div>
+      </aside>
       <section class="faq wrap split" id="faq">
         <div>
           <h2>
@@ -711,7 +729,7 @@
           <details>
             <summary>Come uso il telefono come telecomando?</summary>
             <p>
-              Sì. Apri Lume su entrambi i dispositivi nella stessa rete privata. Sulla TV scegli Opzioni →
+              Apri Lume su entrambi i dispositivi nella stessa rete privata. Sulla TV scegli Opzioni →
               Collegamenti → Collega telefono. Sul telefono apri Telecomando e inquadra il QR mostrato dalla
               TV. Tieni il codice riservato.
               Puoi muoverti nei menu di Lume e controllare la riproduzione. Per accendere la TV o cambiare

@@ -1,6 +1,6 @@
 # Lume TV
 
-> Lume TV è un’app Android gratuita e open source per smartphone, Android TV e Google TV. Il Catalogo Lume include dirette gratuite dei canali italiani in chiaro e radio. La visione dipende dai diritti territoriali e dalle condizioni delle emittenti. Film e serie VOD provengono dalle liste personali. Sulla stessa rete di casa, lo smartphone può fare da telecomando per Lume TV.
+> Lume TV è un’app Android gratuita e open source per smartphone, Android TV e Google TV. L’interfaccia è solo in italiano e la guida integrata copre il palinsesto italiano. Il Catalogo Lume include dirette gratuite dei canali italiani in chiaro e radio. La visione dipende dai diritti territoriali e dalle condizioni delle emittenti. Film e serie VOD provengono dalle liste personali. Sulla stessa rete di casa, lo smartphone può fare da telecomando per Lume TV.
 
 ## Documentazione in italiano
 

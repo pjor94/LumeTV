@@ -2,6 +2,39 @@
   const $ = (s) => document.querySelector(s);
   const all = (s) => [...document.querySelectorAll(s)];
 
+  // Condividi la home pubblica anche quando l’anteprima è aperta da disco.
+  const share = $('#shareLume');
+  const status = $('#shareStatus');
+  const address = $('#shareAddress');
+  const url = $('link[rel="canonical"]').href;
+  share.hidden = false;
+  share.onclick = async () => {
+    status.textContent = '';
+    address.hidden = true;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Lume TV',
+          text: 'Guarda la TV italiana in chiaro e ascolta la radio con Lume TV su Android TV, Google TV e smartphone Android.',
+          url,
+        });
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent = 'Link copiato. Incollalo nel messaggio da inviare.';
+    } catch {
+      status.textContent = 'Copia questo indirizzo per condividerlo.';
+      address.value = url;
+      address.hidden = false;
+      address.focus();
+      address.select();
+    }
+  };
+
   const { circular, swipe } = window.LumeGallery;
   const photos = all('#sfondo img'),
     steps = all('#steps button');

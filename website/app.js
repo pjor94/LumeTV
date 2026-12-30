@@ -1,5 +1,7 @@
 (() => {
   const icons = {
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/>',
+    star: '<path d="m12 2 3.1 6.5 7.1 1-5.2 5 1.3 7L12 18l-6.3 3.5 1.3-7-5.2-5 7.1-1z"/>',
     search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
     down: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     play: '<path d="M6 4.8c0-1 .9-1.6 1.8-1.1l12 7.2c.9.5.9 1.7 0 2.2l-12 7.2C6.9 20.8 6 20.2 6 19.2Z" fill="currentColor" stroke="none"/>',

@@ -211,7 +211,7 @@ def metadata(base, slug, meta, current, previous):
         page['mainEntity'] = {'@id':app}
         graph.append({'@type':'SoftwareApplication', '@id':app, 'name':'Lume TV', 'url':base,
             'description':description, 'image':image, 'applicationCategory':'MultimediaApplication',
-            'operatingSystem':'Android ' + current['minAndroid'] + ' o successivo',
+            'operatingSystem':'Android ' + current['minAndroid'] + ' o successivo', 'inLanguage':'it',
             'softwareVersion':current['version'], 'downloadUrl':current['apk'], 'releaseNotes':current['release'],
             'license':GITHUB + '/blob/main/LICENSE', 'sameAs':GITHUB,
             'screenshot':[base + 'assets/' + f for f in ('catalogo-lume-tv.png','catalogo-lume-telefono.png','tv-vod.webp','mobile-telecomando.png')],
@@ -251,6 +251,7 @@ def discovery(site, base, pages, stable):
     description = [
         '# Lume TV', '',
         '> Lume TV è un’app Android gratuita e open source per smartphone, Android TV e Google TV. '
+        'L’interfaccia è solo in italiano e la guida integrata copre il palinsesto italiano. '
         'Il Catalogo Lume include dirette gratuite dei canali italiani in chiaro e radio. '
         'La visione dipende dai diritti territoriali e dalle condizioni delle emittenti. Film e serie VOD provengono dalle liste personali. '
         'Sulla stessa rete di casa, lo smartphone può fare da telecomando per Lume TV.',
