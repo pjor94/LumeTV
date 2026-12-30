@@ -1141,9 +1141,7 @@ class MobileActivity : ComponentActivity() {
             MobileOption.UPDATES -> updates.show()
             MobileOption.AURA -> showIntegrationOptions()
             MobileOption.HOME -> homeSettings.show()
-            MobileOption.ABOUT -> trackDialog(AlertDialog.Builder(this).setTitle("Lume TV · ${BuildConfig.VERSION_NAME}")
-                .setMessage("La TV, fatta semplice.\n\nTV, radio, guida e preferiti sul tuo dispositivo.\n\nIntegrazioni adattate da WorldLiveTV e WLTV Group. Software libero, GPL-3.0-or-later.\n\nSorgenti: github.com/pjor94/LumeTV.")
-                .setPositiveButton("Chiudi", null).setNeutralButton("Licenze") { _, _ -> showLicenses() }.show())
+            MobileOption.ABOUT -> it.lumetv.app.ui.AboutPanel(this, mobile = true).show(::showLicenses)
             MobileOption.LICENSES -> showLicenses()
         }
     }

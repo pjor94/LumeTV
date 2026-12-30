@@ -104,7 +104,7 @@ class MobileOptionsView(context: Context, back: () -> Unit, choose: (MobileOptio
             MobileOption.COMPANION to "Abbina una TV e usa il telefono come telecomando",
             MobileOption.AURA to if (auraAllowed) "Attivo" else "Non attivo",
             MobileOption.HOME to homeSummary,
-            MobileOption.ABOUT to "Lume TV $version",
+            MobileOption.ABOUT to "Lume TV $version · Condividi l’app e visita GitHub",
             MobileOption.LICENSES to "Crediti, sorgenti e licenze del software",
         )
         rows.forEach { (option, row) ->

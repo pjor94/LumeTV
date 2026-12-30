@@ -37,7 +37,7 @@ enum class TvOption(val label: String, val description: String) {
     AURA("Collegamento con AURA", "Gestisci la condivisione di canali, preferiti e guida con AURA su questa TV."),
     HOME("Canali nella Home", "Mostra fino a 24 canali del catalogo integrato nella Home di Android TV sui dispositivi compatibili."),
     UPDATES("Aggiornamenti", "Controlla se è disponibile una nuova versione di Lume TV e scegli se partecipare al programma beta."),
-    ABOUT("Informazioni", "Consulta la versione di Lume TV, lo stato del catalogo e della guida e i riferimenti del progetto."),
+    ABOUT("Informazioni", "Consulta la versione e lo stato del catalogo e della guida. Condividi Lume TV o apri il progetto su GitHub tramite QR."),
     LICENSES("Licenze e avvisi", "Leggi i crediti, le licenze del software e i riferimenti ai sorgenti."),
 }
 

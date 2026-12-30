@@ -1,6 +1,5 @@
 package it.lumetv.app.ui
 
-import android.graphics.Bitmap
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -10,9 +9,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.MultiFormatWriter
-import com.google.zxing.EncodeHintType
 import it.lumetv.app.companion.CompanionTvController
 import it.lumetv.app.ui.TvStyle.dp
 import kotlinx.coroutines.CoroutineScope
@@ -142,7 +138,7 @@ internal class CompanionTvScreen(private val activity:ComponentActivity,private 
             val size=minOf(view.width,view.height)
             if(size>0 && image.layoutParams.width!=size) {
                 image.layoutParams=LayoutParams(size,size,Gravity.CENTER)
-                image.setImageBitmap(qr(value,size))
+                image.setImageBitmap(qrBitmap(value,size))
             }
         }
         area.addOnLayoutChangeListener(resize)
@@ -152,13 +148,5 @@ internal class CompanionTvScreen(private val activity:ComponentActivity,private 
         }
         page.root.addView(columns,LinearLayout.LayoutParams(-1,-1))
         page.onDispose={area.removeOnLayoutChangeListener(resize);image.setImageDrawable(null)}
-    }
-    private fun qr(value:String,size:Int):Bitmap {
-        // Match physical pixels exactly: resampling a QR can blur its module boundaries.
-        val matrix=MultiFormatWriter().encode(value,BarcodeFormat.QR_CODE,size,size,mapOf(EncodeHintType.MARGIN to 4))
-        return Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888).apply {
-            density=Bitmap.DENSITY_NONE
-            setPixels(IntArray(size*size){i->if(matrix[i%size,i/size])android.graphics.Color.BLACK else android.graphics.Color.WHITE},0,size,0,0,size,size)
-        }
     }
 }

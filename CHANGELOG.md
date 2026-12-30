@@ -1,5 +1,10 @@
 # Changelog
 
+## In sviluppo
+
+- In **Informazioni** su smartphone, **Condividi Lume TV** apre il menu di condivisione di Android con il link al sito ufficiale. **Lascia una stella su GitHub** apre la pagina del progetto.
+- Su Android TV e Google TV gli stessi comandi mostrano due QR distinti per aprire il download o il progetto dal telefono. I codici contengono solo indirizzi pubblici e non consentono di abbinare il telecomando.
+
 ## 0.17.0 · Mediaset, Canali e Video su TV e smartphone — 2026-12-28
 
 Questa versione stabile corregge l’errore **«Risposta del servizio troppo grande»** sui canali Mediaset del catalogo Lume. Per avviare la diretta, Lume legge solo la parte iniziale della pagina di Mediaset Infinity che contiene i dati necessari all’accesso. La correzione vale per TV e smartphone.
