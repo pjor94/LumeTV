@@ -11,11 +11,14 @@ from dependency_sources import verified_sources, verify_legal, verify_report
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN = {'.git', '.android', '.sdk', '.avd', '.gradle', '.gradle-user', '.signing', 'build', 'dist', '__pycache__', 'analysis'}
 SOURCE_DIRS = {'.github', 'app', 'core', 'catalog', 'docs', 'gradle', 'test-fixtures', 'tools', 'third_party'}
+WEBSITE_SUFFIXES = {'.html', '.css', '.js', '.webp', '.woff2', '.jpg', '.png', '.svg', '.txt', '.xml', '.md', '.json', '.py'}
 SOURCE_SUFFIXES = {'.kt', '.kts', '.java', '.py', '.md', '.txt', '.xml', '.json', '.properties', '.pro', '.m3u', '.yml', '.yaml', '.png', '.svg', '.jar'}
 
 
 def new_source(name):
     path = Path(name)
+    if path.parts[0] == 'website':
+        return path.suffix in WEBSITE_SUFFIXES and not any(p in FORBIDDEN for p in path.parts)
     return path.parts[0] in SOURCE_DIRS and path.suffix in SOURCE_SUFFIXES and not any(p in FORBIDDEN for p in path.parts)
 
 

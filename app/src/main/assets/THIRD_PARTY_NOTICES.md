@@ -4,7 +4,7 @@
 
 Le schede online dei video usano dati e immagini di [The Movie Database](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Il logo TMDB proviene dal file ufficiale indicato in [docs/tmdb.md](docs/tmdb.md). La variante bianca nell’app mantiene le forme originali e segue le [condizioni di attribuzione](https://developer.themoviedb.org/docs/faq). Dati e immagini sono soggetti ai rispettivi diritti e alle condizioni TMDB; non sono distribuiti come parte del codice GPL dell’app.
+Il logo TMDB proviene dal file ufficiale indicato in [docs/tmdb.md](https://github.com/pjor94/LumeTV/blob/main/docs/tmdb.md). La variante bianca nell’app mantiene le forme originali e segue le [condizioni di attribuzione](https://developer.themoviedb.org/docs/faq). Dati e immagini sono soggetti ai rispettivi diritti e alle condizioni TMDB; non sono distribuiti come parte del codice GPL dell’app.
 
 ## WorldLiveTV / WLTV Group
 
@@ -70,7 +70,7 @@ Le licenze si applicano ai rispettivi componenti e non ai contenuti delle emitte
 
 La risoluzione dei trailer usa NewPipe Extractor senza modifiche alla libreria, con un downloader e un player Android propri. Viene usato Rhino direttamente in modalità interpretata; il bridge desktop opzionale `rhino-engine` è escluso dalla build Android. I trailer vengono richiesti ai rispettivi host e non sono inclusi nell’APK o nei sorgenti. L’integrazione è indipendente da YouTube; la licenza del software non concede diritti sui video né modifica le condizioni dei servizi ospitanti.
 
-Testi integrali nell’app, in **Opzioni → Licenze e avvisi**, e nei sorgenti in `app/src/main/assets/licenses/`: Apache 2.0, GPLv2 con Classpath Exception, BSD R8, MPL 2.0, dichiarazione XZ, informazioni aggiuntive OpenJDK. La EPL 1.0 dei test è inclusa nella stessa cartella. La Classpath Exception consente il collegamento con moduli indipendenti con licenze diverse; non elimina gli obblighi relativi al componente desugar.
+Testi integrali nell’app, in **Opzioni → App e aggiornamenti → Licenze e avvisi** su TV oppure **Opzioni → Licenze e avvisi** sul telefono, e nei sorgenti in `app/src/main/assets/licenses/`: Apache 2.0, GPLv2 con Classpath Exception, BSD R8, MPL 2.0, dichiarazione XZ, informazioni aggiuntive OpenJDK. La EPL 1.0 dei test è inclusa nella stessa cartella. La Classpath Exception consente il collegamento con moduli indipendenti con licenze diverse; non elimina gli obblighi relativi al componente desugar.
 
 ### Sorgenti corrispondenti
 
@@ -84,7 +84,7 @@ desugar_jdk_libs 2.1.5 proviene dalla revisione Google `73170c345e6a762fc6a1f030
 
 Copyright (c) 2026, contributori del progetto Lume TV.
 
-Il codice, il simbolo, il lettering e le altre risorse originali di Lume TV sono distribuiti con licenza **GPL-3.0-or-later**. Il testo integrale è disponibile in `LICENSE` e nell’app, in **Opzioni → Licenze e avvisi**.
+Il codice, il simbolo, il lettering e le altre risorse originali di Lume TV sono distribuiti con licenza **GPL-3.0-or-later**. Il testo integrale è disponibile in `LICENSE` e nell’app, in **Opzioni → App e aggiornamenti → Licenze e avvisi** su TV oppure **Opzioni → Licenze e avvisi** sul telefono.
 
 Lume TV è software libero: puoi ridistribuirlo e modificarlo secondo la GNU GPL versione 3 o successiva. È fornito senza garanzie nei limiti consentiti dalla legge; vedi le sezioni 15–17 della licenza. La licenza del software non autorizza utilizzi di contenuti o servizi di terzi. Segnalazioni sui diritti e richieste di rimozione: https://github.com/pjor94/LumeTV/issues/new. La raggiungibilità di un endpoint non prova un’autorizzazione; condizioni dei fornitori e limiti territoriali restano applicabili.
 

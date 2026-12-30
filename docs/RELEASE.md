@@ -2,6 +2,10 @@
 
 Il workflow [Release](../.github/workflows/release.yml) compila e firma l’APK, raccoglie i sorgenti corrispondenti e pubblica gli allegati nelle [release di GitHub](https://github.com/pjor94/LumeTV/releases).
 
+Il [workflow del sito](../.github/workflows/website.yml) è separato dalla release Android. Al termine di una release riuscita ricostruisce le pagine usando i dati pubblici di GitHub e verifica gli allegati della stabile. Il download principale segue l’ultima stabile. L’archivio raccoglie le versioni precedenti e le anteprime pubblicate. Le bozze restano escluse.
+
+La [guida del sito](../website/tools/README.md) descrive due opzioni indipendenti. La variabile di repository `LUME_PAGES_ENABLED=true` abilita la distribuzione su GitHub Pages. Con `LUME_README_ENABLED=true` il workflow può aggiornare il riquadro del download stabile nel README sul ramo predefinito. Lasciando entrambe le variabili disattivate, il workflow genera e verifica le pagine sul runner senza pubblicarle né modificare il README.
+
 ## Configurazione iniziale della firma
 
 In **Settings → Secrets and variables → Actions → Secrets** del repository configura:
@@ -42,13 +46,13 @@ Per abilitare il collegamento con AURA nelle release, imposta anche la variabile
 Per includere le informazioni online VOD, configura anche il repository secret **`TMDB_READ_ACCESS_TOKEN`**, con l’API Read Access Token del progetto TMDB. Il workflow lo passa alla build dell’APK; il valore resta escluso dai sorgenti distribuiti. Le build senza token usano i metadati delle playlist. Vedi [l’integrazione TMDB](tmdb.md).
 
 1. Imposta `versionName` in `app/build.gradle.kts` e incrementa `versionCode` per ogni nuova versione da installare come aggiornamento.
-2. Aggiungi in `CHANGELOG.md` una sezione `## <versionName>` con le novità da includere nella release. Per la versione attuale, la sezione `0.17.0` è già presente.
+2. Aggiungi in [CHANGELOG.md](../CHANGELOG.md) una sezione `## <versionName> · Titolo — AAAA-MM-GG` con le novità da includere nella release. L’archivio del sito può riutilizzare il titolo come riepilogo.
 3. Esegui le verifiche indicate in [CONTRIBUTING.md](../CONTRIBUTING.md). Aggiungi a Git tutti i nuovi sorgenti e documenti, poi committa e pubblica le modifiche.
-4. Crea e pubblica un tag esattamente uguale a `v<versionName>`. Con la versione attuale:
+4. Per pubblicare, assegna alla variabile di shell `VERSIONE` il nuovo valore di `versionName` senza la `v` iniziale. Verifica che il commit corrente sia quello da distribuire e che il tag `v<versionName>` sia nuovo. I comandi seguenti creano il tag e lo inviano a GitHub.
 
 ```sh
-git tag -a v0.17.0 -m 'Lume TV 0.17.0'
-git push origin v0.17.0
+git tag -a "v${VERSIONE:?Imposta VERSIONE con il nuovo versionName}" -m "Lume TV $VERSIONE" &&
+  git push origin "refs/tags/v$VERSIONE"
 ```
 
 Il push avvia la pipeline. In alternativa, dopo che il workflow è presente sul ramo predefinito, apri **Actions → Release → Run workflow** e inserisci il nome di un tag esistente. Il checkout usa quel tag; non viene pubblicato lo stato corrente di un altro ramo. Per pubblicare le modifiche nuove, il tag deve includerle.
@@ -102,7 +106,7 @@ python3 tools/package_source.py
 
 L’archivio viene scritto in `dist/`. Contiene i sorgenti delle dipendenze in `third_party/sources/` e `SOURCE-MANIFEST.sha256` per verificare i file estratti. Revisioni, versioni e checksum sono in `third_party/sources.lock.json`; i dettagli sono in [third_party/README.md](../third_party/README.md).
 
-Per preparare un’esportazione locale prima del commit, aggiungi `--include-untracked`: vengono inclusi i nuovi sorgenti e documenti ammessi, i file ignorati restano esclusi e le cancellazioni del workspace sono rispettate. L’esportazione non contiene cronologia Git, chiavi o APK.
+L’archivio usa i file tracciati da Git e tiene conto delle cancellazioni locali. Per preparare un’esportazione prima del commit, `--include-untracked` aggiunge solo i nuovi file ammessi dalle regole di [package_source.py](../tools/package_source.py). I file nuovi sotto `website/` entrano nell’archivio quando sono tracciati da Git. I file ignorati e non tracciati restano esclusi. L’esportazione non contiene cronologia Git, chiavi o APK.
 
 ## Preparare gli allegati prima del commit
 
@@ -111,11 +115,11 @@ Puoi preparare anche gli allegati completi senza modificare l’indice Git, crea
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:writeReleaseDependencies --no-daemon
 python3 tools/dependency_sources.py fetch --report app/build/reports/release-dependencies.json
-python3 tools/release.py sign --sdk "$ANDROID_HOME" --output-dir dist/v0.17.0
-python3 tools/release.py prepare --include-untracked --output-dir dist/v0.17.0
+python3 tools/release.py sign --sdk "$ANDROID_HOME" --output-dir dist/preparazione
+python3 tools/release.py prepare --include-untracked --output-dir dist/preparazione
 ```
 
-La cartella contiene APK firmata, sorgenti corrispondenti, certificato pubblico, `update.json`, checksum e note estratte dal changelog. `--include-untracked` è ammesso solo per `prepare`: include esplicitamente i nuovi sorgenti e documenti, lasciando esclusi file ignorati, chiavi, build e appunti locali.
+La cartella `dist/preparazione/` contiene APK firmata, sorgenti corrispondenti, certificato pubblico, `update.json`, checksum e note estratte dal changelog. In `release.py` solo `prepare` accetta `--include-untracked`, con gli stessi criteri descritti per l’archivio sorgenti.
 
 Questi sono artefatti di preparazione dal workspace. Dopo il commit, il tag deve identificare gli stessi sorgenti e GitHub Actions deve ricompilare e verificare la release da quel tag. I controlli di pubblicazione restano invariati: tag corrispondente, checkout pulito e nessun sorgente non incluso in Git.
 

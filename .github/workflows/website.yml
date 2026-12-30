@@ -1,0 +1,166 @@
+name: Lume TV website
+
+on:
+  # tools/release.py publishes using GITHUB_TOKEN, which suppresses a second release event.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  # Includes manual releases and prereleases, including those published from drafts.
+  release:
+    types: [published, edited, unpublished, deleted]
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: lume-website-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'pjor94/LumeTV' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.path == '.github/workflows/release.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      source: ${{ steps.sources.outputs.commit }}
+      stable: ${{ steps.stable.outputs.metadata }}
+    steps:
+      # Always work from the trusted site sources, even when the event points to a tag.
+      - uses: actions/checkout@v7
+        id: sources
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Test release synchronization
+        run: python3 -m unittest discover -s website/tools -p 'test_*.py'
+
+      - name: Check documentation links, screenshots and notices
+        run: python3 website/tools/check_docs.py
+
+      - name: Build from public GitHub releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: >-
+            ${{ (github.event_name == 'release' && github.event.action == 'published' && github.event.release.tag_name)
+            || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'
+            && startsWith(github.event.workflow_run.head_branch, 'v') && github.event.workflow_run.head_branch)
+            || '' }}
+          RELEASE_STARTED: ${{ github.event.workflow_run.run_started_at || '' }}
+        run: >-
+          python3 website/tools/build_releases.py --github --output _site
+          --expect-tag "$EXPECTED_TAG" --published-since "$RELEASE_STARTED"
+
+      - name: Render static pages and search metadata
+        env:
+          LUME_SITE_URL: ${{ vars.LUME_SITE_URL }}
+        run: python3 website/tools/render.py --site _site
+
+      - name: Check static pages, metadata and release links
+        run: python3 website/tools/check_site.py _site
+
+      - name: Export only the validated stable release
+        id: stable
+        if: vars.LUME_README_ENABLED == 'true' && github.event_name != 'push'
+        run: |
+          metadata=$(python3 website/tools/sync_readme.py --site _site --metadata)
+          printf 'metadata=%s\n' "$metadata" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-pages-artifact@v5
+        if: vars.LUME_PAGES_ENABLED == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: vars.LUME_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the verified site
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+  readme:
+    needs: build
+    if: >-
+      vars.LUME_README_ENABLED == 'true' &&
+      github.repository == 'pjor94/LumeTV' &&
+      (github.event_name == 'release' || github.event_name == 'workflow_run' ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Use the exact default-branch commit tested by build. Never check out a release tag.
+      - name: Require the verified source and stable release
+        env:
+          SOURCE: ${{ needs.build.outputs.source }}
+          STABLE: ${{ needs.build.outputs.stable }}
+        run: test -n "$SOURCE" && test -n "$STABLE"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.source }}
+          persist-credentials: false
+
+      - name: Update only the marked README section
+        id: prepare
+        env:
+          STABLE: ${{ needs.build.outputs.stable }}
+        run: |
+          python3 website/tools/sync_readme.py --release-json "$STABLE"
+          if git diff --quiet -- README.md; then
+            echo 'Il README indica già la versione stabile corrente.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --check -- README.md
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      # The Contents API updates this single path only if its original blob still matches.
+      - name: Save README.md on the default branch
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          original=$(git rev-parse HEAD:README.md)
+          content=$(base64 --wrap=0 README.md)
+          gh api --hostname github.com --method PUT --silent repos/pjor94/LumeTV/contents/README.md \
+            -f branch="$DEFAULT_BRANCH" -f sha="$original" -f content="$content" \
+            -f message="docs: aggiorna il download stabile di Lume TV"
+          echo 'Aggiornato il download stabile in README.md.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Explain how to recover without overriding branch protection
+        if: failure()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ### Aggiornamento del README interrotto
+          Verifica i due marcatori in README.md e i permessi di scrittura del workflow.
+          Se il file è cambiato durante il controllo, ripeti **Run workflow** dal ramo predefinito.
+          Se il ramo richiede una pull request, mantieni le protezioni e prepara la modifica su un ramo separato.
+          Segui la [procedura locale](https://github.com/pjor94/LumeTV/blob/main/website/tools/README.md)
+          per generare il sito con i dati GitHub e aggiorna il README con
+          `python3 website/tools/sync_readme.py --site analysis/site-current`.
+          Verifica la modifica a README.md e proponila tramite pull request.
+          EOF

@@ -2,15 +2,46 @@
 
 Segnalazioni e contributi sono benvenuti. Per un problema di riproduzione, indica il canale, il modello del dispositivo, l’interfaccia usata (TV o smartphone), la versione Android e la versione di Lume TV. Evita di pubblicare URL di sessione o token nei log allegati.
 
+## Documentazione e sito
+
+Le [guide utente](docs/GUIDA-UTENTE.md) distinguono i comandi TV da quelli touch. Quando cambi un menu controlla entrambe le interfacce, i relativi screenshot e i testi della guida del sito. Usa dati dimostrativi quando acquisisci liste, profili e abbinamenti. Conserva gli identificatori delle sezioni già collegate.
+
+Dal progetto esegui `python3 website/tools/check_docs.py` per verificare riferimenti locali, immagini, ancore e corrispondenza degli avvisi. La [guida del sito](website/tools/README.md) descrive anteprima locale, test e automazione. Il riquadro di download nel [README](README.md#scarica) viene generato dai dati della stabile. Lascia i due marcatori intatti.
+
 ## Ambiente di sviluppo
 
 - JDK 17.
 - Android SDK 36 e Build Tools 36.0.0.
-- Python 3 per gli strumenti del catalogo e degli archivi sorgente.
+- Python 3 per gli strumenti del catalogo, degli archivi sorgente e del sito.
 
 Apri il progetto in Android Studio oppure configura `sdk.dir` nel file locale `local.properties`.
 
+## Sito web
+
+Per modificare il sito segui la [guida alla manutenzione](website/tools/README.md). Dalla radice del progetto puoi verificare gli strumenti e preparare un’anteprima locale con i dati inclusi nel repository. I comandi scrivono l’anteprima in `analysis/site-preview/` senza pubblicarla.
+
+```sh
+python3 -m unittest discover -s website/tools -p 'test_*.py'
+python3 website/tools/build_releases.py --output analysis/site-preview
+python3 website/tools/render.py --site analysis/site-preview
+python3 website/tools/check_site.py analysis/site-preview
+```
+
+Apri `analysis/site-preview/index.html` e controlla navigazione, download e archivio delle versioni sia su desktop sia su uno schermo stretto.
+
 ## Verifiche
+
+```sh
+python3 tools/update_catalog.py --check
+python3 -m unittest discover -s tools -p 'test_*.py'
+./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+```
+
+I test ordinari non contattano le emittenti. I file in `test-fixtures/` sono campioni fissi. Il catalogo in `app/src/main/assets/` viene aggiornato separatamente.
+
+### Collaudi con liste di prova
+
+Per i collaudi sugli emulatori prepara anche l’APK di test con `./gradlew :app:assembleDebugAndroidTest`. Usa emulatori temporanei privi di dati personali. I test possono sostituire le liste e modificare le preferenze.
 
 Per le prestazioni di Video, `python3 tools/smoke_video_performance.py --adb /percorso/adb --phone emulator-5574 --tv emulator-5576 --output analysis/video-optimization/performance` compila le misure su 10.000, 50.000, 100.000 e 500.000 voci sintetiche. Richiede le APK Debug/AndroidTest già compilate e due emulatori temporanei `-read-only -no-snapshot`; rifiuta dispositivi fisici e sostituisce le liste solo nei simulatori. `--entries 10000 100000` limita i campioni. Separa importazione, primo indice, conteggio/pagina, ricerca e navigazione reale; confronta la precedente query Film sullo stesso database e verifica identici primi 50 ID e totale. Registra dieci cicli raccolta/scheda/ritorno, cache limitata e tempi dei frame. Non avvia alcuno stream. I tempi dei simulatori non sono una misura delle prestazioni di uno smartphone fisico; non sovrapporre collaudi sullo stesso emulatore.
 
@@ -38,13 +69,7 @@ Il contratto del parser, la precedenza degli header, le forme ClearKey ammesse e
 
 Per i lotti A/B/C prepara anche `:app:assembleDebugAndroidTest` e installa l’APK debug e quella di test sull’emulatore esplicito. Esegui `python3 tools/smoke_playlist_abc.py --adb /percorso/adb --serial emulator-5570 --mode phone --video /percorso/video.mp4`, poi ripeti con il seriale TV e `--mode tv`. Il runner rifiuta hardware fisico. Verifica migrazione nativa, metadati per documento, include autenticati con redirect verso CDN, cache di loghi distinta per accesso, HLS AES-128 con header/query dedicati e 100.000 voci in dieci sorgenti. Una sorgente contiene 50.000 voci e supera 8 MiB. Verifica limiti, aggiornamento con ID/preferito conservati, ripristino del processo, ultimo canale e testo al 130%; ripristina file e impostazioni precedenti. Per le sole immagini di prova, il runner inietta un resolver locale nella propria istanza del repository loghi: il filtro degli indirizzi pubblici dell’app ordinaria resta attivo. Report e schermate sono in `analysis/personal-playlists-abc/`.
 
-```sh
-python3 tools/update_catalog.py --check
-python3 -m unittest discover -s tools -p 'test_*.py'
-./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
-```
-
-I test ordinari non contattano le emittenti. I file in `test-fixtures/` sono campioni fissi; il catalogo in `app/src/main/assets/` viene aggiornato separatamente.
+### Verifiche degli aggiornamenti e delle sorgenti
 
 `UpdateInstallerTest` usa Robolectric e il parser APK di Android su API 27, 28, 29 e 35 per verificare gli aggiornamenti con la stessa firma e il rifiuto di una firma diversa. I piccoli campioni firmati sono in `test-fixtures/updates/`, insieme al manifest e alle istruzioni per rigenerarli. Alla prima esecuzione Robolectric scarica da Maven i framework Android necessari.
 
@@ -101,7 +126,7 @@ Mantieni sincronizzati `THIRD_PARTY_NOTICES.md` e la copia in `app/src/main/asse
 Quando modifichi una dipendenza, genera `:app:writeReleaseDependencies` e riesamina licenza, avvisi e sorgenti prima di aggiornare `third_party/sources.lock.json`. Segui [third_party/README.md](third_party/README.md) per raccogliere i sorgenti e verificare il pacchetto completo. La verifica si interrompe se vengono omessi nuovi file non ancora aggiunti a Git.
 
 
-### Collaudo radio, background e Picture in Picture
+## Collaudo radio, background e Picture in Picture
 
 `tools/smoke_playback.py` usa due emulatori usa e getta, un video MP4 e un campione MP3 locali. Verifica catalogo radio, ricerca per città, preferiti, recenti, metadati ICY, ascolto a schermo spento oltre 30 secondi, controlli multimediali, PiP, modalità TV solo audio e arresto della riproduzione uscendo dalla UI TV. Ripristina cataloghi e preferenze alla fine e rifiuta dispositivi fisici. Il report e le schermate vengono salvati in `analysis/playback-smoke/`.
 
@@ -140,7 +165,9 @@ python3 tools/smoke_tv_channel_switch.py --adb /percorso/adb --serial emulator-5
 
 Il probe viene eseguito come shell sull’emulatore e non entra nell’APK. Il test invia uno Stop senza timestamp e sorgente durante l’apertura lenta del secondo canale; verifica anche che Stop dopo l’apertura e Stop con un timestamp reale continuino a funzionare.
 
-## Collaudare Collega TV e smartphone
+<a id="collaudare-collega-tv-e-smartphone"></a>
+
+## Collaudare il telecomando e il collegamento tra TV e smartphone
 
 Compila Debug e AndroidTest, poi usa due emulatori temporanei e un MP4 sintetico locale di almeno due minuti:
 
@@ -148,7 +175,13 @@ Compila Debug e AndroidTest, poi usa due emulatori temporanei e un MP4 sintetico
 python3 tools/smoke_companion.py --adb /percorso/adb --phone emulator-5590 --tv emulator-5592 --video /percorso/video.mp4 --font 1.3 --output analysis/companion/native
 ```
 
-Il runner rifiuta hardware fisico. Le reti degli emulatori sono isolate: un inoltro TCP adb trasporta il TLS originale, senza bypassare codice, identità, conferma sulla TV o autorizzazione. Verifica rifiuto e approvazione, codice errato, accesso non abbinato, certificato diverso, credenziale cifrata, comandi del player, sessione obsoleta, ripetizione idempotente, rotazione, chiusura/riapertura della TV e revoca. Scoperta mDNS, fotocamera e comportamento degli access point richiedono un successivo collaudo sulla rete reale. Nessun controllo UI viene aggiunto alla CI.
+Il runner rifiuta hardware fisico. Le reti degli emulatori sono isolate. L’inoltro TCP di adb trasporta la connessione TLS originale e mantiene attivi i controlli di identità e autorizzazione.
+
+- Per l’abbinamento il test controlla la leggibilità e il rinnovo del QR monouso. La scansione autorizza subito il telefono. Con il codice manuale verifica il rifiuto e l’approvazione sulla TV, oltre al caso di codice errato.
+- Dopo l’abbinamento il test copre i comandi del telecomando, la rotazione, l’invio di una lista, **Guarda sulla TV** e la chiusura e riapertura di Lume sul televisore.
+- Per le autorizzazioni il test verifica accesso senza abbinamento, certificato diverso, credenziale cifrata, sessione obsoleta, ripetizione idempotente dei comandi e revoca.
+
+Per la scoperta mDNS, la scansione con la fotocamera e il comportamento degli access point serve una prova sulla rete reale. Segui le [istruzioni di abbinamento](docs/GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv). Questi controlli dell’interfaccia restano fuori dalla CI.
 
 ## Collaudare backup e ripristino
 

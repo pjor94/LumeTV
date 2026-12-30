@@ -193,6 +193,21 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(source.read_bytes(), archive.read('LumeTV-0.2.1/tools/android/MediaButtonProbe.java'))
         self.assertEqual('', self.git('diff', '--cached', '--name-only'))
 
+    def test_local_source_includes_site_files_linked_from_the_docs(self):
+        examples = ('index.html', 'assets/tv-vod.webp', 'assets/lume-tv.jpg', 'assets/font.woff2',
+                    'app.js', 'style.css', 'tools/render.py', 'tools/templates/feature.html')
+        for name in (*examples, 'private.env', 'build/tmp.js', 'key.jks'):
+            file = self.root / 'website' / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text('Website fixture')
+        with self.assertRaisesRegex(ValueError, 'Untracked source'):
+            build_archive(self.root, self.output)
+        output = build_archive(self.root, self.output, include_untracked=True)
+        with zipfile.ZipFile(output) as archive:
+            prefix = 'LumeTV-0.2.1/website/'
+            archived = {path[len(prefix):] for path in archive.namelist() if path.startswith(prefix)}
+            self.assertEqual(set(examples), archived)
+
     def prepared(self):
         self.output.mkdir()
         with zipfile.ZipFile(self.output / 'LumeTV-0.2.1.apk', 'w') as apk:

@@ -1,16 +1,24 @@
 # Compatibilità delle liste personali
 
-**Lume TV 0.15.0-beta.1** legge fino a 500.000 voci per sorgente, con un limite complessivo di un milione di voci importate e 256 MiB per documento. L’aggiornamento conserva le liste personali, gli identificativi, i preferiti, le impostazioni e i progressi di visione.
+**Lume TV 0.17.0** legge fino a 500.000 voci e 256 MiB per sorgente, comprese le liste incluse. Il [limite complessivo](#limiti-e-salvataggio) è di un milione di voci importate, incluse quelle delle sorgenti disattivate. L’aggiornamento conserva le liste personali, gli identificativi, i preferiti, le impostazioni e i progressi di visione.
 
 ## Gestione tramite pagine
 
-La gestione riprende lo stile di **Opzioni**: su smartphone usa la stessa intestazione, le sezioni, le descrizioni e le frecce delle righe; su TV le pagine di scelta mostrano elenco e dettaglio affiancati, con lo stesso focus del telecomando. I moduli restano in una colonna per lasciare spazio all’inserimento.
+Apri **Opzioni → Liste e spazio → Le mie liste** sulla TV oppure **Opzioni → Le mie liste** sul telefono. Su TV le pagine di scelta mostrano elenco e dettaglio affiancati. I moduli restano in una colonna per lasciare spazio all’inserimento.
 
-**Opzioni → Le mie liste → [lista]** apre una pagina dedicata. **Sorgente** contiene nome, attivazione, consenso HTTP e sostituzione; **Lettura e contenuti** raccoglie riconoscimento VOD, regole dei gruppi, formato, codifica e aggiornamento; **Accesso ai server** contiene gli header separati per funzione. **Guida e archivio** e **Stato e ultima importazione** completano la gestione.
+Seleziona una lista per aprirne la pagina. **Sorgente** contiene nome, attivazione, consenso HTTP e sostituzione. **Lettura e contenuti** raccoglie riconoscimento VOD, regole dei gruppi, formato, codifica e aggiornamento. **Accesso ai server** contiene gli header separati per funzione. **Guida e archivio** e **Stato e ultima importazione** completano la gestione.
 
 **Indietro** torna alla pagina precedente conservando campi, posizione e selezione. Le modifiche si applicano con **Salva modifiche**; se esci prima del salvataggio, **Continua a modificare** e **Scarta modifiche** compaiono nella pagina. Anche verifica, anteprima, errori ed eliminazione sono gestiti all’interno della finestra dell’app. Solo la selezione di un file usa il gestore documenti di Android.
 
 Nell’importazione, **Lettura e contenuti** e **Accesso ai server** preparano le opzioni della nuova lista. La verifica non salva la sorgente: controlla l’anteprima e premi **Importa lista** o **Sostituisci lista**. **Interrompi verifica** conserva il modulo; cambiare indirizzo o opzioni richiede una nuova verifica. Salva eventuali modifiche in **Sorgente** prima di cambiare URL o file.
+
+### Inviare una lista dal telefono alla TV
+
+1. Apri Lume su entrambi i dispositivi, collegati alla stessa rete privata. Sulla TV apri **Opzioni → Collegamenti → Collega telefono**. Sul telefono apri **Telecomando** e inquadra il QR monouso. La scansione autorizza subito il telefono a controllare Lume. Se usi il codice manuale in **Altri metodi**, conferma **Consenti** con il telecomando fisico della TV.
+2. Sul telefono scegli **Telecomando → Invia lista alla TV**. Seleziona una lista già salvata da URL o da file. Controlla la TV di destinazione e l’anteprima, poi premi **Importa sulla TV**.
+3. Sulla TV troverai una copia indipendente e attiva in **Le mie liste**. L’invio comprende le voci attive, i metadati, l’eventuale URL di aggiornamento e le impostazioni di accesso e della guida. Preferiti, avanzamenti e associazioni manuali XMLTV restano sul telefono.
+
+Per annullare, riprendere o verificare un invio consulta la [guida al trasferimento](GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv).
 
 ## Consultazione e filtri
 
@@ -26,7 +34,7 @@ Il salvataggio distingue l'organizzazione dei canali dalla scrittura finale. Gli
 
 ## Importazione e HTTP
 
-In **Opzioni → Le mie liste**, **Aggiungi URL** accetta un indirizzo HTTPS oppure HTTP. HTTP richiede la casella **Consenti HTTP per questa lista**, inizialmente disattivata. Lo stesso controllo è disponibile importando un file locale e vale per download della lista, manifest, segmenti e licenze. Il consenso viene memorizzato per sorgente, compreso quando l’indirizzo viene sostituito.
+In [Le mie liste](#gestione-tramite-pagine), **Aggiungi URL** accetta un indirizzo HTTPS oppure HTTP. HTTP richiede la casella **Consenti HTTP per questa lista**, inizialmente disattivata. Lo stesso controllo è disponibile importando un file locale e vale per download della lista, manifest, segmenti e licenze. Il consenso viene memorizzato per sorgente, compreso quando l’indirizzo viene sostituito.
 
 In **Sorgente**, la casella **Consenti HTTP per questa lista** permette di concedere o revocare il consenso con **Salva modifiche**. Alla revoca, il player interrompe la riproduzione della sorgente che era stata autorizzata a usare HTTP; le nuove richieste HTTP e i redirect verso HTTP vengono bloccati. I dati salvati e i preferiti restano disponibili. HTTP invia senza cifratura gli indirizzi e gli eventuali dati di accesso; HTTPS continua a verificare i certificati normalmente. Il consenso non aggiunge eccezioni HTTP ai servizi integrati o all’aggiornatore APK.
 
@@ -62,7 +70,7 @@ Un aggiornamento senza anteprima conserva la copia precedente se incontra metada
 | Chiavi ClearKey per canale | 32 coppie da 128 bit |
 | Snapshot SQLite per sorgente / complessivi | 1 GiB / 2 GiB |
 
-Il documento viene letto progressivamente e scritto in uno snapshot SQLite temporaneo, senza conservarne una copia completa in memoria. L’interfaccia mostra MiB e voci lette; **Annulla** chiude il download e rimuove la bozza. L’anteprima conserva soltanto cinque nomi di esempio. La sostituzione della copia attiva avviene dopo la verifica e la riconciliazione degli ID; un errore di rete, formato o spazio conserva la copia precedente. Durante il salvataggio finale i comandi vengono temporaneamente disabilitati.
+Il documento viene letto progressivamente e scritto in uno snapshot SQLite temporaneo, senza conservarne una copia completa in memoria. L’interfaccia mostra MiB e voci lette. **Interrompi verifica** ferma la lettura e conserva i campi del modulo. L’anteprima conserva soltanto cinque nomi di esempio. La sostituzione della copia attiva avviene dopo la verifica e la riconciliazione degli ID; un errore di rete, formato o spazio conserva la copia precedente. Durante il salvataggio finale i comandi vengono temporaneamente disabilitati.
 
 Anche le firme usate per riconoscere i duplicati vengono conservate in una tabella temporanea su disco. Gli aggiornamenti richiedono spazio per la copia precedente, la bozza e gli indici temporanei; l'importazione si interrompe se lo spazio disponibile non basta.
 
@@ -157,7 +165,7 @@ Il formato persistito 4 conserva attributi del canale, durata, nome EPG distinto
 
 Gli snapshot dei formati 2 e 3 vengono migrati in transazione. Il formato 3 recupera la classificazione dai metadati già conservati. Gli ID e i preferiti non cambiano. I metadati scartati dalla versione precedente richiedono un download completo, senza ETag, oppure **Sostituisci file** sulla stessa sorgente. La scelta HTTP dei loghi parte disattivata. Un errore di migrazione conserva lo snapshot sul disco e viene segnalato nella gestione.
 
-**Ultima importazione** mostra conteggi, motivi degli scarti e proprietà conservate ma non attive. Gli esempi sono limitati a 20, con precedenza agli scarti; i conteggi comprendono tutte le voci. Lo stato mostra anche eventuali messaggi, scadenza e numero di connessioni comunicati dal servizio. Questi ultimi sono informativi e non avviano player aggiuntivi.
+**Stato e ultima importazione** mostra conteggi, motivi degli scarti e proprietà conservate ma non attive. Gli esempi sono limitati a 20, con precedenza agli scarti; i conteggi comprendono tutte le voci. Lo stato mostra anche eventuali messaggi, scadenza e numero di connessioni comunicati dal servizio. Questi ultimi sono informativi e non avviano player aggiuntivi.
 
 ## Lettura e liste incluse
 
@@ -200,7 +208,7 @@ Se Lume non fornisce alcun riferimento valido al logo, viene cercato anche in EP
 
 Ogni sorgente EPG pubblica ha una copia condivisa su disco, separata dai database personali e dalle integrazioni Home/AURA. Ogni indice conserva fino a 100.000 definizioni e 500.000 programmi entro 128 MiB; le finestre vengono lette su richiesta senza caricare l’intera EPG in memoria. Un download incompleto o annullato conserva la copia valida precedente. EPGShare usa il feed pubblico gzip `epg_ripper_IT1.xml.gz`, aggiornamenti ogni quattro ore, ETag/Last-Modified e pause del servizio rispettate anche con aggiornamento manuale; dopo dodici ore rilegge l’intero documento per rinnovare l’intervallo conservato. L’accesso resta separato da sessioni, cookie e credenziali dei fornitori delle liste.
 
-**Opzioni → Le mie liste → [lista] → Guida e archivio** configura la guida della singola sorgente. Gli indirizzi provengono da `url-tvg`/`x-tvg-url`, dai documenti inclusi o dalla singola voce; puoi sostituirli con fino a 16 URL manuali. Gli URL relativi conservano la base del documento che li dichiara. Sono supportati XML, gzip e xz, con testo UTF-8/UTF-16. UTF-32 richiede conversione.
+Per configurare la guida della singola sorgente, apri [Le mie liste](#gestione-tramite-pagine), seleziona la lista e scegli **Guida e archivio**. Gli indirizzi provengono da `url-tvg`/`x-tvg-url`, dai documenti inclusi o dalla singola voce; puoi sostituirli con fino a 16 URL manuali. Gli URL relativi conservano la base del documento che li dichiara. Sono supportati XML, gzip e xz, con testo UTF-8/UTF-16. UTF-32 richiede conversione.
 
 La guida ha un consenso **Consenti HTTP per questa guida** e un accesso dedicato in **Guida e archivio → Accesso alla guida**. Header, cookie e origini autorizzate restano separati da quelli video. Cambiare lingua, URL, fuso, correzione o consenso EPG annulla le richieste della guida senza sostituire la sessione del video. Il consenso HTTP della lista continua a coprire il video dell’archivio.
 
@@ -240,7 +248,7 @@ La riga **Per te** usa fino a quattro titoli distinti del profilo attivo, scelti
 
 ### Ricerca e ordinamento
 
-La ricerca mantiene la lista, la raccolta, il tipo di contenuto, la categoria e il genere selezionati. Se apri **Avventura** e cerchi `orizzonte`, vedi i titoli corrispondenti in quella categoria. **Cerca in tutti i video** conserva il testo ed estende la ricerca a tutte le liste abilitate per il profilo. Nella beta, sul telefono tocca la **×** accanto a **In Avventura**. Con **Torna a …** recuperi i risultati e la posizione precedenti.
+La ricerca mantiene la lista, la raccolta, il tipo di contenuto, la categoria e il genere selezionati. Se apri **Avventura** e cerchi `orizzonte`, vedi i titoli corrispondenti in quella categoria. **Cerca in tutti i video** conserva il testo ed estende la ricerca a tutte le liste abilitate per il profilo. Sul telefono tocca la **×** accanto a **In Avventura**. Con **Torna a …** recuperi i risultati e la posizione precedenti.
 
 | Cerca | Risultato |
 | --- | --- |
@@ -291,7 +299,7 @@ Lume distingue film, episodi e video generici usando attributi, percorsi e grupp
 
 Le schede leggono `plot`, `description` o `tvg-description` per la trama e `year` o `release-year` per l’anno. Per le copertine riconoscono `poster`, `poster-url`, `tvg-poster`, `cover` e `cover-url`, con ripiego su `tvg-logo`. Per gli sfondi riconoscono `backdrop`, `backdrop-url`, `fanart`, `fanart-url` e `tvg-background`. Gli indirizzi relativi si risolvono rispetto al documento originale. Se un’immagine manca, compare un segnaposto. Le anteprime non aprono i flussi video.
 
-La cache privata delle immagini VOD usa fino a 24 MiB in memoria e 64 MiB su disco. Nella beta il [profilo di spazio](SPAZIO-0.15.0.md) può ridurre il limite su disco a 16 o 32 MiB. Le immagini della lista seguono le autorizzazioni e gli header dei loghi. Se configurato e attivo, [TMDB](tmdb.md) può completare la scheda con trama, cast e immagini. **Opzioni → Informazioni sui video** permette di gestire l’attivazione e la cache.
+La cache privata delle immagini VOD usa fino a 24 MiB in memoria. Su disco il limite è di 16, 32 o 64 MiB secondo il [profilo di spazio](SPAZIO-0.15.0.md#scegliere-i-limiti). Le immagini della lista seguono le autorizzazioni e gli header dei loghi. Se configurato e attivo, [TMDB](tmdb.md) può completare la scheda con trama, cast e immagini. Per gestire l’attivazione e la cache apri **Opzioni → Video → Informazioni sui video** sulla TV oppure **Opzioni → Informazioni sui video** sul telefono.
 
 Nella **0.17.0** una copertina o uno sfondo indicato esplicitamente dalla lista ha la precedenza. Se il caricamento fallisce e TMDB è attivo, Lume può scaricare l’immagine di un titolo già associato. Rispetta gli abbinamenti e le esclusioni manuali, evita nuove ricerche di metadati e non invia a TMDB le credenziali della lista.
 

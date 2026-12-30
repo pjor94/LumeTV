@@ -1,6 +1,15 @@
 # Profili Video su TV e smartphone
 
-Da Lume TV 0.14.0, apri **Video → Raccolte → Profili** per scegliere chi guarda. Su TV trovi anche **Profili** nella barra Video. Su Android TV e Google TV usa le frecce e **OK** del telecomando fisico. Sullo smartphone tocca il nome del profilo.
+I profili sono disponibili da Lume TV 0.14.0. Dalla pagina iniziale di **Video** scegli **Altro → Profili**. Se stai sfogliando la griglia dei titoli, scegli **Filtri → Profili**. Sul telefono puoi scorrere i comandi in orizzontale. Su Android TV e Google TV usa le frecce e **OK**.
+
+Se la sezione **Video** non compare, verifica le liste attive e il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
+
+<p align="center">
+  <img src="../website/assets/tv-profili.png" width="77%" alt="Profili Video su TV con il profilo Principale in uso e la voce Sincronizza con il telefono">
+  <img src="../website/assets/mobile-profili.png" width="19%" alt="Profili Video sul telefono con la voce Sincronizza con la TV">
+</p>
+
+*Menu di Lume TV 0.17.0 su TV e smartphone con una lista di esempio.*
 
 ## Prima configurazione
 
@@ -10,7 +19,9 @@ Il profilo **Principale** conserva la cronologia, i preferiti e le serie salvate
 2. Seleziona il nuovo nome nell’elenco. La dicitura **In uso** identifica il profilo attivo. Lume ricorda la scelta alla riapertura.
 3. Usa **Gestisci profili** per rinominare o eliminare un profilo. Prima di eliminarlo passa a un altro profilo. Il profilo principale è sempre disponibile.
 
-Ogni profilo ha i propri avanzamenti, titoli visti, preferiti Video, serie seguite, raccolte, ricerche recenti e impostazioni della home Video. Le playlist restano condivise. Se elimini un profilo, perdi i suoi dati locali. Il backup tradizionale della cronologia e dei preferiti Video riguarda il profilo principale.
+Ogni profilo ha i propri avanzamenti, titoli visti, preferiti Video, serie seguite, raccolte, ricerche recenti e impostazioni della home Video. Le playlist restano condivise. Se elimini un profilo, perdi i suoi dati locali.
+
+**Prima di disinstallare Lume TV**, ricorda che il backup della cronologia e dei preferiti Video riguarda solo il profilo principale. Consulta le istruzioni per il backup [sulla TV](GUIDA-ANDROID-TV.md#backup-e-ripristino) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#backup-e-ripristino). Per unire i dati di due profili adulti usa la sincronizzazione descritta qui sotto.
 
 ## Configurare un profilo bambini
 
@@ -38,8 +49,8 @@ La sincronizzazione è manuale e riguarda i due profili adulti attivi. Controlla
 
 ### Procedura
 
-1. Sulla **TV** apri **Video → Profili → Sincronizza con il telefono**. Verifica il nome del telefono e la data di abbinamento. Selezionalo e premi **Consenti** con il telecomando fisico. Lascia aperta la finestra di attesa.
-2. Sul **telefono** apri **Video → Profili → Sincronizza con la TV**. Seleziona la TV controllando anche l’indirizzo di rete. Conferma con **Sincronizza**.
+1. Sulla **TV**, dalla pagina iniziale di **Video**, apri **Altro → Profili → Sincronizza con il telefono**. Verifica il nome del telefono e la data di abbinamento. Selezionalo e premi **Consenti** con il telecomando fisico. Lascia aperta la finestra di attesa.
+2. Sul **telefono**, dalla pagina iniziale di **Video**, apri **Altro → Profili → Sincronizza con la TV**. Seleziona la TV controllando anche l’indirizzo di rete. Conferma con **Sincronizza**.
 3. Attendi il riepilogo su entrambi i dispositivi. I conteggi mostrano le modifiche locali e possono quindi essere diversi.
 
 La TV autorizza un solo scambio con il telefono scelto per un massimo di cinque minuti. Per interrompere l’attesa premi **Annulla**. Il cambio di profilo, la disattivazione del collegamento sulla TV o la revoca dell’abbinamento invalidano l’autorizzazione. Ogni nuova sincronizzazione richiede una nuova conferma. La funzione è disattivata nei profili bambini.

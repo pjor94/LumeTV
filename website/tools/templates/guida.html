@@ -1,0 +1,33 @@
+    <main class="wrap guidePage" id="contenuto">
+      <h1>Guida a Lume TV</h1>
+      <p class="guideIntro">Cerca un comando o scegli un argomento per vedere i passaggi su TV e smartphone.</p>
+      <div class="links shortcutsGuide"><a href="catalogo-lume.html">Catalogo Lume</a><a href="liste-iptv.html">Importazione M3U</a><a href="video-on-demand.html">Film e serie VOD</a><a href="telecomando.html">Telefono come telecomando</a></div>
+      <div class="guideTools">
+        <label class="search">
+          <i data-icon="search"></i>
+          <input
+            id="query"
+            type="search"
+            autocomplete="off"
+            placeholder="Cerca telecomando, liste, backup…"
+            aria-label="Cerca nella guida"
+          />
+        </label>
+        <a class="more" href="index.html#installazione">
+          Come installare Lume TV
+          <i data-icon="right"></i>
+        </a>
+      </div>
+      <div class="manual">
+        <nav id="topics" aria-label="Argomenti della guida">{{topics}}</nav>
+        <div class="compactSelect">
+          <label for="topic">Argomento</label>
+          <select id="topic">
+            <option value="" disabled>Scegli un argomento</option>
+            {{options}}
+          </select>
+        </div>
+        <article id="article" tabindex="-1">{{guide}}<div id="results" hidden></div></article>
+        <p class="sr" id="announce" aria-live="polite"></p>
+      </div>
+    </main>

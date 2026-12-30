@@ -1,0 +1,649 @@
+    <main id="contenuto">
+      <section class="splash" aria-label="Scopri Lume TV">
+        <div id="sfondo" aria-hidden="true">
+          <img
+            fetchpriority="high"
+            src="assets/orizzonte.webp"
+            class="current"
+            alt=""
+            width="1672"
+            height="941"
+          />
+          <img src="assets/vetta.webp" alt="" width="1672" height="941" />
+          <img src="assets/suono.webp" alt="" width="1672" height="941" />
+        </div>
+        <div class="wrap opening">
+          <h1>
+            <span class="sr">Lume TV. </span>La TV,
+            <br />
+            fatta
+            <em>semplice.</em>
+          </h1>
+          <p>
+            Guarda gratis la TV italiana in chiaro con il Catalogo Lume.
+            Ascolta la radio, aggiungi film e serie dalle tue liste M3U e usa il telefono Android come
+            <a href="telecomando.html">telecomando</a> per Android TV e Google TV.
+          </p>
+          <div class="cta">
+            <a class="primary" href="#download">
+              <i data-icon="down"></i>
+              Scarica Lume TV
+            </a>
+            <button class="trailer" data-preview="catalogo">
+              <i data-icon="circle"></i>
+              Anteprima
+            </button>
+          </div>
+        </div>
+        <div class="moviebar wrap" role="group" aria-label="Sfondo di copertina">
+          <div id="steps">
+            <button aria-label="Costa al tramonto" aria-pressed="true" class="active"></button>
+            <button aria-label="Dolomiti" aria-pressed="false"></button>
+            <button aria-label="Concerto" aria-pressed="false"></button>
+          </div>
+          <div class="move">
+            <button class="round" aria-label="Sfondo precedente"><i data-icon="left"></i></button>
+            <button class="round" aria-label="Sfondo successivo"><i data-icon="right"></i></button>
+          </div>
+        </div>
+      </section>
+      <section class="browse wrap" id="funzioni">
+        <div class="spread">
+          <h2>Esplora Lume TV</h2>
+          <a href="guida.html" class="more">
+            Tutte le funzioni
+            <i data-icon="right"></i>
+          </a>
+        </div>
+        <div class="stills">
+          <a class="still" href="catalogo-lume.html">
+            <img width="1672" height="941" src="assets/onda.webp" alt="" />
+            <i data-icon="tv"></i>
+            <strong>Catalogo Lume</strong>
+            <i data-icon="up"></i>
+          </a>
+          <a class="still" href="liste-iptv.html">
+            <img width="1672" height="941" src="assets/cucina.webp" alt="" />
+            <i data-icon="guide"></i>
+            <strong>Liste IPTV</strong>
+            <i data-icon="up"></i>
+          </a>
+          <a class="still" href="video-on-demand.html">
+            <img width="1672" height="941" src="assets/vetta.webp" alt="" />
+            <i data-icon="video"></i>
+            <strong>Film e serie VOD</strong>
+            <i data-icon="up"></i>
+          </a>
+          <a class="still remoteStill" href="telecomando.html">
+            <img width="660" height="990" src="assets/orbita.webp" alt="" />
+            <i data-icon="remote"></i>
+            <strong>Telecomando</strong>
+            <i data-icon="up"></i>
+          </a>
+          <a class="still" href="catalogo-lume.html#radio">
+            <img width="1672" height="941" src="assets/suono.webp" alt="" />
+            <i data-icon="radio"></i>
+            <strong>Radio</strong>
+            <i data-icon="up"></i>
+          </a>
+        </div>
+      </section>
+      <section class="screens" id="schermate">
+        <div class="wrap" id="catalogo">
+          <div class="spread">
+            <h2>Il Catalogo Lume, già incluso.</h2>
+            <button class="more" data-preview="catalogo">
+              Tutte le schermate
+              <i data-icon="expand"></i>
+            </button>
+          </div>
+          <p class="catalogIntro">
+            Lume TV è gratuita e open source. Al primo avvio trovi già i canali italiani in chiaro e le radio.
+            Ti basta una connessione a Internet, senza registrarti né importare liste.
+            Apri Canali per guardare una diretta o consulta la Guida TV per scoprire cosa c’è stasera.
+          </p>
+          <div class="screenGrid">
+            <button data-preview="catalogo" class="focusImage" aria-label="Ingrandisci la schermata">
+              <img
+                id="shot"
+                loading="lazy"
+                src="assets/catalogo-lume-tv.png"
+                width="1920"
+                height="1080"
+                alt="Catalogo Lume su Android TV, griglia dei canali con Rai 1 selezionato e dettagli del programma"
+              />
+              <i data-icon="expand"></i>
+            </button>
+            <div class="shotList">
+              <div>
+                <h3>
+                  <button data-show="catalogo" data-image="assets/catalogo-lume-tv.png" aria-expanded="true" aria-controls="descr-canali">
+                    Canali in diretta
+                    <i data-icon="next"></i>
+                  </button>
+                </h3>
+                <div id="descr-canali">
+                  <p>
+                    Sfoglia i canali per gruppo, cerca un’emittente per nome o numero e scegli i preferiti.
+                    Le dirette arrivano dalle emittenti. La disponibilità dipende dal programma, dal Paese
+                    e dalle <a href="progetto.html#diritti">condizioni di accesso</a> di ciascun canale.
+                  </p>
+                  <div class="links catalogLinks">
+                    <button class="more" data-preview="mobile-catalogo">
+                      <i data-icon="phone"></i>
+                      Vedi su smartphone
+                    </button>
+                    <a class="more" href="catalogo-lume.html">
+                      Esplora il catalogo
+                      <i data-icon="right"></i>
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <h3>
+                  <button data-show="guida" data-image="assets/tv-guida.png" aria-expanded="false" aria-controls="descr-guida">
+                    Guida TV
+                    <i data-icon="next"></i>
+                  </button>
+                </h3>
+                <div id="descr-guida" hidden>
+                  <p>
+                    Confronta i programmi in onda e i prossimi appuntamenti. Apri una scheda per leggere la
+                    trama e controllare gli orari.
+                  </p>
+                  <div class="links catalogLinks">
+                    <button class="more" data-preview="programma" data-mobile="mobile-programma">
+                      <i data-icon="expand"></i>
+                      Scheda programma
+                    </button>
+                    <a class="more" href="guida.html#guida">
+                      Usa la guida TV
+                      <i data-icon="right"></i>
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <h3>
+                  <button data-show="scopri" data-image="assets/tv-scopri.webp" aria-expanded="false" aria-controls="descr-scopri">
+                    Cosa guardare
+                    <i data-icon="next"></i>
+                  </button>
+                </h3>
+                <div id="descr-scopri" hidden>
+                  <p>
+                    Scegli fra Ora, Tra poco e Stasera. Imposta un avviso per ricevere un promemoria mentre
+                    Lume è aperta.
+                  </p>
+                  <a class="more" href="guida.html#guida">
+                    Come scegliere un programma
+                    <i data-icon="right"></i>
+                  </a>
+                </div>
+              </div>
+              <div>
+                <h3>
+                  <button data-show="viste" data-image="assets/viste.png" aria-expanded="false" aria-controls="descr-viste">
+                    Viste e preferenze
+                    <i data-icon="next"></i>
+                  </button>
+                </h3>
+                <div id="descr-viste" hidden>
+                  <p>
+                    Sulla TV passa da Griglia a Ora e Dopo o Per gruppi. Regola il testo, le animazioni e i
+                    suoni dei tasti.
+                  </p>
+                  <a class="more" href="guida.html#personalizza">
+                    Personalizza Lume
+                    <i data-icon="right"></i>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      {{lists}}
+      <section class="cinemaLibrary wrap" id="video">
+        <div>
+          <h2>
+            Film e serie,
+            <br />
+            <em>on demand.</em>
+          </h2>
+          <p>
+            Se una lista attiva contiene film o serie, compare la sezione Video. La tua libreria VOD
+            riunisce i titoli delle liste personali. I film e le serie non sono inclusi nel Catalogo Lume.
+          </p>
+          <p>
+            Cerca per titolo, attore o regista. Salva un film in La mia lista, segui una serie e ritrova la prossima puntata.
+            Ogni profilo conserva preferiti e progressi. Per i bambini scegli le categorie visibili.
+          </p>
+          <div class="links">
+            <a href="video-on-demand.html" class="more">
+              Esplora la libreria VOD
+              <i data-icon="right"></i>
+            </a>
+            <button type="button" class="more" data-preview="vod" data-mobile="mobile-vod"><i data-icon="expand"></i> Schermate VOD</button>
+            <a href="video-on-demand.html#profili" class="more">
+              Profili Video
+              <i data-icon="right"></i>
+            </a>
+          </div>
+        </div>
+        <figure class="posters">
+          <div>
+            <div>
+              <img loading="lazy" alt="" src="assets/bosco.webp" width="660" height="990" />
+              <b>Il confine</b>
+            </div>
+            <div>
+              <img loading="lazy" alt="" src="assets/orbita.webp" width="660" height="990" />
+              <b>Orbita</b>
+            </div>
+            <div>
+              <img loading="lazy" alt="" src="assets/tramonto.webp" width="660" height="990" />
+              <b>Agosto</b>
+            </div>
+          </div>
+          <figcaption>Titoli di esempio. Film e serie provengono dalle tue liste.</figcaption>
+        </figure>
+      </section>
+
+      <section class="pair wrap" id="dispositivi">
+        <div>
+          <h2>
+            Il telefono è il tuo
+            <br />
+            <em>telecomando.</em>
+          </h2>
+          <p>
+            Cambia canale, metti in pausa un film o attiva i sottotitoli. Con le frecce e il tasto OK
+            sul telefono puoi anche esplorare i menu di Lume TV.
+          </p>
+          <p>Collega i dispositivi alla stessa rete di casa. Sulla TV apri <strong>Collega telefono</strong>.
+            Sullo smartphone tocca <strong>Telecomando</strong> e inquadra il QR.</p>
+          <p>Stai già guardando un film sul telefono? Con <strong>Guarda sulla TV</strong>
+            riparti dallo stesso punto sul televisore, se il film è disponibile anche lì.</p>
+          <div class="links">
+            <a class="more" href="telecomando.html">Abbinamento e comandi <i data-icon="right"></i></a>
+            <a class="more" href="telecomando.html#guarda-sulla-tv">Guarda sulla TV <i data-icon="right"></i></a>
+          </div>
+        </div>
+        <div class="deviceDemo" id="prova-telecomando">
+          <div class="duo">
+            <div class="setFrame">
+              <div class="set">
+                <div class="show">
+                  <img class="programImage" loading="lazy" src="assets/vetta.webp" width="1672" height="941" alt="" />
+                  <div class="caption">
+                    <div class="on">In diretta</div>
+                    <strong>Oltre le vette</strong>
+                    <div class="progress">
+                      <span>11:30</span>
+                      <div><i style="width: 15%"></i></div>
+                      <span>12:30</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <i></i>
+              <i></i>
+            </div>
+            <a class="phone" href="assets/mobile-telecomando.png" data-preview="mobile-telecomando" aria-label="Ingrandisci il telecomando sul telefono">
+              <span>
+                <img
+                  loading="lazy"
+                  src="assets/mobile-telecomando.png"
+                  width="1080"
+                  height="2400"
+                  alt="Telecomando di Lume TV sul telefono con frecce, tasto OK e comandi di riproduzione"
+                />
+              </span>
+            </a>
+          </div>
+          <div class="simulation" aria-label="Prova il telecomando" role="group">
+            <div class="demoMode" role="group" aria-label="Tipo di contenuto">
+              <button type="button" aria-pressed="true" data-mode="live">Diretta</button>
+              <button type="button" aria-pressed="false" data-mode="vod">Video</button>
+            </div>
+            <div class="demoKeys">
+              <button type="button" aria-label="Canale precedente" data-command="back">CH −</button>
+              <button type="button" data-command="pause">Pausa</button>
+              <button type="button" aria-label="Canale successivo" data-command="next">CH +</button>
+            </div>
+            <small>Prova i comandi su queste immagini. La demo non si collega alla tua TV.</small>
+            <span class="sr" role="status" id="demoState"></span>
+          </div>
+        </div>
+      </section>
+      <section class="radioScene" id="radio">
+        <img loading="lazy" alt="" src="assets/suono.webp" width="1672" height="941" />
+        <div class="wrap">
+          <h2>
+            La radio,
+            <br />
+            anche a schermo
+            <em>spento.</em>
+          </h2>
+          <p>
+            Trova una stazione per nome o città. Sul telefono puoi continuare ad ascoltarla mentre usi altre
+            app e comandare la riproduzione dalle cuffie.
+          </p>
+          <a href="catalogo-lume.html#radio" class="more">
+            Scopri la radio
+            <i data-icon="right"></i>
+          </a>
+        </div>
+      </section>
+      <section class="wrap shortcuts">
+        <div>
+          <h2>
+            Fai di più
+            <br />
+            con Lume.
+          </h2>
+          <p>Consulta la guida per TV e smartphone. Puoi anche cercare una funzione per nome.</p>
+          <a class="more" href="guida.html">
+            Apri la guida completa
+            <i data-icon="right"></i>
+          </a>
+        </div>
+        <div class="quickList">
+          <a href="guida.html#player">
+            <span>Audio, sottotitoli e timer</span>
+            <i data-icon="next"></i>
+          </a>
+          <a href="liste-iptv.html">
+            <span>Liste M3U, guida XMLTV e spazio</span>
+            <i data-icon="next"></i>
+          </a>
+          <a href="guida.html#personalizza">
+            <span>Preferiti, Home della TV e AURA</span>
+            <i data-icon="next"></i>
+          </a>
+          <a href="guida.html#dati">
+            <span>Privacy e backup</span>
+            <i data-icon="next"></i>
+          </a>
+          <a href="guida.html#aggiornamenti">
+            <span>Aggiornamenti e programma beta</span>
+            <i data-icon="next"></i>
+          </a>
+        </div>
+      </section>
+      <section class="get" id="download">
+        <div class="wrap getGrid">
+          <div>
+            <h2>Scarica Lume TV.</h2>
+            <p>
+              Un solo file APK per telefono e TV. Lume riconosce il dispositivo e adatta i comandi al touch o al
+              telecomando.
+            </p>
+            <div class="version">
+              <span>
+                Stabile
+                <strong data-version>{{version}}</strong>
+              </span>
+              <i></i>
+              <span>
+                Android
+                <span data-android>{{minAndroid}}</span>
+                o successivo
+              </span>
+            </div>
+            <div class="cta">
+              <a class="primary" data-file="apk" href="{{apk}}">
+                <i data-icon="down"></i>
+                Scarica APK
+                <span data-size>· {{size}}</span>
+              </a>
+              <a class="more" data-file="release" href="{{release}}">
+                Novità
+                <i data-icon="up"></i>
+              </a>
+            </div>
+            <div class="releaseMore">
+              <a class="more" href="versioni.html">
+                Versioni precedenti
+                <i data-icon="right"></i>
+              </a>
+              <details class="integrity">
+                <summary>Verifica il file e scarica i sorgenti</summary>
+                <div>
+                  <p>Impronta SHA-256 del file APK firmato</p>
+                  <code id="digest">{{sha256}}</code>
+                  <div class="links">
+                    <a data-file="checksum" href="{{checksum}}">Checksum</a>
+                    <a data-file="source" href="{{source}}">
+                      Sorgenti ZIP
+                    </a>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+          <figure class="qr">
+            <a href="https://github.com/pjor94/LumeTV/releases/latest">
+              <img
+                src="assets/release.svg"
+                width="172"
+                height="172"
+                loading="lazy"
+                alt="Apri la versione stabile su GitHub"
+              />
+            </a>
+            <figcaption>Inquadra per aprire l’ultima versione stabile su GitHub.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="wrap install split" id="installazione">
+        <div>
+          <h2>Come si installa</h2>
+          <p>Scegli il dispositivo per vedere i passaggi.</p>
+          <div class="platform" role="group" aria-label="Dispositivo per l’installazione">
+            <button aria-pressed="true" aria-controls="installTV">
+              <i data-icon="tv"></i>
+              TV
+            </button>
+            <button aria-pressed="false" aria-controls="installPhone">
+              <i data-icon="phone"></i>
+              Smartphone
+            </button>
+          </div>
+        </div>
+        <div>
+          <div id="installTV">
+            <h3>Android TV e Google TV</h3>
+            <ol>
+              <li>
+                <div>
+                  <strong>Porta l’APK sulla TV</strong>
+                  <p>
+                    <a data-file="apk" href="{{apk}}">Scarica il file APK</a>
+                    dal computer e copialo su una chiavetta USB, oppure trasferiscilo con lo strumento
+                    che usi di solito.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Apri il file sulla TV</strong>
+                  <p>
+                    Usa un gestore file. Se Android lo chiede, autorizza quel gestore a installare l’app.
+                    Conferma l’installazione.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Premi OK per iniziare</strong>
+                  <p>
+                    Apri Lume TV dalla schermata iniziale. Scegli il canale con le frecce e premi OK per
+                    guardarlo.
+                  </p>
+                </div>
+              </li>
+            </ol>
+            <a class="more" href="https://github.com/pjor94/LumeTV/blob/main/docs/GUIDA-ANDROID-TV.md">
+              Manuale per TV su GitHub
+              <i data-icon="up"></i>
+            </a>
+          </div>
+          <div id="installPhone">
+            <h3>Smartphone Android</h3>
+            <ol>
+              <li>
+                <div>
+                  <strong>Scarica il file sul telefono</strong>
+                  <p>
+                    <a data-file="apk" href="{{apk}}">Scarica il file APK</a>
+                    da questo dispositivo e attendi che il download sia completo.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Apri l’APK</strong>
+                  <p>
+                    Tocca il file nella cartella Download. Se richiesto, consenti l’installazione al gestore
+                    file che stai usando e conferma.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Scegli una diretta</strong>
+                  <p>
+                    Apri Lume TV e tocca un canale. Per trovare un programma della giornata apri Guida o
+                    Scopri.
+                  </p>
+                </div>
+              </li>
+            </ol>
+            <a
+              class="more"
+              href="https://github.com/pjor94/LumeTV/blob/main/docs/GUIDA-SMARTPHONE-ANDROID.md"
+            >
+              Manuale per smartphone su GitHub
+              <i data-icon="up"></i>
+            </a>
+          </div>
+        </div>
+      </section>
+      <section class="faq wrap split" id="faq">
+        <div>
+          <h2>
+            Domande
+            <br />
+            frequenti
+          </h2>
+          <a href="https://github.com/pjor94/LumeTV/issues" class="more">
+            Chiedi aiuto su GitHub
+            <i data-icon="up"></i>
+          </a>
+        </div>
+        <div>
+          <details>
+            <summary>Quanto costa Lume TV?</summary>
+            <p>
+              L’app e il Catalogo Lume sono gratuiti. Puoi guardare i canali italiani in chiaro e ascoltare
+              la radio senza un abbonamento a Lume TV. Per le tue liste personali valgono le condizioni del fornitore.
+            </p>
+          </details>
+          <details>
+            <summary>È legale guardare la TV italiana con Lume TV?</summary>
+            <p>
+              Puoi usare Lume TV per le dirette che l’emittente consente di guardare con app di terzi
+              nel tuo Paese. Se, per esempio, un evento sportivo è riservato al sito o all’app ufficiale
+              del canale, guardalo lì. <a href="progetto.html#diritti">Sorgenti e diritti</a>
+            </p>
+          </details>
+          <details>
+            <summary>Su quali dispositivi funziona?</summary>
+            <p>
+              Puoi installare l’APK su smartphone Android, Android TV e Google TV da Android {{minAndroid}} in poi. Su
+              tablet e altri dispositivi Android, se si apre l’interfaccia TV, scegli Smartphone nelle opzioni
+              dell’interfaccia. Non è disponibile una versione per iPhone, Apple TV, Tizen o webOS.
+            </p>
+          </details>
+          <details>
+            <summary>Cosa include Lume TV e quando serve una lista?</summary>
+            <p>
+              Puoi iniziare a guardare le dirette del Catalogo Lume senza importare nulla.
+              Per aggiungere altri canali, film o serie, usa una lista che sei autorizzato a riprodurre.
+            </p>
+            <table class="compareSources">
+              <caption class="sr">Contenuti disponibili e sorgenti necessarie</caption>
+              <thead><tr><th scope="col">Contenuto</th><th scope="col">Dove trovarlo</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><a href="catalogo-lume.html">Dirette e radio</a></th><td>Canali e Radio sono disponibili dal primo avvio.</td></tr>
+                <tr><th scope="row"><a href="liste-iptv.html#importazione">Liste IPTV</a></th><td>In Le mie liste puoi importare un file M3U o inserire l’indirizzo della sorgente.</td></tr>
+                <tr><th scope="row"><a href="liste-iptv.html#guida-xmltv">Guida TV</a></th><td>Il palinsesto integrato copre i canali riconosciuti. Puoi aggiungere una guida XMLTV personale.</td></tr>
+                <tr><th scope="row"><a href="video-on-demand.html">Film e serie VOD</a></th><td>Video compare se una lista attiva contiene titoli riconosciuti come video su richiesta.</td></tr>
+              </tbody>
+            </table>
+          </details>
+          <details>
+            <summary>Come importo una lista IPTV su Android?</summary>
+            <p>Apri Le mie liste nelle opzioni di Lume TV, scegli Aggiungi URL o Importa file e assegna un nome alla lista. Usa Verifica lista, controlla il riepilogo e conferma con Importa lista.
+              Puoi anche <a href="liste-iptv.html#invio-alla-tv">inviare la lista dal telefono alla TV</a>.</p>
+          </details>
+          <details>
+            <summary>Posso usare una guida TV XMLTV e rivedere un programma?</summary>
+            <p>Configura la guida XMLTV della tua sorgente in Guida e archivio. Per rivedere una trasmissione serve anche il supporto dell’archivio da parte della sorgente.
+            <a href="liste-iptv.html#guida-xmltv">Configura orari e abbinamenti</a>.</p>
+          </details>
+          <details>
+            <summary>Come mai non vedo la sezione Video?</summary>
+            <p>
+              La sezione compare quando una delle liste abilitate contiene film, serie o altri video.
+              Controlla che l’importazione sia finita e che il profilo attivo abbia accesso alle categorie
+              desiderate.
+              <a href="video-on-demand.html">Consulta la guida a Video</a>.
+            </p>
+          </details>
+          <details>
+            <summary>Perché un canale o il palinsesto non si carica?</summary>
+            <p>
+              Verifica la connessione e prova ad aggiornare il catalogo e la guida. Se un canale si
+              interrompe, Lume tenta di ripristinare la diretta. La disponibilità dipende dall’emittente,
+              dall’evento e dal territorio. Se un problema si ripete, indica il dispositivo e la versione
+              dell’app nella
+              <a href="https://github.com/pjor94/LumeTV/issues">segnalazione su GitHub</a>. Evita credenziali, indirizzi di liste private e dati personali.
+            </p>
+          </details>
+          <details>
+            <summary>Come uso il telefono come telecomando?</summary>
+            <p>
+              Sì. Apri Lume su entrambi i dispositivi nella stessa rete privata. Sulla TV scegli Opzioni →
+              Collegamenti → Collega telefono. Sul telefono apri Telecomando e inquadra il QR mostrato dalla
+              TV. Tieni il codice riservato.
+              Puoi muoverti nei menu di Lume e controllare la riproduzione. Per accendere la TV o cambiare
+              ingresso usa il suo telecomando.
+              <a href="telecomando.html">Guida al telecomando sul telefono</a>.
+            </p>
+          </details>
+          <details>
+            <summary>Come aggiorno l’app senza perdere le impostazioni?</summary>
+            <p>
+              Installa una release ufficiale più recente sopra quella già presente, con la stessa firma. In
+              caso di errore verifica la provenienza dell’APK e crea un
+              <a href="guida.html#dati">backup</a>
+              prima di valutare la disinstallazione, che elimina i dati locali.
+              <a href="guida.html#aggiornamenti">Aggiornamenti e beta</a>.
+            </p>
+          </details>
+          <details>
+            <summary>Dove sono salvati i miei dati?</summary>
+            <p>
+              Preferiti, guida e impostazioni restano sul dispositivo. I servizi esterni vengono contattati
+              per i contenuti, per gli aggiornamenti e per le funzioni che attivi. Puoi sincronizzare a
+              richiesta i profili Video adulti tra dispositivi abbinati.
+              <a href="progetto.html#privacy">Leggi come funziona la privacy</a>.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>

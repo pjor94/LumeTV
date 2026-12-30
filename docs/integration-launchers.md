@@ -28,7 +28,7 @@ startActivity(intent)
 
 Richiede Android TV API 26 o successivo e la presenza del provider `android.media.tv`. Il resto dell’app conserva il requisito Android 6/API 23. Il consenso iniziale è disattivato: il broadcast `INITIALIZE_PROGRAMS` non pubblica nulla prima della scelta dell’utente.
 
-**Opzioni → Canali nella Home** permette di pubblicare una riga `TYPE_PREVIEW`, nome `Lume TV`, identificatore interno `lume.home.v1`. Il selettore offre preferiti del catalogo integrato oppure selezione manuale, con massimo 24 tessere ordinate per numero e nome. Le radio e tutte le sorgenti M3U personali sono escluse. La selezione non modifica i preferiti dell’app.
+Sui dispositivi TV apri **Opzioni → Canali → Canali nella Home**. Se usi l’interfaccia Smartphone sul televisore, il percorso è **Opzioni → Canali nella Home**. La [scelta dei canali](GUIDA-ANDROID-TV.md#canali-nella-home) permette di pubblicare una riga `TYPE_PREVIEW`, nome `Lume TV`, identificatore interno `lume.home.v1`. Il selettore offre preferiti del catalogo integrato oppure selezione manuale, con massimo 24 tessere ordinate per numero e nome. Le radio e tutte le sorgenti M3U personali sono escluse. La selezione non modifica i preferiti dell’app.
 
 Ogni `PreviewProgram` usa:
 

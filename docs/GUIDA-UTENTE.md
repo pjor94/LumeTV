@@ -1,19 +1,25 @@
 # Guide utente · Lume TV
 
-**Lume TV 0.17.0** è disponibile per Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
+Queste guide descrivono **Lume TV 0.17.0** su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
 
 | Dispositivo | Per iniziare | Canali | Film e serie |
 | --- | --- | --- | --- |
 | [Android TV e Google TV](GUIDA-ANDROID-TV.md) | [Installazione](GUIDA-ANDROID-TV.md#installazione-e-primo-avvio) · [Telecomando](GUIDA-ANDROID-TV.md#telecomando-riferimento-rapido) | [Viste e Opzioni](GUIDA-ANDROID-TV.md#canali-e-opzioni) · [Preferiti](GUIDA-ANDROID-TV.md#preferiti-e-cambio-canale) | [Video su TV](GUIDA-ANDROID-TV.md#video-on-demand) |
 | [Smartphone Android](GUIDA-SMARTPHONE-ANDROID.md) | [Installazione](GUIDA-SMARTPHONE-ANDROID.md#installazione-e-primo-avvio) · [Comandi touch](GUIDA-SMARTPHONE-ANDROID.md#navigare-tra-le-sezioni) | [Ricerca e filtri](GUIDA-SMARTPHONE-ANDROID.md#cercare-e-guardare-un-canale) · [Ordine personale](GUIDA-SMARTPHONE-ANDROID.md#ordinare-i-canali) | [Video sul telefono](GUIDA-SMARTPHONE-ANDROID.md#video-on-demand) |
 
-Per controllare la TV dal telefono, [abbina i dispositivi](GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv). Dal telecomando puoi anche [inviare una lista alla TV](GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv).
+## Da dove iniziare
+
+- Apri **Canali** o **Radio** per le dirette del **Catalogo Lume**. Basta una connessione a Internet. Puoi iniziare [sulla TV](GUIDA-ANDROID-TV.md#scegliere-un-canale) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#cercare-e-guardare-un-canale) senza registrarti o caricare liste.
+- Per le **liste personali** aggiungi un indirizzo o importa un file M3U o M3U8 che sei autorizzato a usare. Consulta i passaggi per [TV](GUIDA-ANDROID-TV.md#liste-personali) o [smartphone](GUIDA-SMARTPHONE-ANDROID.md#liste-personali), anche per configurare la guida XMLTV e l’archivio.
+- [Abbina i dispositivi con il QR](GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv) per usare il **telefono come telecomando**, muoverti nei menu e controllare la riproduzione. Puoi anche [inviare una lista alla TV](GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv) o [continuare un film sul televisore](GUIDA-SMARTPHONE-ANDROID.md#guardare-sulla-tv).
 
 <a id="novità-di-video-nella-0140"></a>
 
 ## Trovare un video
 
-Se una lista abilitata contiene film, serie o altri video, apri **Video** tra **Canali** e **Radio**. Lume riutilizza il catalogo già preparato per velocizzare il rientro anche con liste grandi. Puoi fissare le categorie preferite, filtrare per genere e cercare una puntata precisa scrivendo, per esempio, `Orbita 2x1`.
+Film e serie provengono dalle liste personali. Quando una lista attiva contiene video riconosciuti, **Video** compare tra **Canali** e **Radio**. Se manca, controlla il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
+
+Lume riutilizza il catalogo già preparato per velocizzare il rientro anche con liste grandi. Puoi fissare le categorie preferite, filtrare per genere e cercare una puntata precisa scrivendo, per esempio, `Orbita 2x1`.
 
 Dalla griglia apri **Ordina** per partire dai film più recenti o dai classici. Puoi combinare anno, durata e stato di visione e salvare una raccolta. Per impostare le categorie consentite ai bambini o sincronizzare i progressi consulta la [guida ai profili](PROFILI-VIDEO.md).
 
@@ -28,9 +34,18 @@ La scelta rimane salvata sul dispositivo. Cambiare interfaccia conserva catalogo
 
 ## Versioni e download
 
-Scarica [LumeTV-0.17.0.apk](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk) per smartphone e TV oppure segui le [istruzioni di compilazione](../README.md#compilazione).
+Apri il [download della versione stabile](../README.md#scarica) e seleziona **Scarica Lume TV**. Lo stesso file APK funziona su smartphone e TV. Per compilare l’app dai sorgenti segui le [istruzioni di compilazione](../README.md#compilazione).
 
-Se hai già una versione ufficiale, anche beta, puoi aggiornare l’app senza disinstallarla. La versione stabile include le novità di Canali, Video e Opzioni e la correzione per le dirette Mediaset del Catalogo Lume.
+Per passare da una versione ufficiale a una più recente con la stessa firma, installa l’aggiornamento sopra l’app esistente. Se usi una beta, aspetta che sia disponibile una stabile con codice di versione superiore. Disinstallando l’app perdi i dati locali.
+
+| Funzione | Prima versione disponibile |
+| --- | --- |
+| Interfaccia touch per smartphone | 0.6.0 |
+| Telefono come telecomando | 0.11.0 |
+| Invia lista alla TV e Guarda sulla TV | 0.12.0 |
+| Sincronizzazione manuale dei profili Video adulti | 0.14.0 |
+
+Per le funzioni che collegano telefono e TV verifica la versione su entrambi i dispositivi.
 
 - [Aggiorna sulla TV](GUIDA-ANDROID-TV.md#aggiornare-lume-tv) da **Opzioni → App e aggiornamenti → Aggiornamenti → Controlla ora**.
 - [Aggiorna sul telefono](GUIDA-SMARTPHONE-ANDROID.md#aggiornare-catalogo-guida-e-applicazione) da **Opzioni → Aggiornamenti → Controlla ora**. Usa questo percorso anche sulle TV con il vecchio menu a elenco unico.

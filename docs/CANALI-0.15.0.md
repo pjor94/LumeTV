@@ -1,5 +1,7 @@
 # Canali su TV e smartphone · 0.17.0
 
+Per orientarti tra i comandi consulta le guide per [Android TV](GUIDA-ANDROID-TV.md#canali-e-opzioni) e [smartphone Android](GUIDA-SMARTPHONE-ANDROID.md#ordinare-i-canali).
+
 ## Portare il canale 150.000 al decimo posto
 
 | Passaggio | TV | Smartphone |
@@ -43,7 +45,7 @@ In **Gestisci canali → Strumenti → Numerazione italiana** puoi scegliere l�
 
 Digita `01` per il numero 1, `Rai1` per Rai 1 o `Sport Faro` per Faro Sport. Lume riconosce le parole in ordine diverso. Togliere il testo conserva il gruppo. **Azzera filtri** permette di ripartire dalla lista completa.
 
-Su TV apri **Cerca → Ricerca completa** o **Altri filtri** sugli schermi più stretti. Sul telefono tocca la ricerca e poi **Ricerca completa**, oppure **Filtri → Cerca canali, gruppi e programmi**.
+Su TV apri **Altro → Ricerca completa**. Dalla barra di ricerca scegli **Ricerca completa** o **Altri filtri** sugli schermi più stretti. Sul telefono tocca la ricerca e poi **Ricerca completa**, oppure **Filtri → Cerca canali, gruppi e programmi**.
 
 Se vedi un filtro come **HD**, scegli **Cerca senza filtri** per includere anche le altre qualità e lingue. La ricerca mantiene il testo e rispetta canali nascosti e PIN. Con **Riapplica filtri** torni alle scelte salvate. Se avvii una diretta dalla ricerca senza filtri puoi continuare a cambiare canale nello stesso gruppo. La lista di partenza conserva i filtri. Sul telefono li puoi cambiare anche in **Filtri → Qualità e lingua**.
 
@@ -65,7 +67,7 @@ Con **Varianti e qualità** puoi raggruppare versioni della stessa diretta e sce
 
 - Usa **Blocca con PIN** su un canale o un gruppo. Il PIN di 4–8 cifre e i blocchi valgono sul dispositivo. Per modificarlo apri **Gestisci canali → Strumenti → Trasferisci ordine e gestisci PIN**.
 - Nello stesso menu scegli **Esporta ordine e gruppi**. Sull’altro dispositivo apri la lista corrispondente e scegli **Importa ordine e gruppi**. Serve un gestore documenti Android. Verifica il conteggio dei canali riconosciuti e di quelli senza corrispondenza prima di sostituire le personalizzazioni. Rimuovi prima eventuali blocchi sulla lista di destinazione.
-- Il JSON è leggibile e può contenere nomi e gruppi personali. Non contiene indirizzi delle dirette, credenziali, cronologia o PIN. Per un archivio protetto da password usa **Opzioni → Backup e ripristino**. Il backup include l’ordine tra le personalizzazioni e conserva le impostazioni già presenti in caso di unione.
+- Il JSON è leggibile e può contenere nomi e gruppi personali. Non contiene indirizzi delle dirette, credenziali, cronologia o PIN. Per un archivio protetto da password usa **Opzioni → Liste e spazio → Backup e ripristino** sulla TV oppure **Opzioni → Backup e ripristino** sul telefono. Il backup include l’ordine tra le personalizzazioni e conserva le impostazioni già presenti in caso di unione.
 - **Ripristina canale** annulla le modifiche della singola diretta. **Strumenti → Ripristina lista** azzera le personalizzazioni della lista e conserva preferiti e canali nascosti. Per rivedere una diretta nascosta scegli **Strumenti → Canali nascosti**.
 
 ## Durante la visione

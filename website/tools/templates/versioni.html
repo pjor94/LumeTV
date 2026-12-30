@@ -1,0 +1,52 @@
+    <main id="contenuto">
+      <section class="archiveHero">
+        <div class="wrap">
+          <h1>Versioni <em>precedenti</em></h1>
+          <p>
+            L’interfaccia touch per smartphone è disponibile dalla versione 0.6.0. Le versioni
+            più vecchie usano i comandi TV. Prima di tornare a una versione precedente,
+            <a href="guida.html#dati">crea un backup</a>. La disinstallazione elimina i dati locali.
+          </p>
+          <div class="cta">
+            <a class="primary" id="latest" href="{{apk}}">
+              <i data-icon="down"></i>
+              <span>Scarica {{version}} · Stabile</span>
+            </a>
+            <a class="more" href="guida.html#aggiornamenti"
+              >Guida agli aggiornamenti <i data-icon="right"></i
+            ></a>
+          </div>
+        </div>
+      </section>
+      <section class="wrap releaseArchive" aria-label="Archivio di Lume TV">
+        <div class="archiveBar" hidden>
+          <div class="platform" role="group" aria-label="Filtra per tipo di versione">
+            <button type="button" value="all" aria-pressed="true">Tutte</button>
+            <button type="button" value="stable" aria-pressed="false">Stabili</button>
+            <button type="button" value="preview" aria-pressed="false">Beta e sviluppo</button>
+          </div>
+          <label class="search">
+            <i data-icon="search"></i>
+            <input
+              id="findVersion"
+              type="search"
+              placeholder="Cerca versione o novità"
+              aria-label="Cerca per numero di versione o novità"
+              autocomplete="off"
+            />
+          </label>
+        </div>
+        <div class="archiveSummary" hidden>
+          <p role="status" id="versionCount"></p>
+          <button type="button" class="sortReleases">Dalla più recente <i data-icon="arrowDown"></i></button>
+        </div>
+        <ol class="versionList" aria-label="Versioni disponibili">{{rows}}</ol>
+        <div class="noVersions" hidden>
+          <p>Prova a cambiare il filtro o a cercare solo il numero della versione.</p>
+          <button type="button" class="more">Mostra tutte le versioni</button>
+        </div>
+        <a class="more allReleases" href="https://github.com/pjor94/LumeTV/releases"
+          >Tutte le versioni su GitHub <i data-icon="up"></i
+        ></a>
+      </section>
+    </main>

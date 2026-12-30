@@ -1,0 +1,50 @@
+    <main id="contenuto" class="featurePage">
+      <div class="featureIntro">
+        <div class="wrap featureTop">
+          <div class="featureWords">
+            <nav class="crumb" aria-label="Percorso"><a href="index.html">Lume TV</a> <i data-icon="next"></i> <span aria-current="page">{{label}}</span></nav>
+            <h1>{{heading}}</h1>
+            <p>{{lead}}</p>
+            <div class="links">
+              <a class="primary" href="#{{first}}">{{action}} <i data-icon="arrowDown"></i></a>
+              {{secondary}}
+            </div>
+          </div>
+          <figure class="featureDevice">
+            <div>
+              <a href="assets/{{tv}}" class="deviceTV" data-preview="{{tv_key}}" aria-label="Ingrandisci la schermata di Android TV">
+                <img src="assets/{{tv}}" width="1920" height="1080" alt="{{alt_tv}}" fetchpriority="high"/>
+              </a>
+              <a href="assets/{{phone}}" class="devicePhone" data-preview="mobile-{{key}}" aria-label="Ingrandisci la schermata dello smartphone">
+                <img src="assets/{{phone}}" width="1080" height="2400" alt="{{alt_phone}}"/>
+              </a>
+            </div>
+            <figcaption>{{caption}}</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="featureBody wrap">
+        <div class="featureIndex">
+          <nav aria-label="In questa pagina">
+            <strong>In questa pagina</strong>
+            {{chapters}}
+            <a href="#domande">Domande frequenti</a>
+          </nav>
+          <button type="button" class="more toggleChapters" hidden>Espandi tutte le istruzioni</button>
+        </div>
+        <article class="featureArticle">
+          {{content}}
+          <section id="domande">
+            <h2>Domande frequenti</h2>
+            {{faq}}
+          </section>
+          <aside class="sources">
+            <h2>Per approfondire</h2>
+            <p>Indicazioni verificate su Lume TV 0.17.0. Consulta i manuali per
+              <a href="https://github.com/pjor94/LumeTV/blob/main/docs/GUIDA-ANDROID-TV.md">Android TV e Google TV</a>
+              e <a href="https://github.com/pjor94/LumeTV/blob/main/docs/GUIDA-SMARTPHONE-ANDROID.md">smartphone Android</a>{{extra_source}}.</p>
+            <div class="links">{{related}}</div>
+          </aside>
+        </article>
+      </div>
+    </main>

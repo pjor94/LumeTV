@@ -25,17 +25,17 @@ Il profilo di spazio vale per l’intero dispositivo. **Automatico** sceglie Ris
 
 Con limiti più bassi alcuni contenuti possono essere scaricati di nuovo più spesso. Dopo aver scelto Risparmio puoi ripetere l’ottimizzazione per applicare la compressione più intensa alle voci più grandi. Una lista già compatta può rimanere invariata. Le associazioni manuali sono protette e la ricompattazione del database delle schede può richiedere spazio libero aggiuntivo.
 
-Questi limiti riguardano le due cache. La lista, gli indici, la guida TV e gli altri dati sono contabilizzati separatamente. Le misure dell’app si basano sui file che gestisce e possono differire dai totali di Android, che includono anche altri file e l’app installata.
+Il limite si applica separatamente alla cache delle immagini e a quella delle [schede online](tmdb.md#cache-e-impostazioni). Con **Bilanciato**, per esempio, ciascuna può occupare fino a 32 MiB. Le [liste personali](personal-playlists.md#limiti-e-salvataggio), gli indici, la guida TV e gli altri dati sono contabilizzati separatamente. Le misure dell’app si basano sui file che gestisce e possono differire dai totali di Android, che includono anche altri file e l’app installata.
 
 ## Come abbiamo misurato
 
-Abbiamo importato la stessa lista M3U sintetica con 120.000 film, 80.000 episodi e 1.000 gruppi su emulatori Android TV 14 e smartphone Android 15. Ogni voce include trama, cast e indirizzi di immagini. La tabella confronta la dimensione del database della lista a indicizzazione completata. Il file M3U di partenza e le immagini scaricate sono esclusi.
+Abbiamo confrontato le build di debug **0.15.0-beta.7** e **0.15.0-beta.8**. In entrambe abbiamo importato la stessa lista M3U sintetica con 120.000 film, 80.000 episodi e 1.000 gruppi su emulatori Android TV 14 e smartphone Android 15. Ogni voce include trama, cast e indirizzi di immagini. La tabella confronta la dimensione del database della lista a indicizzazione completata. Il file M3U di partenza e le immagini scaricate sono esclusi.
 
 | Dispositivo | Beta.7 | Beta.8 | Riduzione |
 | --- | ---: | ---: | ---: |
 | TV | 735,93 MiB | 356,30 MiB | 51,6% |
 | Smartphone | 735,89 MiB | 356,31 MiB | 51,6% |
 
-Il test usa le build di debug. Per ripetere la prova della beta.8 su due emulatori dedicati, compila con `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest` ed esegui `python3 tools/smoke_video_performance.py --adb adb --phone SERIAL_TELEFONO --tv SERIAL_TV --entries 200000 --rich`. Il test sostituisce le liste di prova. Usa solo emulatori senza dati personali. Aggiungi `--reuse` per provare le riaperture e `--reuse --replace` per rinnovare la lista modificando un titolo.
+Per ripetere la misura della beta.8 usa il codice del tag `v0.15.0-beta.8`. Con il codice attuale misurerai invece la versione in sviluppo. Prepara due emulatori dedicati, compila con `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest` ed esegui `python3 tools/smoke_video_performance.py --adb adb --phone SERIAL_TELEFONO --tv SERIAL_TV --entries 200000 --rich`. Il test sostituisce le liste di prova. Usa solo emulatori senza dati personali. Aggiungi `--reuse` per provare le riaperture e `--reuse --replace` per rinnovare la lista modificando un titolo.
 
 La compressione riguarda le singole voci. Ricerca e ordinamenti consultano gli indici senza decomprimere tutto il catalogo. Nel rinnovo delle grandi liste l’app suddivide il lavoro sulla copia provvisoria per ridurre la dimensione del registro temporaneo di SQLite.

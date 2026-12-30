@@ -125,7 +125,8 @@ internal class CompanionPhoneScreen(private val activity:ComponentActivity,priva
         android.view.FocusFinder.getInstance().findNextFocus(this,focused,direction) ?: focused
     private fun home() {
         stopPolling();target=null;latest=null;remote=null;repair=null;automaticEntry=false;discoveryStatus=null
-        pages.push("home","Telecomando","Sulla TV: Opzioni → Collega telefono. Inquadra il QR.",replace=pages.current?.key=="home") {page->
+        pages.push("home","Telecomando","Sulla TV: Opzioni → Collegamenti → Collega telefono. Inquadra il QR.",replace=pages.current?.key=="home") {page->
+            page.subtitleView.maxLines=4
             page.root.tag="companion_phone_screen"
             page.onRefresh=::renderList
             page.row("Scansiona QR","Collega una TV senza digitare codici.",::scanQr).tag="companion_scan"
@@ -141,12 +142,13 @@ internal class CompanionPhoneScreen(private val activity:ComponentActivity,priva
         scanning=true
         runCatching {scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false)
             .setOrientationLocked(false).setCaptureActivity(CompanionCaptureActivity::class.java)
-            .setPrompt("Sulla TV: Opzioni → Collega telefono.\nInquadra il QR per aprire il telecomando."))}
+            .setPrompt("Sulla TV: Opzioni → Collegamenti → Collega telefono.\nInquadra il QR per aprire il telecomando."))}
             .onFailure {scanning=false;pages.current?.message("Fotocamera non disponibile. Usa Altri metodi per collegare la TV.")}
     }
     private fun otherMethods() {
         automaticEntry=false
-        pages.push("methods","Altri metodi","Sulla TV: Opzioni → Collega telefono → Altri metodi.") {page->
+        pages.push("methods","Altri metodi","Sulla TV: Opzioni → Collegamenti → Collega telefono → Altri metodi.") {page->
+            page.subtitleView.maxLines=4
             page.body.addView(LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL;tag="companion_tv_list"})
             discoveryStatus=page.text("Cerco TV sulla rete di casa…",14f)
             page.row("Inserisci indirizzo","IP, porta e codice mostrati sulla TV.") {pairForm(null)}.tag="companion_manual"
@@ -188,7 +190,7 @@ internal class CompanionPhoneScreen(private val activity:ComponentActivity,priva
                 inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 hint="XXXX XXXX XXXX XXXX";tag="companion_code"
             }
-            page.text("Sulla TV: Opzioni → Collega telefono → Altri metodi. Il codice contiene 16 lettere e numeri.")
+            page.text("Sulla TV: Opzioni → Collegamenti → Collega telefono → Altri metodi. Il codice contiene 16 lettere e numeri.")
             val connect=page.row("Collega","Richiedi l’autorizzazione sulla TV.") {}
             connect.tag="companion_pair"
             connect.setOnClickListener {
@@ -363,7 +365,7 @@ internal class CompanionPhoneScreen(private val activity:ComponentActivity,priva
         else when((error as? CompanionFailure)?.code) {
         "not_authorized"->"Autorizzazione revocata. Scegli Abbina di nuovo e inquadra il QR sulla TV."
         "pairing_failed","identity_failed"->"Codice o identità della TV non validi. Usa il QR attualmente mostrato sulla TV."
-        "pairing_closed","pairing_expired"->"Collegamento scaduto. Sulla TV apri Opzioni → Collega telefono e inquadra il nuovo QR."
+        "pairing_closed","pairing_expired"->"Collegamento scaduto. Sulla TV apri Opzioni → Collegamenti → Collega telefono e inquadra il nuovo QR."
         "pairing_denied"->"Collegamento rifiutato sulla TV. Puoi inquadrare il nuovo QR per riprovare."
         "pairing_busy"->"C’è già una richiesta sulla TV. Confermala o rifiutala prima di riprovare."
         "slow_down"->"Troppi tentativi. Attendi un minuto, poi inquadra di nuovo il QR."
@@ -373,6 +375,6 @@ internal class CompanionPhoneScreen(private val activity:ComponentActivity,priva
         "close_tv_dialog"->"Premi Indietro sul telecomando per chiudere la finestra sulla TV, poi riprova."
         "playback_changed","playback_changing","tracks_changed"->"La riproduzione sulla TV è cambiata. Attendi l’aggiornamento e riprova."
         else->if(retrying)"TV non raggiungibile. Apri Lume sulla TV e controlla la rete; riprovo automaticamente."
-            else "TV non raggiungibile. Sulla TV apri Opzioni → Collega telefono e verifica che i dispositivi siano sulla stessa rete."
+            else "TV non raggiungibile. Sulla TV apri Opzioni → Collegamenti → Collega telefono e verifica che i dispositivi siano sulla stessa rete."
     }
 }

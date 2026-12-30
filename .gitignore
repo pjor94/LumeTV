@@ -22,4 +22,5 @@ keystore.properties
 .signing/
 *.p12
 analysis/
+.seo-cache/
 third_party/sources/

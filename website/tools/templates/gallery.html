@@ -1,0 +1,29 @@
+    <dialog id="gallery" aria-labelledby="galleryTitle">
+      <div class="galleryHead">
+        <div>
+          <h2 id="galleryTitle">Lume TV</h2>
+          <p id="screenLabel" aria-live="polite"></p>
+        </div>
+        <div class="galleryTabs" role="group" aria-label="Anteprima per dispositivo">
+          <button>Android TV</button>
+          <button>Smartphone</button>
+        </div>
+        <button class="round" data-close aria-label="Chiudi l’anteprima"><i data-icon="close"></i></button>
+      </div>
+      <div class="galleryStage">
+        <button class="round" aria-label="Schermata precedente" data-shift="-1">
+          <i data-icon="left"></i>
+        </button>
+        <div class="galleryBody"><img alt="" id="galleryImg" /></div>
+        <button class="round" aria-label="Schermata successiva" data-shift="1">
+          <i data-icon="right"></i>
+        </button>
+      </div>
+      <div class="galleryFoot">
+        <div class="gallerySteps"></div>
+        <a id="openShot" href="assets/catalogo-lume-tv.png" target="_blank" rel="noopener">
+          Dimensioni originali
+          <i data-icon="up"></i>
+        </a>
+      </div>
+    </dialog>

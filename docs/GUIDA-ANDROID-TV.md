@@ -1,8 +1,41 @@
 # Guida Lume TV per Android TV e Google TV
 
-Questa guida descrive l’interfaccia per telecomando di **Lume TV 0.17.0**. Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
+Questa guida descrive l’interfaccia per telecomando di **Lume TV 0.17.0**. Per iniziare con il **Catalogo Lume**, vai a [installazione e primo avvio](#installazione-e-primo-avvio). Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
 
 [Download e installazione](../README.md#distribuzione-e-installazione) · [Tutte le guide](GUIDA-UTENTE.md) · [Torna al progetto](../README.md) · [Novità](../CHANGELOG.md)
+
+Le schermate del Catalogo Lume mostrano canali e palinsesto reali al momento dell’acquisizione. Per illustrare la guida, la riproduzione, le liste personali e i comandi usiamo anche programmi e contenuti dimostrativi. Titoli e orari possono variare.
+
+## In questa guida
+
+- [Canali e Opzioni](#canali-e-opzioni)
+  - [Ordinare i canali](#ordinare-i-canali)
+- [Collega telefono](#collega-telefono)
+  - [Collegare con il QR](#collegare-con-il-qr)
+  - [Collegare senza fotocamera](#collegare-senza-fotocamera)
+  - [Inviare liste e avviare contenuti](#inviare-liste-e-avviare-contenuti)
+- [Canali nella Home](#canali-nella-home)
+- [Liste personali](#liste-personali)
+  - [Guida e archivio](#guida-e-archivio)
+- [Video on demand](#video-on-demand)
+  - [Se Video non compare](#se-video-non-compare)
+  - [Trame, locandine e trailer](#trame-locandine-e-trailer)
+- [Backup e ripristino](#backup-e-ripristino)
+- [Installazione e primo avvio](#installazione-e-primo-avvio)
+- [Scegliere l’interfaccia](#scegliere-linterfaccia)
+- [Scegliere un canale](#scegliere-un-canale)
+- [Cosa guardare](#cosa-guardare)
+- [Informazioni durante la visione](#informazioni-durante-la-visione)
+- [Elenco canali durante la diretta](#elenco-canali-durante-la-diretta)
+- [Consultare la Guida TV](#consultare-la-guida-tv)
+- [Preferiti e cambio canale](#preferiti-e-cambio-canale)
+- [Aggiornare Lume TV](#aggiornare-lume-tv)
+- [Uscire dall’app](#uscire-dallapp)
+- [Telecomando, riferimento rapido](#telecomando-riferimento-rapido)
+- [Se qualcosa non funziona](#se-qualcosa-non-funziona)
+- [Dati e collegamento con AURA](#dati-e-collegamento-con-aura)
+- [Radio e anteprima](#radio-e-anteprima)
+  - [Opzioni riproduzione e timer](#opzioni-riproduzione-e-timer)
 
 <a id="canali-e-opzioni-nella-beta-0170-beta7"></a>
 
@@ -21,7 +54,7 @@ La vista è una preferenza di questa TV. Al primo avvio trovi la Griglia. Se nel
 ### Ritrovare un canale
 
 - In **Opzioni → Canali → All’apertura**, scegli **Ultimo canale selezionato** per tornare alla riga che stavi sfogliando e decidere quando avviare la visione. Le altre scelte sono **Prima riga**, **Preferiti** e **Riprendi la diretta**, che conserva il comportamento di avvio precedente.
-- Per raggiungere un punto di una lista lunga apri **Ordina → Vai alla posizione**. La posizione dipende dall’ordinamento. Il numero che digiti sul telecomando rimane valido anche se nascondi la numerazione.
+- Negli elenchi con più di 50 canali apri **Ordina → Vai alla posizione**. La posizione dipende dall’ordinamento. Il numero che digiti sul telecomando rimane valido anche se nascondi la numerazione.
 - **Cerca** filtra i canali per nome o numero. Da **Altro → Ricerca completa** puoi cercare anche gruppi e programmi, provare la voce o estendere la ricerca a tutte le liste. La ricerca vocale richiede il riconoscimento vocale sulla TV. I programmi richiedono una guida disponibile.
 - Apri **Gruppi** e tieni premuto **OK** su una voce per fissarla, spostarla o nasconderla. I gruppi fissati restano in alto. Dopo il primo spostamento manuale, i gruppi visitati non cambiano più l’ordine e rimangono disponibili in **Recenti**.
 - Per modificare un canale tieni premuto **OK** sulla sua tessera. Per lavorare su tutta la lista apri **Altro → Gestisci canali** o **Opzioni → Canali → Ordine e gruppi**. Per riordinare i preferiti e ripristinare canali nascosti apri **Preferiti e nascosti**.
@@ -31,6 +64,8 @@ La vista è una preferenza di questa TV. Al primo avvio trovi la Griglia. Se nel
 Tieni premuto **OK** sul canale e scegli **Sposta canale**. Puoi cambiare la posizione nella lista o nel gruppo selezionato. Usa le frecce per spostarlo nell’anteprima o tieni premuto **OK** per digitare la posizione. Premi **OK** per salvare o **Indietro** per annullare.
 
 Per spostare più canali apri **Altro → Gestisci canali → Seleziona**. Scegli fino a 100 canali nell’ordine desiderato e apri **Azioni → Sposta in ordine di selezione**. Usa **Annulla modifica** per tornare all’ordine precedente.
+
+Per provare la numerazione italiana apri **Gestisci canali → Strumenti → Numerazione italiana**. Controlla gli abbinamenti proposti in base ai nomi prima di salvare. Nella [guida alla gestione dei canali](CANALI-0.15.0.md) trovi anche come intervenire su singoli gruppi.
 
 ### Orientarsi nelle Opzioni
 
@@ -45,6 +80,8 @@ Seleziona la sezione a sinistra con **Su/Giù**. Entra con **Destra** o **OK**. 
 | Collegamenti | Collega telefono, Collegamento con AURA |
 | App e aggiornamenti | Aggiornamenti e adesione alle beta, Informazioni, Licenze e avvisi |
 
+![Opzioni su TV con le sezioni a sinistra e le impostazioni della sezione selezionata a destra](../website/assets/tv-opzioni.webp)
+
 Per leggere meglio dal divano prova **Dimensione canali → Grande**. Con **Informazioni sui programmi → Automatiche** la vista Per gruppi mostra il palinsesto del canale evidenziato nei dettagli. Scegli **Sempre visibili** per averlo anche nelle righe, oppure **Nascoste** per consultarlo solo nella Guida TV.
 
 In **Opzioni → Interfaccia e telecomando → Navigazione** puoi attivare separatamente **Suoni di navigazione** e **Suono del tasto OK**. Alla prima installazione entrambi sono disattivati.
@@ -53,45 +90,48 @@ In **Opzioni → Interfaccia e telecomando → Navigazione** puoi attivare separ
 
 ## Collega telefono
 
-Apri **Opzioni → Collegamenti → Collega telefono** sulla TV. Sullo smartphone apri **Telecomando** e inquadra il codice QR che compare sulla destra dello schermo TV. La scansione autorizza subito il telefono.
+Per usare il telefono come telecomando serve **Lume TV 0.11.0 o successiva** su entrambi i dispositivi. Apri Lume sulla TV e collega i dispositivi alla stessa rete privata IPv4. La TV può essere collegata con un cavo Ethernet. Le reti ospiti che isolano i dispositivi possono impedire il collegamento anche con il QR.
 
-Il telecomando si apre sul telefono e la TV torna automaticamente alla schermata precedente, mantenendo il contenuto e il suo stato. Il QR è monouso e si rinnova ogni due minuti mentre questa pagina è aperta. Chi lo inquadra può controllare Lume su questa TV. **Altri metodi** mostra un codice distinto di 16 caratteri, l’IP e la porta per il collegamento manuale: in questo caso resta la conferma **Consenti** sulla TV. Il passaggio da un metodo all’altro invalida l’invito precedente.
+### Collegare con il QR
 
-Il telefono può navigare nell’interfaccia di Lume con frecce, OK e Indietro. Home torna al catalogo dell’app e Opzioni apre le impostazioni sulla TV; frecce e OK funzionano anche senza riproduzione attiva. Puoi inoltre usare pausa/ripresa, cambio canale nelle dirette, avanzamento nei video, tracce disponibili e timer. Il telecomando fisico continua a funzionare e lo stato aggiornato appare sul telefono. La conferma del codice manuale e la rimozione dei telefoni richiedono il telecomando fisico.
+1. Sulla TV apri **Opzioni → Collegamenti → Collega telefono**. Lascia aperta la schermata con il QR.
+2. Sul telefono apri Lume e tocca **Telecomando** in alto oppure **Opzioni → Telecomando**. Consenti l’uso della fotocamera e inquadra il QR mostrato sulla TV.
+3. Il telecomando si apre sul telefono e la TV torna alla schermata precedente, mantenendo lo stato della riproduzione.
 
-Il telefono abbinato può anche inviare una lista da **Telecomando → Invia lista alla TV**. L’anteprima e la conferma **Importa sulla TV** si trovano sul telefono. Al termine la copia appare in **Opzioni → Liste e spazio → Le mie liste** sulla TV. Comprende le voci e le impostazioni della sorgente, con nuovi identificativi locali. Preferiti e avanzamenti restano separati. Mantieni Lume aperta durante l’invio. Le liste già presenti e la riproduzione in corso vengono conservate.
+**Chi inquadra il QR può controllare Lume sulla TV.** Il codice è monouso e si rinnova ogni due minuti finché la schermata resta aperta. Per il collegamento usa il QR generato dalla TV, diverso da quello per scaricare l’app.
 
-Con **Guarda sulla TV**, nel player e nelle schede dello smartphone, puoi anche scegliere cosa avviare sul televisore. La TV verifica che il contenuto sia presente nel proprio catalogo; dopo la conferma sul telefono apre il player a schermo intero. I video riprendono dal punto inviato dal telefono. Il telecomando smartphone si apre dopo l’avvio della riproduzione.
+### Collegare senza fotocamera
 
-La modifica delle liste già presenti sulla TV tramite moduli sul telefono non è ancora disponibile. Le impostazioni si possono raggiungere sullo schermo TV con il telecomando smartphone. Il controllo della riproduzione espone soltanto i metadati e i comandi del contenuto corrente.
+1. Sulla TV apri **Collega telefono → Altri metodi**. Tieni a portata di mano il telecomando fisico.
+2. Sul telefono scegli **Telecomando → Altri metodi** e seleziona la TV rilevata. Se manca dall’elenco, usa **Inserisci indirizzo** e riporta l’IP e la porta mostrati sulla TV.
+3. Inserisci il codice di 16 caratteri, tocca **Collega** e conferma **Consenti** sulla TV con il telecomando fisico.
 
-In **Gestisci collegamenti** puoi rimuovere ogni telefono, revocando subito il controllo. **Disattiva collegamento** chiude l’accesso di rete conservando gli abbinamenti. Uscire da Lume chiude il servizio fino alla successiva apertura dell’app. Le autorizzazioni sono separate da AURA e restano escluse dai backup.
+Se passi dal QR al codice manuale o viceversa, l’invito precedente scade.
 
-Serve una rete privata IPv4 che consenta ai dispositivi di comunicare; la TV può usare Ethernet. IP e porta mostrati consentono l’inserimento manuale sul telefono. Il collegamento non accende la TV dalla modalità standby e non gestisce altre app o ingressi HDMI. Disponibile dalla versione 0.11.0.
+### Usare il telecomando
 
-## In questa guida
+Sul telefono puoi usare le frecce, **OK** e **Indietro** anche quando il televisore non sta riproducendo nulla. **Home** apre il catalogo di Lume e **Opzioni** apre le impostazioni della TV dentro l’app. Il telecomando fisico resta disponibile.
 
-- [Canali e Opzioni](#canali-e-opzioni)
-- [Collega telefono](#collega-telefono)
-- [Liste personali](#liste-personali)
-- [Video on demand](#video-on-demand)
-- [Backup e ripristino](#backup-e-ripristino)
-- [Canali nella Home](#canali-nella-home)
-- [Installazione e primo avvio](#installazione-e-primo-avvio)
-- [Scegliere l’interfaccia](#scegliere-linterfaccia)
-- [Scegliere un canale](#scegliere-un-canale)
-- [Cosa guardare](#cosa-guardare)
-- [Informazioni durante la visione](#informazioni-durante-la-visione)
-- [Elenco canali durante la diretta](#elenco-canali-durante-la-diretta)
-- [Consultare la Guida TV](#consultare-la-guida-tv)
-- [Preferiti e cambio canale](#preferiti-e-cambio-canale)
-- [Aggiornare Lume TV](#aggiornare-lume-tv)
-- [Uscire dall’app](#uscire-dallapp)
-- [Telecomando, riferimento rapido](#telecomando-riferimento-rapido)
-- [Radio e anteprima](#radio-e-anteprima)
-- [Opzioni riproduzione e timer](#opzioni-riproduzione-e-timer)
-- [Se qualcosa non funziona](#se-qualcosa-non-funziona)
-- [Dati e collegamento con AURA](#dati-e-collegamento-con-aura)
+Usa **Pausa / Riprendi**, cambia canale durante la diretta o salta indietro di 10 secondi e avanti di 30 secondi nei video. Espandi **Opzioni riproduzione** per scegliere le tracce disponibili, i sottotitoli, la qualità e il timer.
+
+<img src="../website/assets/mobile-telecomando-opzioni.png" width="280" alt="Telefono con Opzioni riproduzione e comando Invia lista alla TV">
+
+Per vedere i comandi delle dirette e dei video consulta la [guida al telecomando sul telefono](GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv).
+
+### Inviare liste e avviare contenuti
+
+**Invia lista alla TV** e **Guarda sulla TV** richiedono **Lume TV 0.12.0 o successiva** su entrambi i dispositivi.
+
+- Per [inviare una lista alla TV](GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv), scegli **Telecomando → Invia lista alla TV** sul telefono. Controlla l’anteprima e conferma **Importa sulla TV**. La copia compare in **Opzioni → Liste e spazio → Le mie liste** sulla TV. Include le impostazioni di accesso e della guida. Le liste già presenti e la riproduzione in corso restano invariate.
+- Per [guardare sulla TV](GUIDA-SMARTPHONE-ANDROID.md#guardare-sulla-tv), scegli **Guarda sulla TV** dal player o dalla scheda del contenuto sul telefono. La TV verifica che il titolo sia presente nel proprio catalogo. Dopo la conferma apre il player a schermo intero. I video riprendono dal punto inviato dal telefono.
+
+Le due copie della lista restano indipendenti. Per modificare la copia presente sulla TV usa i menu della TV, anche con il telefono come telecomando. Preferiti e progressi Video possono essere uniti solo su richiesta con la [sincronizzazione dei profili adulti](PROFILI-VIDEO.md#unire-i-dati-fra-telefono-e-tv).
+
+### Gestire i telefoni autorizzati
+
+La TV può autorizzare fino a otto telefoni. In **Opzioni → Collegamenti → Collega telefono → Gestisci collegamenti** puoi revocare un’autorizzazione con il telecomando fisico. Per riconnettere il telefono rimosso scegli **Abbina di nuovo**. Con **Disattiva collegamento** sospendi l’accesso e mantieni gli abbinamenti.
+
+Il telefono controlla Lume finché l’app è aperta sulla TV. Per accendere la TV, regolare il volume di sistema, cambiare ingresso HDMI o usare altre app occorre il telecomando del televisore. Le autorizzazioni per il telefono sono separate da AURA e sono escluse dai backup.
 
 ## Canali nella Home
 
@@ -99,28 +139,49 @@ Apri **Opzioni → Canali → Canali nella Home → Attiva e scegli canali**. Sc
 
 Su **Projectivy 4.73**, dopo aver consentito la lettura degli elenchi TV al launcher, apri **Edit channels → Lume TV → Visible** per rendere visibile la riga. Se la riga non compare, usa prima **Mostra nella Home** in Lume e conferma l’eventuale richiesta Android.
 
-Le tessere aprono la diretta dentro Lume. Nomi, immagini e programma in onda vengono condivisi con la Home; radio e liste personali sono escluse. Il consenso è separato da AURA. I programmi scaduti tornano alla descrizione del canale al successivo aggiornamento; il sistema può ritardare i lavori in background.
+Le tessere aprono la diretta dentro Lume. Nomi, immagini e programma in onda vengono condivisi con la Home. Radio e liste personali sono escluse. Il consenso è separato da AURA. I programmi scaduti tornano alla descrizione del canale al successivo aggiornamento. Il sistema può ritardare i lavori in background.
 
-**Mostra nella Home** richiede nuovamente la visualizzazione della riga. **Ripristina tessere rimosse** recupera i canali che hai rimosso dalla Home; la conferma di una selezione manuale ripubblica i canali scelti. **Disattiva e rimuovi** elimina la pubblicazione. La visibilità e l’ordine dipendono dal launcher; la funzione richiede Android TV 8 o successivo e non equivale all’inserimento nella scheda Live di Google TV.
-
+**Mostra nella Home** richiede nuovamente la visualizzazione della riga. **Ripristina tessere rimosse** recupera i canali che hai rimosso dalla Home. La conferma di una selezione manuale ripubblica i canali scelti. **Disattiva e rimuovi** elimina la pubblicazione. La visibilità e l’ordine dipendono dal launcher. La funzione richiede Android TV 8 o successivo e non equivale all’inserimento nella scheda Live di Google TV.
 
 ## Liste personali
 
-Apri **Opzioni → Liste e spazio → Le mie liste → Aggiungi URL** e assegna un nome alla sorgente. Sono accettati indirizzi HTTPS e, selezionando **Consenti HTTP per questa lista**, anche HTTP. **Importa file** usa il selettore documenti Android, quando disponibile. Scegli TV o radio come tipo predefinito per le voci che non lo indicano.
+Apri **Opzioni → Liste e spazio → Le mie liste** per aggiungere una lista IPTV in formato M3U o M3U8 che sei autorizzato a usare.
 
-**Verifica lista** mostra avanzamento e anteprima con voci importabili, escluse e duplicate; **Interrompi verifica** conserva i dati inseriti. Conferma con **Importa lista** o **Sostituisci lista**. I file sono copiati nell’archivio privato: spostare l’originale non rende indisponibili i canali.
+1. Scegli **Aggiungi URL** e indica l’indirizzo HTTPS del servizio. Se hai un file sul dispositivo, scegli invece **Importa file** e aprilo con il selettore documenti di Android.
+2. Assegna un nome alla lista. Scegli TV o radio come tipo predefinito per le voci che non lo indicano.
+3. Con **Verifica lista** controlla quante voci sono importabili, escluse o duplicate. **Interrompi verifica** conserva i dati inseriti.
+4. Conferma con **Importa lista** o, se stai aggiornando una sorgente esistente, **Sostituisci lista**. Lume conserva una copia privata dei file importati. Puoi spostare l’originale senza perdere i canali.
 
-La gestione usa pagine nello stile di **Opzioni**, con salvataggio esplicito ed errori e conferme nella pagina. **Sorgente** modifica nome, attivazione, consenso HTTP e URL/file. **Lettura e contenuti** contiene formato, codifica, gruppi e aggiornamento; **Accesso ai server** contiene header, server autorizzati, cookie e HTTP dei loghi. **Stato e ultima importazione** riporta metadati e motivi degli scarti. **Indietro** conserva i campi tornando dalle sottosezioni e propone di continuare o scartare eventuali modifiche non salvate.
+![Le mie liste sulla TV con le opzioni per aggiungere un URL o importare un file](../website/assets/tv-liste.webp)
 
-Nel catalogo, **Lista** seleziona la sorgente e **Gruppi** restringe l’elenco. Scegli **Tutti i gruppi** per togliere il filtro. Preferiti e cambio canale mantengono la distinzione tra TV, radio e sorgenti. Gli aggiornamenti conservano la riproduzione e l’ultima copia valida. Disattivare conserva i dati. Eliminare rimuove anche preferiti, guida e avanzamenti associati e interrompe la relativa riproduzione.
+### Modificare una lista
 
-Limiti: **10 liste, 500.000 voci lette per sorgente, un milione di voci importate complessive e 256 MiB per documento**. Il catalogo scorre in continuo; ricerca e gruppi considerano l’intera lista. Sono disponibili M3U semplice o estesa, UTF-8/Windows-1252/Latin-1, liste incluse e le forme di header, KODIPROP e ClearKey DASH/CENC documentate. HTTP invia senza cifratura indirizzi e dati di accesso; i consensi di lista, loghi e guida restano separati.
+Seleziona la lista in **Le mie liste** e apri la voce che ti interessa.
 
-**Guida e archivio** configura gli indirizzi XMLTV, gli orari, le associazioni dei canali e l’archivio. Se mancano indirizzi XMLTV della lista, Lume usa la propria guida per i canali riconosciuti, cercando nell’intera sorgente EPG anche oltre il catalogo integrato. I loghi mancanti vengono completati dai dati Lume; guida e loghi forniti dalla lista mantengono la precedenza. Le esclusioni manuali e la guida disattivata restano rispettate. EPGShare IT1 completa i canali ancora senza palinsesto Lume e i loghi ancora mancanti; i programmi supplementari indicano la fonte nei dettagli. La guida personale supporta XML/gzip/xz, ricerca e storico fino a sette giorni. Dalla guida puoi scegliere **Rivedi dall’archivio** o **Guarda dall’inizio**, quando il servizio li supporta; **Torna alla diretta** lascia il replay. Questa funzione non registra i programmi sul dispositivo.
+- In **Sorgente** puoi cambiare nome, stato di attivazione, indirizzo o file. Per un indirizzo HTTP devi abilitare **Consenti HTTP per questa lista**. Su HTTP gli indirizzi e i dati di accesso viaggiano in chiaro. I permessi per loghi e guida sono separati.
+- In **Lettura e contenuti** puoi impostare formato, codifica, gruppi, aggiornamento e [riconoscimento dei video](#se-video-non-compare).
+- In **Accesso ai server** puoi configurare intestazioni delle richieste, server autorizzati, cookie e HTTP per i loghi.
+- In **Stato e ultima importazione** trovi informazioni sull’ultima verifica e i motivi degli eventuali scarti.
 
-Gli archivi della 0.8.0 vengono migrati conservando ID, preferiti e impostazioni. Liste, guida personale e avanzamenti restano locali ed esclusi da AURA e dalla Home dei launcher. [Formati, limiti e funzionamento](personal-playlists.md).
+**Indietro** conserva i campi quando torni dalle sottosezioni. Prima di uscire conferma con **Salva modifiche**.
 
-Se la TV non offre un selettore documenti, la pagina indica di usare un URL. L’apertura di un selettore esterno segue le normali regole della UI TV; i comandi di riproduzione nella gestione consentono di riaprire o interrompere il contenuto corrente.
+In **Canali**, usa **Lista** per scegliere la sorgente e **Gruppi** per restringere l’elenco. Scegli **Tutti i gruppi** per togliere il filtro. Preferiti e cambio canale restano distinti per TV, radio e sorgente.
+
+Gli aggiornamenti conservano l’ultima copia valida e mantengono la riproduzione in corso. Se disattivi una lista, puoi riattivarla con tutti i suoi dati. **Eliminare una lista** interrompe la sua riproduzione e rimuove anche i preferiti, la guida e gli avanzamenti associati.
+
+Puoi salvare fino a **10 liste**. Lume legge fino a **500.000 voci per sorgente** e importa fino a **un milione di voci complessive**. Il limite di **256 MiB** comprende anche le liste incluse nella stessa sorgente. Puoi scorrere i canali in continuo e cercare nell’intera lista.
+
+### Guida e archivio
+
+In **Guida e archivio** aggiungi gli indirizzi della guida personale XMLTV, anche compressa in gzip o xz. Controlla gli orari, abbina i canali e configura l’eventuale archivio. La guida personale permette di cercare i programmi e consultare fino a sette giorni di storico, secondo i dati ricevuti.
+
+Se la lista non indica indirizzi XMLTV, Lume cerca i canali riconosciuti in tutta la propria guida, anche fuori dal catalogo integrato. I loghi della lista hanno la precedenza. EPGShare IT1 può completare i loghi mancanti e i programmi attuali e futuri dei canali ancora privi di palinsesto. I dettagli indicano la fonte. Lume rispetta le esclusioni manuali e la disattivazione della guida.
+
+Per rivedere un programma serve anche un servizio che offra la riproduzione dall’archivio. Nella guida scegli **Rivedi dall’archivio** o **Guarda dall’inizio** quando disponibile. Con **Torna alla diretta** riprendi la visione in tempo reale. Lume non registra i programmi sul dispositivo.
+
+Liste, guida personale e avanzamenti restano sul dispositivo e sono esclusi da AURA e dalla Home dei launcher. Consulta i [formati e i limiti delle liste personali](personal-playlists.md) per i dettagli su codifiche, liste incluse e direttive di accesso.
+
+Se la TV non dispone di un selettore documenti, aggiungi la lista da un URL oppure [invia la lista dal telefono](GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv). Puoi riaprire o interrompere il contenuto in corso con i comandi di riproduzione della pagina.
 
 ### Liberare spazio
 
@@ -128,9 +189,19 @@ Da un profilo adulto apri **Opzioni → Liste e spazio → Spazio utilizzato**. 
 
 ## Video on demand
 
-**Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
+Film e serie provengono dalle **liste personali**. Il **Catalogo Lume** include le dirette TV e radio. **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video riconosciuti. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
 
-Per le categorie consentite ai bambini e la sincronizzazione tra dispositivi consulta la [guida ai profili](PROFILI-VIDEO.md).
+![Sezione Video su TV con film e serie di una lista dimostrativa](../website/assets/tv-vod.webp)
+
+Apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Profili** dalla griglia dei titoli. Consulta la [guida ai profili](PROFILI-VIDEO.md) per scegliere le categorie consentite ai bambini o sincronizzare i progressi tra due profili adulti.
+
+### Se Video non compare
+
+1. Apri **Opzioni → Liste e spazio → Le mie liste**, scegli la lista e controlla che sia attiva in **Sorgente**.
+2. Apri **Lettura e contenuti → Tipo dei contenuti**. Per una lista mista scegli **Automatico**. Con **Tutte dirette** o **Tutti video on demand** forzi un solo tipo per tutta la lista, anche se hai definito regole per i gruppi.
+3. In modalità automatica, **Riconoscimento VOD → Prudente** è la scelta iniziale. Prova **Esteso** se la lista usa gruppi come *Film* o *Serie* insieme a file video come `.mp4` o `.mkv`. Per questo criterio servono entrambi gli indizi.
+4. In **Regole per i gruppi** puoi indicare quali gruppi contengono dirette e quali video. Se due regole riguardano la stessa voce, prevale **Dirette**.
+5. Seleziona **Salva modifiche** e torna al catalogo. Per verificare casi particolari consulta i [criteri di riconoscimento](personal-playlists.md#riconoscimento-dei-contenuti).
 
 <a id="video-beta"></a>
 
@@ -147,6 +218,8 @@ Usa le frecce per scegliere una copertina. Dal riquadro in evidenza puoi avviare
 
 Nella scheda di una serie scendi fino a **Stagioni ed episodi** e scegli la stagione. Sulla puntata premi **OK** per guardarla o riprenderla, oppure tieni premuto **OK** per leggerne i dettagli.
 
+![Scheda di una serie dimostrativa con la scelta della stagione e degli episodi](../website/assets/tv-serie.webp)
+
 ### Trovare un titolo
 
 Usa le frecce per scorrere le raccolte. L’anteprima segue la copertina selezionata. **Dettagli** apre la scheda del titolo. **Mostra tutto** apre la raccolta completa.
@@ -156,6 +229,12 @@ Usa le frecce per scorrere le raccolte. L’anteprima segue la copertina selezio
 - Con **Ordina** scegli l’ordine dei titoli. In **Filtri** scegli lista, genere, anno e durata. Usa la **×** accanto a un filtro per rimuoverlo. **Nuovi arrivi** compare se la lista offre questa raccolta. Con **Indietro** torni alla ricerca precedente.
 - Puoi omettere gli accenti, invertire le parole o aggiungere l’anno al titolo. Per la seconda stagione, primo episodio di *Orbita*, cerca `Orbita 2x1` o `Orbita S2E1`. **Guarda S2 E1** avvia quella puntata. **Vai alla serie** apre la scheda della serie.
 - Se non trovi il titolo, scegli **Modifica ricerca**. Quando hai limitato la ricerca, **Cerca in tutti i video** mantiene il testo e rimuove i filtri.
+
+### Trame, locandine e trailer
+
+Aprendo la scheda di un film o di una serie puoi ottenere da TMDB trama, anno, cast e immagini, quando disponibili. Se manca una corrispondenza scegli **Associa il titolo**. Se il titolo trovato è sbagliato usa **Correggi abbinamento**. Se trovi **Trailer in italiano** o **Trailer in inglese**, selezionalo per riprodurre il video di YouTube direttamente nel player di Lume.
+
+Da **Opzioni → Video → Informazioni sui video** puoi gestire le informazioni online e cancellare i dati e le immagini scaricati. Consulta [come funziona l’integrazione con TMDB](tmdb.md) per sapere quali dati vengono inviati.
 
 ### Riprendere un video
 
@@ -177,31 +256,33 @@ Il VOD carica il video in anticipo e usa una cache locale temporanea. I dati vid
 
 ## Backup e ripristino
 
+**Il backup include la cronologia e i preferiti Video del solo profilo principale.** Gli abbinamenti tra telefono e TV sono esclusi. Per unire i dati fra due profili adulti usa la [sincronizzazione manuale dei profili](PROFILI-VIDEO.md#unire-i-dati-fra-telefono-e-tv), disponibile dalla versione 0.14.0.
+
 Apri **Opzioni → Liste e spazio → Backup e ripristino → Crea backup**. Scegli una password da 8 a 128 caratteri, ripetila e premi **Crea e scegli dove salvare**. Il selettore documenti Android permette di salvare il file `.lumebackup`, anche su un’unità USB quando disponibile. La password protegge anche URL, header e configurazioni di accesso delle liste. Conserva la password per poter riaprire il file.
 
 Per recuperare i dati, scegli **Ripristina backup**, apri il file e inserisci la password. **Verifica backup** prepara l’anteprima prima di modificare il dispositivo. Seleziona singole liste e categorie con le frecce e **OK**, poi premi **Ripristina dati selezionati**.
 
-- Le liste già presenti mantengono nome, contenuti e impostazioni. Le liste mancanti vengono aggiunte; un nome uguale viene distinto con “backup”.
+- Le liste già presenti mantengono nome, contenuti e impostazioni. Le liste mancanti vengono aggiunte. Un nome uguale viene distinto con “backup”.
 - Preferiti, La mia lista e canali nascosti vengono uniti. L’ordine dei preferiti attuale ha la precedenza.
 - Riprese, Visto/Non visto e visibilità in Continua a guardare vengono recuperati quando sul dispositivo non è già presente un avanzamento per quel contenuto.
 - **Preferenze di riproduzione** applica audio, sottotitoli, qualità e cambio canale del backup. Puoi deselezionarla per mantenere le preferenze attuali.
 
 Il ripristino non trasferisce il consenso AURA, la pubblicazione nella Home o la scelta dell’interfaccia. I dati di una lista non recuperata possono essere ignorati se non trovano la stessa lista sul dispositivo. Non vengono salvati i video o le immagini dei contenuti.
 
-Serve un gestore documenti che supporti apertura e creazione dei file. Alcune TV espongono soltanto un selettore fittizio: Lume lo riconosce e indica di installare un gestore compatibile. Il backup richiede spazio temporaneo per verifica e ripristino; gli errori vengono mostrati nella pagina.
+Serve un gestore documenti che supporti apertura e creazione dei file. Se il selettore della TV non consente queste operazioni, Lume può chiederti di installare un gestore compatibile. Il backup richiede spazio temporaneo per verifica e ripristino. Gli errori vengono mostrati nella pagina.
 
 ## Installazione e primo avvio
 
 Serve una TV o un dispositivo con **Android TV o Google TV, Android 6.0 o successivo**, collegato a Internet.
 
-1. Scarica [LumeTV-0.17.0.apk](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk), oppure ottienila seguendo [Compilazione](../README.md#compilazione).
+1. Apri il [download della versione stabile](../README.md#scarica) e seleziona **Scarica Lume TV** per salvare il file APK. Se vuoi compilare l’app dai sorgenti, segui le [istruzioni di compilazione](../README.md#compilazione).
 2. Trasferisci il file sulla TV e aprilo con un gestore file. Se Android lo richiede, autorizza quel gestore a installare applicazioni.
 3. Conferma l’installazione e apri **Lume TV** dal launcher della TV.
 4. Scegli un canale con le frecce e premi **OK**.
 
-Al primo avvio trovi già una lista di canali. Catalogo, guida e loghi si aggiornano quando la rete è disponibile. Lume non richiede la creazione di un account.
+Il **Catalogo Lume** è già incluso. Con una connessione a Internet puoi guardare le dirette in **Canali** o ascoltare le stazioni in **Radio** senza registrarti o aggiungere liste. Catalogo, guida e loghi si aggiornano quando la rete è disponibile.
 
-Se hai già una versione ufficiale, anche beta, [aggiorna Lume TV](#aggiornare-lume-tv) senza disinstallare l’app. Mantieni le liste, i preferiti e le impostazioni.
+Se hai già una versione ufficiale, [aggiorna Lume TV](#aggiornare-lume-tv) senza disinstallare l’app per mantenere liste, preferiti e impostazioni. Se provieni da una beta, aspetta una stabile con codice di versione superiore.
 
 ## Scegliere l’interfaccia
 
@@ -215,11 +296,11 @@ La scelta rimane salvata sul dispositivo. Cambiare interfaccia conserva catalogo
 
 ## Scegliere un canale
 
-![Catalogo dei canali](screenshots/catalog.png)
+![Catalogo Lume su TV con i canali e il palinsesto reale alla data della cattura](screenshots/catalog.png)
 
 Nel catalogo trovi numero, nome e logo dei canali. Il menu superiore contiene **Canali**, **Radio**, **Cosa guardare**, **Guida TV**, **Opzioni** ed **Esci**, e rimane disponibile nella pagina Opzioni. **Video** si aggiunge tra Canali e Radio quando almeno una lista abilitata contiene VOD. Usa **Tutti**, **Preferiti** o **Recenti** per cambiare elenco. Nel catalogo integrato puoi anche scegliere **Rai** o **Mediaset**.
 
-- Usa le **frecce** per spostare la selezione: la scheda evidenziata è quella che aprirai.
+- Usa le **frecce** per evidenziare la scheda del canale che vuoi aprire.
 - Premi **OK** per guardare il canale a tutto schermo.
 - Digita un **numero** per raggiungere direttamente il canale corrispondente.
 - Premi **Indietro** per chiudere il pannello aperto e, dalla diretta a tutto schermo, per tornare al catalogo. Dalla Home di Canali, Indietro chiede conferma per chiudere l’app.
@@ -232,22 +313,22 @@ Apri **Cosa guardare** dalla navigazione in alto. La vista Focus mostra i dettag
 
 ![Vista Focus con palinsesto di esempio](screenshots/discovery.png)
 
-- **Ora** mostra il programma in onda di ogni canale. I preferiti compaiono per primi; i programmi vicini alla fine sono segnalati e seguono gli altri dello stesso gruppo.
+- **Ora** mostra il programma in onda di ogni canale. I preferiti compaiono per primi. I programmi vicini alla fine sono segnalati e seguono gli altri dello stesso gruppo.
 - **Tra poco** mostra il prossimo programma di ogni canale che inizia entro 90 minuti, in ordine di inizio.
 - **Stasera** mostra fino a due programmi per canale che occupano parte della fascia 20:30–24:00 di oggi, secondo il fuso della TV.
-- **Solo preferiti** restringe i risultati. **Cerca** cerca parole nei titoli, nelle descrizioni e nei nomi dei canali della fascia selezionata; accenti e maiuscole non cambiano i risultati.
+- **Solo preferiti** restringe i risultati. **Cerca** cerca parole nei titoli, nelle descrizioni e nei nomi dei canali della fascia selezionata. Accenti e maiuscole non cambiano i risultati.
 
-Usa **↑/↓** per scegliere il programma, **←** per raggiungere le azioni sulla sinistra e **→** per tornare all’elenco. **OK** guarda un programma in onda o attiva/disattiva il promemoria per uno futuro. **INFO** apre la descrizione completa; **OK prolungato** e la stella a sinistra gestiscono il canale preferito. **CH+/CH−** scorre per pagina. I numeri selezionano un canale nei risultati senza avviare la diretta. Nella ricerca, i numeri vengono scritti nel testo.
+Usa **↑/↓** per scegliere il programma, **←** per raggiungere le azioni sulla sinistra e **→** per tornare all’elenco. **OK** guarda un programma in onda o attiva/disattiva il promemoria per uno futuro. **INFO** apre la descrizione completa. **OK prolungato** e la stella a sinistra gestiscono il canale preferito. **CH+/CH−** scorre per pagina. I numeri selezionano un canale nei risultati senza avviare la diretta. Nella ricerca, i numeri vengono scritti nel testo.
 
-**Avvisami** salva il promemoria sulla TV. Lume mostra un avviso circa due minuti prima mentre l’app è aperta; puoi scegliere **Guarda ora** o **Più tardi**. La diretta non cambia automaticamente. Gli avvisi non vengono mostrati fuori dall’app né riproposti dopo un lungo standby. Per annullare un promemoria, scegli di nuovo **Avviso attivo** sul programma.
+**Avvisami** salva il promemoria sulla TV. Lume mostra un avviso circa due minuti prima mentre l’app è aperta. Puoi scegliere **Guarda ora** o **Più tardi**. La diretta non cambia automaticamente. Gli avvisi non vengono mostrati fuori dall’app né riproposti dopo un lungo standby. Per annullare un promemoria, scegli di nuovo **Avviso attivo** sul programma.
 
-Fascia, ricerca, filtro e programma selezionato vengono conservati. Dopo la riproduzione, Indietro torna alla stessa consultazione. I risultati dipendono dai palinsesti disponibili; **Apri i canali** permette di raggiungere anche i canali privi di guida.
+Fascia, ricerca, filtro e programma selezionato vengono conservati. Dopo la riproduzione, Indietro torna alla stessa consultazione. I risultati dipendono dai palinsesti disponibili. **Apri i canali** permette di raggiungere anche i canali privi di guida.
 
 ## Informazioni durante la visione
 
 ![Informazioni del programma in onda con palinsesto di esempio](screenshots/live-info.png)
 
-Premi **OK** oppure **INFO** mentre guardi un canale. Il pannello mostra, quando il palinsesto li fornisce:
+Premi **OK** oppure **INFO** mentre guardi un canale. Quando il palinsesto è disponibile, il pannello riassume i dati del programma in corso e di quello successivo.
 
 - Titolo del programma attuale e orari di inizio e fine.
 - Avanzamento e minuti rimanenti.
@@ -261,21 +342,21 @@ Se hai messo la riproduzione in pausa con il tasto Play/Pausa, **OK** la riprend
 
 ## Elenco canali durante la diretta
 
-![Elenco canali sulla sinistra del video con Rai 1 in visione e Rai 2 evidenziata](screenshots/live-channels.png)
+![Elenco laterale dei canali con Orizzonti in visione, Precedente e Recenti](screenshots/live-channels.png)
 
 Premi **←** durante la visione. L’elenco laterale mostra logo, numero e programma in onda. Il focus parte dal canale con l’etichetta **In visione** e l’azzurro evidenzia la riga che puoi aprire con **OK**.
 
-1. Usa **↑/↓** per scorrere i canali: il video resta sul canale che stai guardando.
+1. Usa **↑/↓** per scorrere i canali senza interrompere la visione.
 2. Premi **OK** per guardare il canale evidenziato e richiudere l’elenco.
 3. Per richiuderlo senza cambiare canale, premi **→** da una riga oppure **Indietro**.
 
-Premendo ancora **←** da una riga raggiungi i filtri **Tutti** e **Preferiti**. Questo filtro riguarda solo l’elenco; la modalità di cambio canale con CH+/CH− si sceglie nelle Opzioni.
+Premi ancora **←** da una riga per raggiungere **Tutti**, **Preferiti** e, quando disponibile, **Gruppo**. Il filtro scelto vale anche per il cambio canale con **CH+/CH−** su quella sorgente. Per tornare al canale appena lasciato usa **Precedente**. Con **Recenti** puoi scegliere fra gli ultimi canali guardati.
 
 ## Consultare la Guida TV
 
 ![Programmazione delle prossime ore](screenshots/guide.png)
 
-Apri **Guida TV** dalle sezioni in alto. La griglia affianca i canali e i programmi lungo una scala oraria comune: la larghezza di ogni programma rappresenta la sua durata. In alto trovi il titolo completo e gli orari dell’elemento selezionato.
+Apri **Guida TV** dalle sezioni in alto. La griglia affianca i canali e i programmi lungo una scala oraria comune. La larghezza di ogni programma rappresenta la sua durata. In alto trovi il titolo completo e gli orari dell’elemento selezionato.
 
 | Comando | Nella Guida TV |
 | --- | --- |
@@ -290,9 +371,9 @@ Apri **Guida TV** dalle sezioni in alto. La griglia affianca i canali e i progra
 
 La griglia mostra circa **due ore e mezza** alla volta e permette di consultare le ore successive fino alla fine dei dati disponibili.
 
-**Per guardare:** premi **OK** sul programma in onda. Anche le righe senza palinsesto consentono di aprire il canale.
+Per guardare il **programma in onda**, premi **OK**. Anche le righe senza palinsesto consentono di aprire il canale.
 
-**Per informarti su un programma futuro:** selezionalo e premi **OK**. La scheda riporta titolo, orari e descrizione, quando disponibile. **INFO** apre i dettagli anche per il programma in onda.
+Per conoscere i dettagli di un **programma futuro**, selezionalo e premi **OK**. La scheda riporta titolo, orari e descrizione, quando disponibile. **INFO** apre i dettagli anche per il programma in onda.
 
 ![Scheda di un programma](screenshots/guide-details.png)
 
@@ -310,7 +391,7 @@ Apri **Opzioni → Canali → Preferiti e nascosti** per gestire separatamente T
 
 **Nascondi canale** esclude il canale da catalogo, guida, ricerca, numeri e cambio canale. La diretta già in corso continua. Per recuperare il canale con il cuore e la posizione precedenti apri **Nascosti**, scegli il canale e premi **Ripristina canale**. Le personalizzazioni restano se aggiorni o disattivi la lista e si perdono se la elimini.
 
-In **Opzioni → Canali → CH+/CH−** scegli **Solo preferiti** per seguire l’ordine dei preferiti durante la diretta. Scegli **Tutti i canali** per ripristinare il cambio normale. Nella Guida TV i tasti **CH+/CH−** scorrono sempre per pagina.
+In **Opzioni → Canali → CH+/CH−** scegli **Solo preferiti** per seguire l’ordine dei preferiti durante la diretta. Per scorrere tutta la sorgente scegli **Tutti i canali** e verifica di avere selezionato **Tutti** nell’[elenco durante la diretta](#elenco-canali-durante-la-diretta). Nella Guida TV i tasti **CH+/CH−** scorrono sempre per pagina.
 
 ## Aggiornare Lume TV
 
@@ -319,9 +400,9 @@ In **Opzioni → Canali → CH+/CH−** scegli **Solo preferiti** per seguire l�
 3. Attendi la verifica del download. Se Android lo richiede, consenti a **Lume TV** di installare applicazioni.
 4. Conferma l’aggiornamento nel programma di installazione Android e riapri Lume TV.
 
-L’aggiornamento alla **0.17.0** è disponibile anche senza aderire al programma beta. Puoi annullare il download o rinviare l’installazione.
+Gli aggiornamenti stabili sono disponibili anche senza aderire al programma beta. Puoi annullare il download o rinviare l’installazione.
 
-Il controllo automatico avviene all’avvio, se sono trascorsi almeno 30 minuti dall’ultimo controllo riuscito, e ogni 30 minuti mentre usi l’app. Se trova una nuova versione compatibile, mostra un popup nel catalogo: **Aggiorna** apre la schermata Aggiornamenti; **Più tardi** o Indietro rinviano l’avviso al prossimo avvio. Il focus iniziale è su **Più tardi**. Durante una diretta il popup attende il ritorno al catalogo. Il pulsante di aggiornamento nel catalogo resta disponibile anche dopo il rinvio.
+Il controllo automatico avviene all’avvio, se sono trascorsi almeno 30 minuti dall’ultimo controllo riuscito, e ogni 30 minuti mentre usi l’app. Quando nel catalogo compare l’avviso di una nuova versione, scegli **Aggiorna** per aprire la schermata Aggiornamenti oppure **Più tardi** o **Indietro** per rinviare l’avviso al prossimo avvio. Il focus iniziale è su **Più tardi**. Durante una diretta l’avviso compare solo al ritorno nel catalogo. Il pulsante di aggiornamento nel catalogo resta disponibile anche dopo il rinvio.
 
 Per provare le novità in anteprima, apri **Opzioni → App e aggiornamenti → Aggiornamenti** e attiva **Partecipa al programma beta**. La scelta vale sul dispositivo ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**. Lume segnala le versioni di prova prima del download.
 
@@ -329,15 +410,15 @@ Per uscire, deseleziona la stessa voce. L’app conserva la versione installata 
 
 Puoi disattivare i controlli automatici nella schermata Aggiornamenti. In caso di errore l’app attende un’ora, o più a lungo se GitHub richiede una pausa. Se manca l’aggiornatore in una vecchia versione, installa manualmente l’APK dell’ultima release.
 
-Catalogo e palinsesti hanno aggiornamenti separati: il **catalogo ogni 24 ore**, la **guida ogni sei ore**. **↻** nel catalogo richiede un aggiornamento di entrambi.
+Lume aggiorna il **catalogo ogni 24 ore** e la **guida ogni sei ore**. **↻** nel catalogo richiede un aggiornamento di entrambi.
 
 ## Uscire dall’app
 
-Scegli **Esci** nella navigazione in alto, subito dopo **Opzioni**. Il pulsante è disponibile in **Canali**, **Cosa guardare** e **Guida TV**. Puoi aprire la stessa conferma premendo **Indietro** dalla Home di Canali, anche quando hai già guardato una diretta.
+Scegli **Esci** nella navigazione in alto, subito dopo **Opzioni**. Puoi farlo anche mentre consulti le Opzioni. Puoi aprire la stessa conferma premendo **Indietro** dalla Home di Canali, anche quando hai già guardato una diretta.
 
-Alla domanda **Uscire da Lume TV?**, il pulsante **Annulla** è selezionato all’apertura. Scegli **Esci** per chiudere l’app; **Annulla** o **Indietro** chiude soltanto la conferma e ti lascia sulla schermata. Preferiti, impostazioni e ultimo canale guardato vengono conservati.
+Alla domanda **Uscire da Lume TV?**, il pulsante **Annulla** è selezionato all’apertura. Scegli **Esci** per chiudere l’app. **Annulla** o **Indietro** chiude soltanto la conferma e ti lascia sulla schermata. Preferiti, impostazioni e ultimo canale guardato vengono conservati.
 
-Durante la diretta, Indietro torna prima al catalogo o alla consultazione da cui hai aperto il canale. Da Guida TV e Cosa guardare, Indietro chiude prima eventuali dettagli o ricerca aperti, poi torna a **Canali → Tutti**; un’altra pressione apre la conferma di uscita.
+Durante la diretta, Indietro torna prima al catalogo o alla consultazione da cui hai aperto il canale. Da Guida TV e Cosa guardare, Indietro chiude prima eventuali dettagli o ricerca aperti, poi torna a **Canali → Tutti**. Un’altra pressione apre la conferma di uscita.
 
 ## Telecomando, riferimento rapido
 
@@ -371,15 +452,15 @@ Alcuni telecomandi riservano GUIDE, MENU o INFO alle funzioni della TV. Puoi sem
 
 **Compare l’interfaccia touch sulla TV.** Apri **Opzioni → Interfaccia** e scegli **TV**. È utile anche per i box che non dichiarano correttamente il tipo di dispositivo.
 
-**Un canale Mediaset del Catalogo Lume mostra «Risposta del servizio troppo grande».** [Aggiorna Lume TV](#aggiornare-lume-tv) alla versione 0.17.0 e riapri la diretta. Puoi mantenere le liste salvate.
+**Un canale Mediaset del Catalogo Lume mostra «Risposta del servizio troppo grande».** [Aggiorna Lume TV](#aggiornare-lume-tv) alla versione 0.17.0 o successiva e riapri la diretta. Puoi mantenere le liste salvate.
 
 **La guida o una descrizione manca.** Il canale potrebbe non avere dati disponibili. Premi ↻ per richiedere un aggiornamento. Se il servizio è in attesa o non risponde, l’app conserva quanto ha già scaricato e riprova in seguito.
 
 **Un canale si interrompe.** Lume prova a recuperare le interruzioni temporanee. In assenza di rete, attende il ritorno della connessione. Se compare un errore, usa **Riprova** o **Scegli un canale**. La disponibilità può dipendere dall’emittente, dall’evento e dal territorio.
 
-**CH+/CH− non passa a tutti i canali.** Controlla se è attiva la modalità **Solo preferiti** in **Opzioni → Canali → CH+/CH−**. Verifica anche il gruppo selezionato.
+**CH+/CH− non passa a tutti i canali.** Premi **←** durante la diretta, poi ancora **←** da una riga dell’elenco e scegli **Tutti**. Controlla anche **Opzioni → Canali → CH+/CH− → Tutti i canali**.
 
-**Android non accetta un aggiornamento.** Le release ufficiali usano la stessa firma. Una build di sviluppo o firmata con un’altra chiave può richiedere la disinstallazione prima di installare quella ufficiale; la disinstallazione cancella preferiti e impostazioni locali.
+**Android rifiuta l’aggiornamento.** Verifica che il codice della nuova versione sia superiore a quello installato, anche se provieni da una beta. Le versioni di sviluppo possono avere una firma diversa da quella ufficiale. Prima di un’eventuale disinstallazione [crea un backup](#backup-e-ripristino). Disinstallando Lume perdi i dati locali, inclusi quelli degli altri profili Video.
 
 **Vuoi segnalare un problema.** Apri una [segnalazione su GitHub](https://github.com/pjor94/LumeTV/issues) indicando canale, modello della TV, versione Android e versione Lume TV, visibile in **Opzioni → App e aggiornamenti → Informazioni**. Non pubblicare credenziali o token.
 
@@ -389,18 +470,13 @@ Catalogo, guida, preferiti e impostazioni sono conservati sul dispositivo. Lume 
 
 Il collegamento con AURA è facoltativo e richiede una versione di Lume configurata per il certificato di AURA. Si abilita o si revoca in **Opzioni → Collegamenti → Collegamento con AURA** e consente ad AURA sulla stessa TV di leggere i metadati e aprire i canali. I dati condivisi sono comuni al dispositivo.
 
----
-
-Schermate acquisite dall’interfaccia nativa su emulatore Android TV. Programmi, orari e immagini possono variare. Lume TV è un progetto indipendente basato sul lavoro di WorldLiveTV / WLTV Group; non è un’app ufficiale delle emittenti.
-
-
 ## Radio e anteprima
 
-La scheda **Radio** contiene le emittenti italiane di WorldRadio/WLTV. **Tutte / Preferite / Recenti** restringe l’elenco; **Cerca radio** permette di inserire il nome della stazione o della città. OK apre una radio, OK prolungato la aggiunge ai preferiti. I recenti vengono registrati quando la riproduzione inizia correttamente.
+La scheda **Radio** contiene le emittenti italiane di WorldRadio/WLTV. **Tutte / Preferite / Recenti** restringe l’elenco. **Cerca radio** permette di inserire il nome della stazione o della città. OK apre una radio, OK prolungato la aggiunge ai preferiti. I recenti vengono registrati quando la riproduzione inizia correttamente.
 
 La schermata radio mostra nome, stato e titolo del brano quando disponibile. Con frecce e OK raggiungi **Precedente**, **Pausa/Riprendi**, **Successiva**, **Preferiti**, **Interrompi** e **Catalogo**. I tasti multimediali e CH+/CH− continuano a funzionare e il cambio stazione rimane nel catalogo radio.
 
-Indietro ritorna al catalogo mantenendo la riproduzione. Per la TV, il video passa in un’anteprima accanto al catalogo o alla guida; per la radio compare il nome della stazione in ascolto. **Apri la diretta** riapre il player, **Interrompi** termina la riproduzione. Viene sempre usato lo stesso player.
+Indietro ritorna al catalogo mantenendo la riproduzione. Per la TV, il video passa in un’anteprima accanto al catalogo o alla guida. Per la radio compare il nome della stazione in ascolto. **Apri la diretta** riapre il player, **Interrompi** termina la riproduzione. Viene sempre usato lo stesso player.
 
 Premendo Home, aprendo un’altra app o uscendo da Lume TV, la riproduzione si interrompe. Non sono previsti ascolto radio in background o PiP di sistema sulla TV. Il timer di arresto è disponibile nelle Opzioni riproduzione.
 
@@ -410,4 +486,8 @@ Durante una diretta premi **→** oppure scegli **Opzioni** nel pannello delle i
 
 Le scelte specifiche si applicano al contenuto corrente. **Lingua audio preferita**, **Sottotitoli preferiti** e la modalità di qualità vengono conservati per gli stream successivi. Se manca una traccia compatibile, il player usa le alternative disponibili.
 
-**Timer di arresto** ferma la riproduzione dopo 15, 30, 60 o 90 minuti. Pause e cambi di canale mantengono il conto; **Interrompi** o l'uscita dalla TV lo annullano. Per annullarlo continuando la visione scegli **Disattivato**. La scadenza arresta anche eventuali riconnessioni.
+**Timer di arresto** ferma la riproduzione dopo 15, 30, 60 o 90 minuti. Pause e cambi di canale mantengono il conto. **Interrompi** o l’uscita dalla TV lo annullano. Per annullarlo continuando la visione scegli **Disattivato**. La scadenza arresta anche eventuali riconnessioni.
+
+---
+
+Schermate acquisite dall’interfaccia nativa su emulatori Android TV e Android. Lume TV è un progetto indipendente basato sul lavoro di WorldLiveTV / WLTV Group. Non è un’app ufficiale delle emittenti.

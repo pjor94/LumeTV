@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pjor94.github.io/LumeTV/sitemap.xml

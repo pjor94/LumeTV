@@ -1,12 +1,12 @@
 # Collegamento locale con AURA · versione 1
 
-Lume TV offre l’integrazione sullo stesso dispositivo Android, senza server o bridge. In **Opzioni → Collegamento con AURA**, **Consenti collegamento** permette ad AURA di leggere catalogo, preferiti, guida e ultimo canale. **Revoca collegamento** interrompe la condivisione. I dati appartengono alla TV e sono comuni ai profili del launcher. La riproduzione resta in Lume TV.
+Lume TV offre l’integrazione sullo stesso dispositivo Android, senza server o bridge. Sulla TV apri **Opzioni → Collegamenti → Collegamento con AURA**. Nell’interfaccia Smartphone apri **Opzioni → Collegamento con AURA**. **Consenti collegamento** permette ad AURA di leggere catalogo, preferiti, guida e ultimo canale. **Revoca collegamento** interrompe la condivisione. I dati appartengono alla TV e sono comuni ai profili del launcher. La riproduzione resta in Lume TV.
 
 La pubblicazione standard nella Home dei launcher ha un consenso distinto e non amplia gli UID autorizzati da questo provider. Vedi [Integrazione con altri launcher](integration-launchers.md).
 
 ## Apertura delle schermate
 
-Le URI pubbliche accettate da MainActivity sono:
+Per l’integrazione AURA usa queste URI con `MainActivity`. Per le altre destinazioni, comprese Cosa guardare e le impostazioni della Home, vedi i [collegamenti per i launcher](integration-launchers.md#collegamenti-per-tutti-i-client-compatibili).
 
 - `lumetv://channel/<id>`: ID del catalogo, esattamente 24 caratteri esadecimali minuscoli.
 - `lumetv://last`: ultimo canale TV del catalogo integrato effettivamente riprodotto, oppure catalogo se assente. Le liste personali sono escluse dal contratto AURA; l’app conserva separatamente l’ultimo canale complessivo per il proprio ripristino.
@@ -40,8 +40,10 @@ Il provider controlla il vero UID Binder, l’unico package associato `it.aura.t
 
 La proprietà Gradle `auraTrustedCertificateSha256` configura i digest SHA-256 esadecimali minuscoli autorizzati, separati da virgola. Il debug locale preconfigura soltanto il certificato AURA di sviluppo del progetto. La release usa un valore vuoto e rifiuta ogni client finché il distributore non configura esplicitamente il certificato. Non cambiare il keystore di Lume per far coincidere le firme: le due app possono restare firmate separatamente. Anche AURA verifica la firma di Lume.
 
+Per compilare in locale, assegna alla variabile di shell `AURA_TRUSTED_CERTIFICATE_SHA256` il digest del certificato AURA da autorizzare. Per le [release su GitHub](RELEASE.md) imposta la variabile omonima nel repository.
+
 ```sh
-./gradlew :app:assembleRelease -PauraTrustedCertificateSha256=<sha256-del-certificato-AURA>
+./gradlew :app:assembleRelease -PauraTrustedCertificateSha256="${AURA_TRUSTED_CERTIFICATE_SHA256:?Imposta il digest del certificato AURA}"
 ```
 
 ## Verifica

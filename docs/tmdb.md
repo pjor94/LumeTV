@@ -25,7 +25,7 @@ Il token incluso nell’APK è estraibile. Un eventuale proxy del progetto conse
 - Si richiedono i testi in italiano; per una trama mancante si prova l’inglese, segnalato nella scheda. I campi espliciti della playlist hanno precedenza. Le locandine TMDB possono sostituire il ripiego generico `tvg-logo`.
 - Un’associazione automatica richiede un titolo esatto normalizzato e un risultato non ambiguo, valutando l’anno. **Associa il titolo** e **Correggi abbinamento** permettono ricerca manuale, selezione per titolo/anno e **Non associare questo titolo**.
 - `tmdb-id` / `tmdb_id` e `imdb-id` / `imdb_id` dichiarano identificativi esterni. `tmdb-type="movie"` o `"tv"` può specificare il tipo dei video generici; `series-year` indica l’anno iniziale della serie. `series-id` e `tvg-id` mantengono il significato della playlist.
-- La prima versione arricchisce film e serie. Gli episodi riconoscibili possono riusare la scheda della serie; trama e crediti specifici dell’episodio non vengono ancora richiesti.
+- Lume TV 0.17.0 arricchisce film e serie. Gli episodi riconoscibili possono riusare la scheda della serie. L’app non richiede trama e crediti specifici dell’episodio.
 - Durata editoriale e metadati TMDB vengono usati nella presentazione. Ripresa, durata del flusso, preferiti e disponibilità degli episodi usano i dati locali del player e della playlist.
 
 ## Trailer nel player Lume TV
@@ -42,11 +42,11 @@ L’estrazione YouTube è un’integrazione non ufficiale, può smettere di funz
 
 ## Cache e impostazioni
 
-**Opzioni → Informazioni sui video** permette di disattivare l’arricchimento e svuotare schede e immagini online. La cancellazione conserva le associazioni scelte manualmente.
+Apri **Opzioni → Video → Informazioni sui video** sulla TV oppure **Opzioni → Informazioni sui video** sul telefono. Qui puoi disattivare l’arricchimento e svuotare schede e immagini online. La cancellazione conserva le associazioni scelte manualmente.
 
 Le associazioni e le schede sono archiviate in `video-metadata.sqlite`, separato dagli indici ricostruibili delle liste. I metadati validi si riusano offline e dopo un aggiornamento della playlist. Le scadenze iniziali sono 30 giorni per film e serie concluse, 7 giorni per serie in produzione e 24 ore per ricerche senza corrispondenza. Gli errori temporanei mantengono i dati salvati e non vengono registrati come titoli inesistenti.
 
-La cache conserva fino a 5.000 schede e 5.000 associazioni automatiche, oltre a un massimo di 5.000 scelte manuali; il database è limitato a 64 MiB. Le immagini condividono i limiti della cache VOD già esistente. Eliminare una sorgente rimuove le sue associazioni e i metadati non più referenziati. Il backup personale comprende le scelte manuali e resta compatibile con gli archivi precedenti; token e schede scaricate non vengono esportati.
+La cache conserva fino a 5.000 schede e 5.000 associazioni automatiche, oltre a un massimo di 5.000 scelte manuali. Il [profilo di spazio](SPAZIO-0.15.0.md#scegliere-i-limiti) del dispositivo stabilisce il limite per le schede online e, separatamente, per la cache delle immagini VOD. Ciascuna cache può usare fino a 16 MiB con **Risparmio**, 32 MiB con **Bilanciato** o 64 MiB con **Qualità**. Eliminare una sorgente rimuove le sue associazioni e i metadati non più referenziati. Il backup personale comprende le scelte manuali e resta compatibile con gli archivi precedenti; token e schede scaricate non vengono esportati.
 
 Il client limita concorrenza e frequenza delle richieste sul singolo dispositivo, rispetta le pause HTTP 429 e annulla i trasferimenti quando non restano osservatori. Le soglie TMDB sono variabili: la documentazione le colloca nell’ordine di 40 richieste al secondo e non specifica una quota giornaliera o mensile.
 
@@ -82,7 +82,7 @@ Il report è `app/build/reports/trailer-live.json`. Per il collaudo nativo, `too
 
 ## Attribuzione
 
-Il logo originale è conservato in [brand/tmdb.svg](brand/tmdb.svg), scaricato dal [file ufficiale TMDB](https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg). L’app usa la variante bianca consentita nelle linee guida, mantenendo geometria e proporzioni. Logo e avviso sono accessibili anche da **Licenze e avvisi → TMDB · Dati dei video**.
+Il logo originale è conservato in [brand/tmdb.svg](brand/tmdb.svg), scaricato dal [file ufficiale TMDB](https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg). L’app usa la variante bianca consentita nelle linee guida, mantenendo geometria e proporzioni. Per consultare logo e avviso apri **Opzioni → App e aggiornamenti → Licenze e avvisi** sulla TV oppure **Opzioni → Licenze e avvisi** sul telefono. Scegli **TMDB · Dati dei video**.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 

@@ -1,0 +1,370 @@
+[
+  {
+    "id": "diretta",
+    "title": "TV in diretta",
+    "lead": "Trova una diretta per nome, numero o programma. Puoi cambiare canale anche a schermo intero.",
+    "sections": [
+      {
+        "title": "Apri un canale",
+        "text": "In Canali scegli Tutti, Preferiti o Recenti. Il catalogo integrato ha anche i filtri Rai e Mediaset. Se manca il palinsesto puoi comunque aprire la diretta.",
+        "tv": "Usa le frecce e premi OK, oppure digita il numero del canale.",
+        "phone": "Tocca una riga per aprire il video in orizzontale. Per tornare in verticale, tocca Esci da schermo intero."
+      },
+      {
+        "title": "Scegli come sfogliare i canali",
+        "text": "Il cambio di vista mantiene l’ordine dei canali.",
+        "tv": "Apri Canali → Vista e prova Griglia, Ora e Dopo o Per gruppi. Premi OK per confermare. In Per gruppi, da Tutti, premi Sinistra per scegliere un gruppo.",
+        "phone": "In Filtri passa dalla vista estesa a quella compatta per vedere più righe. Apri Gruppi per restringere l’elenco."
+      },
+      {
+        "title": "Cerca anche tra i programmi",
+        "text": "Scrivi un nome o un numero. La ricerca completa include gruppi, programmi e altre liste. Prova Appena iniziati o Inizia entro 15 min. Cerca senza filtri sospende le preferenze di qualità e lingua.",
+        "tv": "Apri Altro → Ricerca completa. Sulle TV compatibili puoi usare la voce.",
+        "phone": "Apri Filtri → Cerca canali, gruppi e programmi."
+      },
+      {
+        "title": "Metti in ordine la lista",
+        "text": "Ordina per nome, numero, abitudini di visione o aggiunte recenti. Nelle liste lunghe usa Vai alla posizione. Spostare una riga conserva il numero del canale. Per cambiarlo scegli Assegna numero.",
+        "tv": "Tieni premuto OK e scegli Sposta canale. Usa le frecce, poi OK per salvare. Per più canali apri Altro → Gestisci canali.",
+        "phone": "Tocca Gestisci accanto a Recenti. Con Sposta canale trascina la riga o scrivi la posizione."
+      },
+      {
+        "title": "Organizza gruppi e varianti",
+        "text": "In Gestisci canali puoi rinominare una diretta, fissarla in cima o spostare fino a 100 canali insieme. Annulla modifica recupera l’ordine precedente. In Strumenti puoi creare gruppi e provare la numerazione italiana. Con Varianti e qualità scegli la versione preferita di una diretta."
+      },
+      {
+        "title": "Cambia canale durante la visione",
+        "text": "Apri l’elenco per sfogliare tutti i canali, i preferiti o il gruppo da cui hai aperto la diretta. Indietro chiude l’elenco senza cambiare canale.",
+        "tv": "Premi Sinistra per aprire l’elenco e OK per confermare. A schermo intero, con i pannelli chiusi, usa Su e Giù o CH+ e CH− per cambiare canale.",
+        "phone": "Tocca il video, poi Canali oppure i pulsanti ai lati di Pausa. Tocca il titolo per leggere i dettagli del programma."
+      }
+    ]
+  },
+  {
+    "id": "guida",
+    "title": "Guida TV e Scopri",
+    "lead": "Confronta i programmi in onda, pianifica la serata e salva un promemoria.",
+    "sections": [
+      {
+        "title": "Consulta il palinsesto",
+        "text": "Apri un programma per leggere orari e descrizione, quando disponibili. Dalla scheda di un programma futuro puoi passare alla diretta attuale del canale.",
+        "tv": "In Guida TV usa Su e Giù per confrontare i canali alla stessa ora, Sinistra e Destra per spostarti nel tempo. CH+ e CH− scorrono per pagina. INFO apre i dettagli.",
+        "phone": "In Guida tocca Cambia per scegliere il canale. Seleziona Da adesso o Stasera, poi scorri o usa Cerca un programma."
+      },
+      {
+        "title": "Trova qualcosa da guardare",
+        "text": "Ora mostra le trasmissioni in corso, Tra poco quelle in arrivo nei prossimi 90 minuti e Stasera fino a due programmi per canale tra le 20:30 e mezzanotte. Cerca per titolo, descrizione o canale e usa Solo preferiti per restringere i risultati.",
+        "tv": "Apri Cosa guardare. Scorri l’elenco con Su e Giù e premi Sinistra per raggiungere le azioni del programma selezionato.",
+        "phone": "Tocca Scopri nella barra in basso. Scorri la fila dei filtri per vedere tutte le scelte."
+      },
+      {
+        "title": "Imposta un avviso",
+        "text": "Con Lume aperta, un promemoria compare circa due minuti prima dell’inizio. Puoi scegliere Guarda ora o Più tardi. Il canale resta quello che stai guardando finché non confermi.",
+        "tv": "In Cosa guardare seleziona un programma futuro e premi OK. Per annullare, seleziona Avviso attivo.",
+        "phone": "Apri i dettagli da Guida o Scopri e tocca Avvisami prima dell’inizio. Per annullare tocca Rimuovi avviso."
+      }
+    ]
+  },
+  {
+    "id": "video",
+    "title": "Film e serie",
+    "lead": "La sezione Video compare tra Canali e Radio quando una delle tue liste attive contiene film, serie o altri video.",
+    "sections": [
+      {
+        "title": "Esplora la libreria",
+        "text": "Lume prepara il catalogo sul dispositivo e lo riutilizza alla riapertura. Sfoglia Film, Serie e le categorie delle tue liste. Per te suggerisce titoli in base al profilo attivo. In Altro → Raccolte → Personalizza la home scegli quali righe vedere. In Raccolte trovi anche Episodi salvati, Cronologia di visione e, se presenti, Titoli nascosti."
+      },
+      {
+        "title": "Cerca un titolo o una puntata",
+        "text": "Cerca per titolo, anno, cast o regia, anche a voce sui dispositivi compatibili. Per la prima puntata della seconda stagione di una serie chiamata Orbita, scrivi “Orbita 2x1”.",
+        "tv": "Per estendere la ricerca oltre la raccolta aperta, scegli Cerca in tutti i video.",
+        "phone": "Tocca la × accanto a “In …” per uscire dalla raccolta mantenendo il testo della ricerca."
+      },
+      {
+        "title": "Crea una raccolta",
+        "text": "Prova a cercare “commedie anni 90” e scegli Usa come filtri. Aggiungi durata e stato di visione, ordina per anno e scegli Filtri → Salva raccolta. Lume aggiorna i risultati quando cambia la lista. In Video → Altro → Raccolte puoi gestire fino a 24 raccolte per profilo."
+      },
+      {
+        "title": "Salva i film e segui le serie",
+        "text": "Aggiungi un film a La mia lista o scegli Segui per una serie. In Stagioni ed episodi apri la puntata desiderata. Alla fine puoi avviare la successiva con Guarda il prossimo episodio.",
+        "tv": "Su Continua a guardare o Prossima puntata premi OK per avviare la visione. Tieni premuto OK per le azioni rapide.",
+        "phone": "Tocca il pulsante di riproduzione per iniziare o la copertina per leggere la scheda. Una pressione lunga apre le azioni rapide."
+      },
+      {
+        "title": "Riprendi da dove eri rimasto",
+        "text": "Scegli Riprendi o Dall’inizio. Rimuovi da Continua a guardare nasconde il titolo e conserva la posizione. Segna come non visto la azzera. Per una serie, Lume propone la puntata in corso o la prima ancora da vedere."
+      },
+      {
+        "title": "Leggi le schede e guarda i trailer",
+        "text": "Se attive nella tua versione, le informazioni online di TMDB completano le schede con trama, cast e immagini. Usa Correggi abbinamento per scegliere il titolo giusto. Quando disponibile, il trailer si apre in Lume, con precedenza all’italiano.",
+        "tv": "Gestisci la funzione in Opzioni → Video → Informazioni sui video.",
+        "phone": "Apri Opzioni → Informazioni sui video."
+      }
+    ]
+  },
+  {
+    "id": "radio",
+    "title": "Radio",
+    "lead": "Ascolta le radio italiane di WorldRadio e le stazioni delle tue liste personali.",
+    "sections": [
+      {
+        "title": "Trova una stazione",
+        "text": "Apri Radio e cerca il nome dell’emittente o della città. Le stazioni che hai ascoltato compaiono in Recenti. I preferiti radio sono separati da quelli TV.",
+        "tv": "Premi OK per ascoltare la radio o tienilo premuto per salvarla.",
+        "phone": "Tocca la stazione per ascoltarla e il cuore per salvarla."
+      },
+      {
+        "title": "Cambia stazione e controlla l’ascolto",
+        "text": "La schermata mostra il brano quando l’emittente trasmette il titolo. Usa Pausa, Riprendi, Precedente o Successiva. Nelle Opzioni riproduzione puoi impostare il timer di arresto.",
+        "tv": "Anche CH+ e CH− passano da una stazione all’altra.",
+        "phone": "Puoi usare i comandi della notifica, della schermata di blocco o delle cuffie."
+      },
+      {
+        "title": "Continua ad ascoltare",
+        "text": "Torna al catalogo per sfogliare le altre sezioni mentre ascolti. Scegli Interrompi per fermare la radio.",
+        "tv": "L’ascolto termina quando esci da Lume, premi Home o apri un’altra app.",
+        "phone": "Il mini player resta disponibile nel catalogo. La radio continua anche mentre usi altre app o spegni lo schermo."
+      }
+    ]
+  },
+  {
+    "id": "telecomando",
+    "title": "Telefono come telecomando",
+    "lead": "Collega lo smartphone Android alla TV per navigare nei menu di Lume, cambiare canale e controllare film e serie dal telefono.",
+    "sections": [
+      {
+        "title": "Collega i dispositivi",
+        "text": "Apri Lume su entrambi e collegali alla stessa rete privata IPv4. La TV può usare un cavo Ethernet. Le reti ospiti possono impedire ai dispositivi di comunicare.",
+        "tv": "Apri Opzioni → Collegamenti → Collega telefono. Mostra il QR solo a chi vuoi autorizzare. È monouso e si rinnova ogni due minuti.",
+        "phone": "Tocca Telecomando in alto, consenti l’uso della fotocamera e inquadra il QR. La scansione autorizza subito il telefono."
+      },
+      {
+        "title": "Abbina senza fotocamera",
+        "text": "Sulla TV apri Altri metodi. Sul telefono inserisci il codice di 16 caratteri e, se necessario, l’indirizzo IP e la porta mostrati. Conferma Consenti con il telecomando fisico."
+      },
+      {
+        "title": "Usa il telefono come telecomando",
+        "text": "Le frecce e il tasto OK funzionano anche senza una diretta aperta. Home torna al catalogo, Opzioni apre le impostazioni. Usa CH − e CH + per cambiare canale, Pausa e Riprendi per la visione, −10 s e +30 s per spostarti nei video. Trovi audio, sottotitoli, qualità e timer in Opzioni riproduzione."
+      },
+      {
+        "title": "Ricollega il telefono o cambia TV",
+        "text": "Lascia Lume in primo piano sulla TV. Sullo smartphone apri Telecomando per riconnetterti all’ultima TV. Tocca il suo nome in alto per sceglierne un’altra. Anche se blocchi il telefono, il televisore continua a riprodurre. Accensione, volume e ingressi restano sul telecomando del televisore."
+      },
+      {
+        "title": "Passa una diretta o un video alla TV",
+        "text": "Sul telefono scegli Guarda sulla TV dal player, da una scheda Video o dai dettagli di un programma. La TV cerca il contenuto nel proprio catalogo. Per le liste personali serve la stessa sorgente sui due dispositivi. Conferma il titolo per continuare sulla TV e usare il telefono come telecomando."
+      },
+      {
+        "title": "Invia una lista",
+        "text": "Sul telefono apri Telecomando → Invia lista alla TV. Seleziona la lista, controlla il nome della TV e l’anteprima, poi tocca Importa sulla TV. Il televisore riceve una copia indipendente con le impostazioni di accesso e della guida. Preferiti e progressi restano sul telefono."
+      },
+      {
+        "title": "Gestisci gli accessi",
+        "text": "Sulla TV torna in Collega telefono → Gestisci collegamenti e rimuovi il telefono con il telecomando fisico per revocarne l’accesso. Disattiva collegamento sospende il controllo dalla rete e conserva gli abbinamenti."
+      }
+    ]
+  },
+  {
+    "id": "liste",
+    "title": "Liste personali",
+    "lead": "Aggiungi sorgenti M3U che sei autorizzato a usare, configura la guida dei canali e gestisci lo spazio sul dispositivo.",
+    "sections": [
+      {
+        "title": "Importa da un indirizzo o da un file",
+        "text": "Scegli Aggiungi URL per un indirizzo HTTPS o Importa file per una copia locale. Assegna un nome, scegli TV o radio per le voci senza indicazione e premi Verifica lista. Controlla l’anteprima prima di confermare Importa lista.",
+        "tv": "Apri Opzioni → Liste e spazio → Le mie liste. Se manca un gestore documenti puoi usare un URL o inviare la lista dal telefono.",
+        "phone": "Apri Opzioni → Le mie liste."
+      },
+      {
+        "title": "Controlla lettura e accesso",
+        "text": "In Lettura e contenuti imposta formato, codifica, gruppi e aggiornamento. In Accesso ai server trovi le impostazioni per intestazioni, cookie e server autorizzati. HTTP richiede un consenso separato per lista, loghi e guida e trasmette i dati in chiaro."
+      },
+      {
+        "title": "Aggiungi la guida XMLTV",
+        "text": "In Guida e archivio indica la sorgente XMLTV, regola gli orari e associa i canali. Con una guida personale puoi conservare fino a sette giorni di palinsesto passato. Se manca una guida, Lume cerca i programmi in corso e futuri dei canali riconosciuti. Può anche completare i loghi mancanti."
+      },
+      {
+        "title": "Rivedi un programma",
+        "text": "Se il servizio offre l’archivio, apri un evento passato nella guida e scegli Rivedi dall’archivio. Per un programma in onda può comparire Guarda dall’inizio. Torna alla diretta riapre il canale. Lume usa l’archivio della sorgente e non registra le trasmissioni."
+      },
+      {
+        "title": "Gestisci più sorgenti",
+        "text": "Puoi aggiungere fino a 10 liste. Se un aggiornamento fallisce, Lume conserva l’ultima copia valida. In Stato e ultima importazione trovi le voci escluse. Disattivare una lista ne conserva i dati. Eliminarla rimuove anche preferiti, guida e progressi associati.",
+        "tv": "Nel catalogo scegli Lista per cambiare sorgente, poi Gruppi per restringere l’elenco.",
+        "phone": "In Canali apri Filtri → Lista per scegliere la sorgente da sfogliare."
+      },
+      {
+        "title": "Libera spazio",
+        "text": "Da un profilo adulto scegli Ottimizza spazio per comprimere le liste esistenti. Svuota cache video elimina le immagini e le schede scaricate per tutti i profili, conservando preferiti, abbinamenti manuali e punti di ripresa.",
+        "tv": "Apri Opzioni → Liste e spazio → Spazio utilizzato.",
+        "phone": "Apri Opzioni → Spazio utilizzato."
+      }
+    ]
+  },
+  {
+    "id": "profili",
+    "title": "Profili Video",
+    "lead": "Condividi le liste e tieni separati i film preferiti, le serie seguite e i punti di ripresa di ciascuno.",
+    "sections": [
+      {
+        "title": "Scegli chi guarda",
+        "text": "Dalla home di Video apri Altro → Profili. Dalla griglia usa Filtri → Profili. Seleziona Aggiungi profilo. Puoi avere fino a 10 profili per dispositivo, incluso Principale. Ogni profilo ha anche le proprie raccolte, ricerche recenti e preferenze della pagina Video. Da Gestisci profili puoi cambiare nome o eliminare un profilo secondario con i suoi dati locali."
+      },
+      {
+        "title": "Configura un profilo bambini",
+        "text": "Da un profilo adulto scegli Aggiungi profilo bambini. Imposta un PIN da 4 a 8 cifre per uscire dal profilo e autorizza le categorie per ogni lista. Senza categorie consentite tutti i video sono bloccati. Il filtro riguarda solo Video. Le altre sezioni e le impostazioni restano accessibili. Lume usa le categorie dichiarate nella lista e non verifica l’età consigliata. Ricontrolla le categorie dopo gli aggiornamenti."
+      },
+      {
+        "title": "Sincronizza due profili adulti",
+        "text": "Abbina telefono e TV, attiva le stesse liste e verifica i profili selezionati su entrambi. Ogni scambio sulla rete locale è manuale e richiede una nuova conferma. Inizia dalla TV.",
+        "tv": "In Video → Altro → Profili scegli Sincronizza con il telefono. Seleziona il telefono, premi Consenti con il telecomando fisico e lascia aperta la finestra.",
+        "phone": "Entro cinque minuti scegli Video → Altro → Profili → Sincronizza con la TV, verifica la destinazione e tocca Sincronizza."
+      },
+      {
+        "title": "Controlla il risultato",
+        "text": "I profili uniscono preferiti Video, serie seguite e raccolte. Vale il punto di ripresa più recente. Una voce rimossa da un solo dispositivo può ricomparire. Liste, credenziali, PIN e file video restano sui rispettivi dispositivi. Se manca un titolo, controlla che compaia in entrambe le liste."
+      }
+    ]
+  },
+  {
+    "id": "player",
+    "title": "Riproduzione",
+    "lead": "Regola audio, sottotitoli e qualità, cerca una scena o imposta un timer prima di addormentarti.",
+    "sections": [
+      {
+        "title": "Scegli audio e sottotitoli",
+        "text": "Le tracce disponibili dipendono dalla sorgente. La scelta di una traccia vale per il contenuto in corso. Lingua audio preferita e Sottotitoli preferiti valgono anche per le riproduzioni successive.",
+        "tv": "Durante la diretta premi Destra. Con OK o INFO leggi orari, minuti rimanenti e programma successivo. Nei video usa l’ingranaggio.",
+        "phone": "Tocca la diretta e scegli Opzioni. Nei video apri Audio e opzioni con l’ingranaggio."
+      },
+      {
+        "title": "Regola qualità e consumo dati",
+        "text": "Se il flusso offre più qualità, puoi lasciare la selezione automatica oppure scegliere tra quelle proposte. Dopo un’interruzione temporanea della rete, Lume prova a riprendere la diretta.",
+        "phone": "In Opzioni → Qualità e consumo dati scegli Automatica o Risparmio dati. Con una sola qualità disponibile resta quella della sorgente."
+      },
+      {
+        "title": "Continua mentre sfogli il catalogo",
+        "text": "Con Indietro puoi tornare al catalogo e lasciare la diretta in riproduzione. Scegli Interrompi per fermarla.",
+        "tv": "Ritrovi il video in anteprima accanto al catalogo o alla guida. Scegli Apri la diretta per tornare a schermo intero. Uscendo da Lume, la riproduzione si ferma.",
+        "phone": "Dal mini player puoi mettere in pausa, riaprire o interrompere la visione."
+      },
+      {
+        "title": "Guarda in finestra o ascolta a schermo spento",
+        "text": "Sui telefoni compatibili con Android 8 o successivo, Picture in Picture mostra la diretta sopra altre app. Chiudendo la finestra interrompi la visione. Solo audio mantiene il suono a schermo spento. Se la sorgente unisce audio e video, il traffico dati può rimanere invariato."
+      },
+      {
+        "title": "Cerca una scena nei video",
+        "text": "Usa i salti di −10 e +30 secondi o la barra di avanzamento. Se disponibili, trovi miniature e capitoli. La parte precaricata resta in memoria temporanea durante la sessione. Per la visione serve la connessione.",
+        "tv": "Seleziona la barra e usa Sinistra o Destra. Tieni premuto per accelerare, poi premi OK per confermare.",
+        "phone": "Trascina il cursore e rilascialo nel punto desiderato. Indietro annulla lo spostamento."
+      },
+      {
+        "title": "Imposta un timer",
+        "text": "In Opzioni riproduzione scegli Timer di arresto e seleziona 15, 30, 60 o 90 minuti. Il conto continua nelle pause e al cambio di canale. Se vuoi continuare oltre la scadenza, scegli Disattivato prima che il timer termini."
+      }
+    ]
+  },
+  {
+    "id": "personalizza",
+    "title": "Preferiti e interfaccia",
+    "lead": "Scegli come si apre Lume, quali canali tenere a portata di mano e come usare il telecomando.",
+    "sections": [
+      {
+        "title": "Salva, nascondi e ripristina",
+        "text": "Gestisci separatamente i preferiti TV e radio. Nascondi canale esclude una voce anche dalla guida, dalla ricerca e dal cambio canale. Da Nascosti → Ripristina canale ritrovi il cuore e la posizione precedenti.",
+        "tv": "Tieni premuto OK su un canale e scegli Aggiungi ai preferiti. Riordina in Opzioni → Canali → Preferiti e nascosti.",
+        "phone": "Tocca il cuore accanto alla riga. Per riordinare trascina la maniglia in Opzioni → Canali e preferiti."
+      },
+      {
+        "title": "Scorri solo i preferiti",
+        "text": "Scegli Solo preferiti per seguire il tuo ordine quando cambi canale. Durante la diretta, anche la scelta tra Tutti, Preferiti e il gruppo di partenza cambia i canali che scorri per quella sorgente.",
+        "tv": "Apri Opzioni → Canali → CH+/CH−. Scegli Solo preferiti o Tutti i canali. Per tornare all’ultima diretta premi Sinistra e scegli Precedente.",
+        "phone": "Apri Opzioni → Cambio canale e scegli Solo preferiti o Tutte le emittenti. In Canali puoi vedere il nome del gruppo e tornare all’ultima diretta con Torna a."
+      },
+      {
+        "title": "Passa dai comandi touch al telecomando",
+        "text": "Automatica apre i comandi touch sul telefono e quelli per telecomando su TV e tablet. Puoi selezionare Smartphone o TV anche manualmente, conservando catalogo, guida e preferiti.",
+        "tv": "Apri Opzioni → Interfaccia e telecomando → Interfaccia.",
+        "phone": "Apri Opzioni → Interfaccia."
+      },
+      {
+        "title": "Personalizza l’avvio e i comandi su TV",
+        "text": "In Opzioni → Canali → All’apertura scegli Prima riga, Preferiti, Ultimo canale selezionato o Riprendi la diretta. Puoi anche ingrandire le righe e regolare numerazione e informazioni sui programmi. In Interfaccia e telecomando puoi ridurre le animazioni e scegliere i suoni delle frecce e del tasto OK."
+      },
+      {
+        "title": "Aggiungi canali alla Home",
+        "text": "Su Android TV 8 o successivo con schermata Home compatibile, apri Opzioni → Canali → Canali nella Home → Attiva e scegli canali. Usa i preferiti o scegli fino a 24 canali del catalogo integrato e premi Pubblica. Le tessere aprono la diretta in Lume. Per rimuoverle scegli Disattiva e rimuovi."
+      },
+      {
+        "title": "Ritrova i canali se la riga di Lume manca dalla Home",
+        "text": "In Canali nella Home scegli Mostra nella Home e conferma la richiesta di Android. Se hai rimosso singoli canali, scegli Ripristina tessere rimosse. La visibilità della riga dipende dal launcher. Su Google TV la riga è distinta dalla scheda Live."
+      },
+      {
+        "title": "Collega AURA",
+        "text": "Nelle versioni compatibili, scegli Consenti collegamento per permettere ad AURA di leggere sullo stesso dispositivo il catalogo integrato, i preferiti, la guida e l’ultimo canale guardato. Le dirette si aprono in Lume. Le liste personali restano escluse. Con Revoca collegamento interrompi la condivisione senza cambiare le impostazioni della Home.",
+        "tv": "Apri Opzioni → Collegamenti → Collegamento con AURA.",
+        "phone": "Apri Opzioni → Collegamento con AURA."
+      }
+    ]
+  },
+  {
+    "id": "dati",
+    "title": "Privacy e backup",
+    "lead": "Lume funziona senza account e senza telemetria. Puoi proteggere i canali e salvare una copia dei tuoi dati.",
+    "sections": [
+      {
+        "title": "Dove restano i dati",
+        "text": "Liste, guida, cronologia e preferiti restano sul dispositivo. Lume contatta le sorgenti per catalogo, programmi, immagini e riproduzione e GitHub per gli aggiornamenti. Se attivi le informazioni online, TMDB riceve titolo, tipo e anno quando disponibile. Le credenziali e gli indirizzi delle liste restano esclusi dalla richiesta."
+      },
+      {
+        "title": "Blocca canali e gruppi",
+        "text": "Scegli Blocca con PIN su un canale o gruppo e imposta da 4 a 8 cifre. I blocchi valgono sul dispositivo. In Gestisci canali → Strumenti → Trasferisci ordine e gestisci PIN puoi cambiare il codice, esportare o importare ordine e gruppi. Il file di esportazione è leggibile e può contenere nomi personali. Prima di importare, rimuovi i blocchi dalla lista di destinazione. Controlla le corrispondenze prima di sostituire le personalizzazioni."
+      },
+      {
+        "title": "Crea un backup protetto",
+        "text": "Scegli Crea backup e conferma una password da 8 a 128 caratteri. Salva il file .lumebackup con un gestore documenti Android compatibile. Può includere i dati di accesso delle liste. Conserva la password per riaprirlo.",
+        "tv": "Apri Opzioni → Liste e spazio → Backup e ripristino.",
+        "phone": "Apri Opzioni → Backup e ripristino."
+      },
+      {
+        "title": "Recupera solo ciò che ti serve",
+        "text": "Scegli Ripristina backup, apri il file, inserisci la password e premi Verifica backup. Controlla l’anteprima prima di confermare le liste e le categorie. Lume unisce i preferiti e mantiene le riprese già presenti. Deseleziona Preferenze di riproduzione per tenere quelle attuali."
+      },
+      {
+        "title": "Cosa resta fuori dal backup",
+        "text": "Per la cronologia e i preferiti Video il backup riguarda il profilo Principale. Video, immagini, telefoni abbinati, scelta dell’interfaccia e autorizzazioni per AURA e Home restano esclusi."
+      }
+    ]
+  },
+  {
+    "id": "aggiornamenti",
+    "title": "Aggiornamenti e beta",
+    "lead": "Controlla le nuove versioni dell’app e aggiorna separatamente canali e programmi.",
+    "sections": [
+      {
+        "title": "Aggiorna l’app",
+        "text": "Scegli Controlla ora. Se c’è una versione compatibile, premi Scarica e aggiorna. Dopo la verifica del file, se Android lo richiede, autorizza Lume TV a installare l’app. Conferma l’aggiornamento e riapri Lume. Gli aggiornamenti ufficiali con la stessa firma conservano liste, preferiti, riprese e impostazioni.",
+        "tv": "Apri Opzioni → App e aggiornamenti → Aggiornamenti. Nelle versioni con il vecchio menu scegli Opzioni → Aggiornamenti.",
+        "phone": "Apri Opzioni → Aggiornamenti."
+      },
+      {
+        "title": "Scegli quando ricevere gli avvisi",
+        "text": "Con i controlli automatici attivi, Lume verifica le versioni all’avvio e durante l’uso a intervalli di almeno 30 minuti. Durante una diretta, l’avviso attende il ritorno al catalogo. Più tardi lo rinvia al prossimo avvio. Puoi disattivare i controlli da Aggiornamenti."
+      },
+      {
+        "title": "Prova le versioni beta",
+        "text": "In Aggiornamenti attiva Partecipa al programma beta sul dispositivo che vuoi usare per le prove. Se esci dal programma, mantieni la versione installata finché sarà disponibile una stabile con un codice di versione superiore."
+      },
+      {
+        "title": "Aggiorna catalogo e guida",
+        "text": "Durante l’uso, Lume aggiorna il catalogo integrato ogni 24 ore e la guida ogni sei ore. Con la freccia circolare nel catalogo puoi richiedere entrambi gli aggiornamenti. Se il caricamento fallisce, rimangono disponibili i dati già scaricati."
+      },
+      {
+        "title": "Trova la versione installata e segnala un problema",
+        "text": "Per chiedere assistenza su GitHub, indica la versione di Lume TV, il modello del dispositivo, la versione Android e i passaggi che causano il problema. Le segnalazioni sono pubbliche. Evita credenziali, indirizzi di liste private e codici di abbinamento.",
+        "tv": "Leggi la versione in Opzioni → App e aggiornamenti → Informazioni.",
+        "phone": "Apri Opzioni → Informazioni."
+      }
+    ]
+  }
+]

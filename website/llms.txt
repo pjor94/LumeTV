@@ -1,0 +1,20 @@
+# Lume TV
+
+> Lume TV è un’app Android gratuita e open source per smartphone, Android TV e Google TV. Il Catalogo Lume include dirette gratuite dei canali italiani in chiaro e radio. La visione dipende dai diritti territoriali e dalle condizioni delle emittenti. Film e serie VOD provengono dalle liste personali. Sulla stessa rete di casa, lo smartphone può fare da telecomando per Lume TV.
+
+## Documentazione in italiano
+
+- [Lume TV](https://pjor94.github.io/LumeTV/) — Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando.
+- [Guida](https://pjor94.github.io/LumeTV/guida.html) — Trova istruzioni per Android TV, Google TV e smartphone. Collega i dispositivi, organizza canali e video, configura il player e crea un backup.
+- [Versioni](https://pjor94.github.io/LumeTV/versioni.html) — Cerca una versione stabile o beta di Lume TV per Android. Confronta le novità e scarica i file APK, le impronte SHA-256 e i sorgenti ufficiali.
+- [Progetto](https://pjor94.github.io/LumeTV/progetto.html) — Scopri quali dati Lume TV conserva sul dispositivo, come funzionano le sorgenti e dove trovare codice, licenze, crediti e assistenza.
+- [Catalogo Lume](https://pjor94.github.io/LumeTV/catalogo-lume.html) — Guarda gratis i canali italiani in chiaro e ascolta la radio con il Catalogo Lume. Scopri la guida TV e i preferiti su Android TV e smartphone.
+- [Liste IPTV](https://pjor94.github.io/LumeTV/liste-iptv.html) — Aggiungi liste IPTV da URL o file M3U su Android TV e smartphone. Invia la lista alla TV, configura la guida XMLTV e gestisci canali, radio e VOD.
+- [Film e serie VOD](https://pjor94.github.io/LumeTV/video-on-demand.html) — Organizza i film e le serie delle tue liste IPTV. Cerca episodi, riprendi la visione, crea profili e passa dallo smartphone ad Android TV con Lume TV.
+- [Telecomando](https://pjor94.github.io/LumeTV/telecomando.html) — Collega lo smartphone Android a Lume TV con un QR. Cambia canale, scegli audio e sottotitoli o continua un film sulla TV dal punto in cui eri arrivato.
+
+## Fonti del progetto
+
+- [Versione stabile 0.17.0](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0) — APK per Android 6.0 o successivo.
+- [Codice sorgente](https://github.com/pjor94/LumeTV)
+- [Manuali ufficiali](https://github.com/pjor94/LumeTV/blob/main/docs/GUIDA-UTENTE.md)

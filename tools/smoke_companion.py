@@ -107,6 +107,8 @@ def main():
         device.stop()
         for path in [apk, ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk']:
             device.run('install', '--no-incremental', '-r', '-t', str(path))
+        # A fresh emulator has never launched Lume, so Android has not created these yet.
+        device.run('shell', 'run-as', PACKAGE, 'mkdir', '-p', 'files', 'shared_prefs', 'cache')
         fixture(device, server.server_port)
         device.run('shell', 'settings', 'put', 'system', 'font_scale', str(args.font))
         device.run('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')

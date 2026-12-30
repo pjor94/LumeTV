@@ -1,286 +1,208 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-light.png">
-    <img src="docs/brand/logo-dark.png" width="320" alt="Lume TV">
-  </picture>
+  <img src="website/assets/lume-tv.jpg" width="100%" alt="Lume TV · La TV, fatta semplice. Dirette, radio e le tue liste IPTV su Android TV, Google TV e smartphone.">
 </p>
 
-<h1 align="center">La TV, fatta semplice.</h1>
-<p align="center">Le dirette italiane su Android TV e smartphone Android, con un’interfaccia dedicata a ogni dispositivo.</p>
 <p align="center">
-  <a href="https://github.com/pjor94/LumeTV/releases">Tutte le release</a> ·
-  <a href="docs/GUIDA-ANDROID-TV.md">Guida Android TV</a> ·
-  <a href="docs/GUIDA-SMARTPHONE-ANDROID.md">Guida smartphone Android</a> ·
-  <a href="#compilazione">Compila dai sorgenti</a> ·
+  <a href="#scarica"><b>Scarica</b></a> ·
+  <a href="docs/GUIDA-ANDROID-TV.md">Android&nbsp;TV e Google&nbsp;TV</a> ·
+  <a href="docs/GUIDA-SMARTPHONE-ANDROID.md">Smartphone&nbsp;Android</a> ·
+  <a href="#telecomando">Telecomando</a> ·
   <a href="CHANGELOG.md">Novità</a> ·
-  <a href="CONTRIBUTING.md">Contribuisci</a>
+  <a href="#compilazione">Sorgenti</a>
 </p>
 
+**Lume TV** è un’app gratuita e open source per smartphone Android, Android TV e Google TV. Nel **Catalogo Lume** scegli una diretta italiana o una radio. Puoi iniziare subito, senza account e senza importare liste.
+
+Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Se include film e serie, li trovi in **Video**. Con il telefono puoi controllare Lume sulla TV, inviare una lista e riprendere un film dal punto in cui eri arrivato.
+
+<a id="scarica"></a>
+
+<!-- lume:release:start -->
 > [!TIP]
-> ### [Scarica Lume TV 0.17.0 per Android e Android TV](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk)
+> **[Scarica Lume TV 0.17.0 per Android](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0.apk)**
 >
-> Un’unica APK firmata per **smartphone Android, Android TV e Google TV con Android 6.0 o successivo**. L’interfaccia viene scelta automaticamente in base al dispositivo.
+> Versione stabile · Android 6.0 o successivo · APK da 4,43 MB
 >
-> [Apri la release per novità, sorgenti e checksum](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0) · [Guida Android TV](docs/GUIDA-ANDROID-TV.md) · [Guida smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md) · [Istruzioni di installazione](#distribuzione-e-installazione)
+> [Note di rilascio](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0) · [Checksum SHA-256](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/SHA256SUMS) · [Sorgenti ZIP](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0-source.zip)
+<!-- lume:release:end -->
 
-![Cosa guardare: vista Focus nativa con palinsesto di esempio](docs/screenshots/discovery.png)
-
-Lume TV è un’app per **smartphone Android, Android TV e Google TV** dedicata alla televisione italiana in diretta. Un’unica APK riconosce il dispositivo e apre l’interfaccia per comandi touch o telecomando. Il catalogo ha una schermata propria; quando scegli un canale, il video occupa tutto lo schermo. L’interfaccia è nativa, scritta in Kotlin, e la riproduzione usa AndroidX Media3.
+[Come installare l’APK](#distribuzione-e-installazione) · [Versioni precedenti e beta](https://github.com/pjor94/LumeTV/releases) · [Tutte le guide](docs/GUIDA-UTENTE.md)
 
 ## Grazie a WorldLiveTV
 
-**Questo progetto esiste grazie al lavoro di [WorldLiveTV](https://github.com/WorldLiveTV/WorldLiveTV.github.io) e di WLTV Group.** Il catalogo delle sorgenti e le integrazioni delle emittenti derivano dal loro add-on per Kodi, `plugin.video.wltvhelper`.
+**Il Catalogo Lume esiste grazie a [WorldLiveTV](https://github.com/WorldLiveTV/WorldLiveTV.github.io) e a WLTV Group.** Il catalogo delle sorgenti e le integrazioni delle emittenti derivano dal loro add-on per Kodi, `plugin.video.wltvhelper`. Lume TV adatta la logica di risoluzione in Kotlin e usa AndroidX Media3 per la riproduzione. Il merito della raccolta e della manutenzione delle sorgenti resta al progetto originale e ai suoi collaboratori.
 
-Lume TV ne adatta la logica di risoluzione in Kotlin e propone interfacce dedicate ad Android TV e smartphone Android. Il merito della raccolta e della manutenzione delle sorgenti resta al progetto originale e ai suoi collaboratori.
+Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale di WorldLiveTV né delle emittenti. Consulta [crediti, versioni di riferimento e file adattati](THIRD_PARTY_NOTICES.md).
 
-Lume TV è un progetto indipendente, distribuito con licenza **GPL-3.0-or-later**. Non è un’app ufficiale WorldLiveTV né delle emittenti. Versioni di riferimento, file adattati e altre attribuzioni sono raccolti in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+<a id="canali-e-opzioni"></a>
+<a id="funzioni"></a>
+<a id="tv-radio-e-riproduzione-continua"></a>
 
-## Novità della 0.17.0
+## Catalogo Lume, dirette e radio
 
-La versione stabile **0.17.0** corregge l’errore «Risposta del servizio troppo grande» all’apertura delle dirette Mediaset del catalogo Lume su TV e smartphone. Include tutte le novità fino alla 0.17.0-beta.7. Puoi aggiornare direttamente dalla stabile precedente o da una beta.
+<p align="center">
+  <img src="docs/screenshots/catalog.png" width="77%" alt="Catalogo Lume su TV, con griglia dei canali e programma in onda">
+  <img src="docs/screenshots/smartphone/catalog.png" width="19%" alt="Canali del Catalogo Lume sul telefono con ricerca e filtri">
+</p>
 
-### Canali e Opzioni
+- Apri **Canali** o **Radio**. Puoi cercare un’emittente, scegliere un gruppo e ordinare i preferiti. Sulla TV scegli tra **Griglia**, **Ora e Dopo** e **Per gruppi**.
+- Durante la diretta premi **Sinistra** sulla TV oppure tocca il video e poi **Canali** sul telefono. La scelta tra **Tutti**, **Preferiti** e, se presente, il gruppo di partenza cambia anche lo zapping per quella sorgente. Sul telefono vedi il nome del gruppo.
+- Per tornare all’ultima diretta scegli **Precedente** sulla TV o **Torna a** sul telefono. Per scorrere tutte le emittenti apri **Opzioni → Canali → CH+/CH− → Tutti i canali** sulla TV oppure **Opzioni → Cambio canale → Tutte le emittenti** sul telefono.
+- Sul telefono puoi continuare ad ascoltare la radio in sottofondo e guardare la TV in una finestra mobile sui dispositivi compatibili.
 
-Su Android TV scegli **Griglia**, **Ora e Dopo** o **Per gruppi** da **Canali → Vista**. In **Opzioni → Canali → All’apertura** puoi riprendere la diretta, ritrovare il canale selezionato o iniziare dalla prima riga o dai preferiti. La sezione **Interfaccia e telecomando** permette di ridurre le animazioni e riattivare separatamente i clic delle frecce e del tasto OK. Consulta la [guida alle nuove Opzioni TV](docs/GUIDA-ANDROID-TV.md#canali-e-opzioni).
-
-Su entrambi i dispositivi puoi cercare anche per numero, filtrare i gruppi e scegliere l’ordine dei canali. Su TV apri **Altro → Gestisci canali**. Sul telefono tocca **Gestisci** accanto a Recenti per trascinare una diretta o selezionarne più di una. La [guida a Canali](docs/CANALI-0.15.0.md) spiega come spostare un canale, annullare una modifica e sospendere i filtri.
-
-### Video e spazio sul dispositivo
-
-La home Video mostra suggerimenti personali e le prossime puntate. Apri **Cerca** per trovare un titolo anche per cast o regia, esplora le categorie e ordina per anno. Dalla scheda di una serie puoi avviare o riprendere ogni episodio.
-
-[Comandi per Android TV](docs/GUIDA-ANDROID-TV.md#comandi-di-video) · [Comandi per smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md#comandi-di-video)
-
-Le nuove liste usano un archivio video compatto. Per ridurre lo spazio delle liste già salvate apri **Spazio utilizzato → Ottimizza spazio** da un profilo adulto. Trovi la voce in **Opzioni → Liste e spazio** sulla TV e in **Opzioni** sul telefono. Consulta la [guida allo spazio](docs/SPAZIO-0.15.0.md) per preparare l’aggiornamento su una TV con poca memoria.
-
-### Programma beta
-
-Per provare le novità in anteprima, apri **Opzioni → App e aggiornamenti → Aggiornamenti** su TV oppure **Opzioni → Aggiornamenti** sul telefono. Attiva **Partecipa al programma beta**. La scelta vale sul dispositivo ed è disattivata all’installazione. Se hai spento i controlli automatici, usa **Controlla ora**.
-
-Per uscire, deseleziona la stessa voce. L’app conserva la versione installata e proporrà la prossima stabile con un codice di versione superiore.
-
-## Novità della 0.14.0
-
-- In **Video** puoi ordinare film e serie per anno di uscita, combinare più filtri e salvare la selezione come raccolta.
-- La home carica le raccolte aggiuntive quando diventano visibili. Al rientro, Lume riutilizza l’indice delle liste già preparate.
-- Ogni profilo Video ha preferiti, raccolte e avanzamenti propri. Puoi sincronizzare a richiesta i profili adulti di telefono e TV abbinati.
-
-La [guida a Video su TV e smartphone](docs/VIDEO-0.14.0.md) descrive ordinamenti per anno, ricerca, filtri, raccolte e gestione delle liste grandi. Per la visione in famiglia consulta la [guida ai profili Video e alla sincronizzazione locale](docs/PROFILI-VIDEO.md).
-
-## Novità della 0.13.0
-
-- Su TV e smartphone puoi aprire i primi titoli di **Video** mentre Lume prepara una lista grande. Se la preparazione si interrompe, riparte dall’ultimo blocco salvato.
-- **Cerca** mantiene la categoria scelta. Puoi usare parole in ordine diverso, omettere gli accenti, aggiungere l’anno o cercare un episodio con `2x1` o `S02E01`.
-- Le **categorie** mostrano il numero di titoli e le fonti. Puoi fissare le più usate, riaprire quelle recenti e filtrare per genere.
-- La scheda della serie propone l’ultima puntata in corso. Se un video non si avvia, il punto di ripresa resta disponibile anche dopo aver scelto **Dall’inizio**.
-
-## Novità della 0.12.1
-
-In diretta TV a schermo intero, **↑** passa al canale successivo e **↓** al precedente, anche durante il banner del canale. Con l’elenco, le opzioni o le informazioni aperti, le frecce navigano nel pannello.
-
-## Novità della 0.12.0
-
-- La **libreria Video** rinnova le schede di film e serie, aggiunge la selezione delle stagioni e mostra **Nuovi arrivi** quando le liste selezionate contengono film nella raccolta.
-- Le **schede TMDB** aggiungono trama, cast e immagini. I trailer si aprono nel player di Lume, con precedenza all’italiano.
-- Il **player VOD** distingue il video già caricato sulla timeline, mostra anteprime delle scene e supporta i capitoli forniti dalle liste. Il precaricamento usa una cache limitata alla sessione.
-- **Invia lista alla TV** aggiunge una copia della lista dopo l’anteprima e la conferma sul telefono. **Guarda sulla TV** avvia la diretta o riprende il video dal punto raggiunto sullo smartphone.
-- La **diretta su Android TV** rinnova i pannelli di canali e programmi. Le liste personali possono usare la guida e i loghi Lume, con integrazione supplementare da EPGShare IT1.
-
-L’aggiornamento con la stessa firma conserva preferiti, liste e avanzamenti. [Tutte le novità](CHANGELOG.md) · [Liste personali](docs/personal-playlists.md).
-
-## TV, radio e riproduzione continua
-
-Lume TV include le radio italiane WorldRadio di WLTV, con ricerca per nome/città, preferiti e recenti separati dai canali TV.
-
-Sullo smartphone, le radio continuano a suonare a schermo spento e durante l’uso di altre app, con controlli nella notifica, sulla schermata di blocco e dalle cuffie. Il mini player mantiene la riproduzione durante la navigazione nel catalogo. Le dirette TV offrono Picture in Picture sui dispositivi compatibili e un pulsante **Solo audio**; **Opzioni → Qualità e consumo dati** permette di scegliere il risparmio dati quando l’emittente offre più qualità.
-
-Su Android TV, una schermata radio dedicata offre i comandi per telecomando. Tornando al catalogo o aprendo la guida, la diretta prosegue in un’anteprima interna; **Apri la diretta** ritorna al player e **Interrompi** chiude la riproduzione. Uscendo dall’app o passando ad altre app sulla TV, la riproduzione termina.
-
-**Opzioni** è una pagina dedicata su entrambi i dispositivi. Sulla TV mantiene il menu superiore delle altre pagine, con navigazione da telecomando e anteprima della diretta; sul telefono mantiene il mini player. È corretto anche l’arresto involontario della riproduzione cambiando canale dalla lista sulla Bravia.
-
-Il progetto continua a usare un solo player. **Opzioni riproduzione** permette di scegliere tracce audio, sottotitoli, qualità e timer da 15, 30, 60 o 90 minuti. I consumi e l’audio offload vanno verificati su hardware fisico; la modalità solo audio non riduce necessariamente il traffico se la sorgente unisce audio e video nello stesso flusso. Non sono disponibili integrazioni per l’auto.
-
-**Opzioni → Canali e preferiti** permette di riordinare i preferiti TV e radio e nascondere o ripristinare canali. **Tutti / Preferiti / Recenti** sono accessibili dentro Canali e Radio. **Opzioni → Backup e ripristino** crea e recupera un file protetto da password tramite un gestore documenti Android compatibile.
-
-Il **Telecomando** smartphone controlla la TV sulla rete privata IPv4. Il collegamento tramite QR autorizza subito il telefono; chi può inquadrarlo può controllare Lume su quella TV. Il codice manuale mantiene la conferma sul televisore e i telefoni possono essere rimossi da **Gestisci collegamenti**. **Invia lista alla TV**, nel telecomando, trasferisce una lista salvata da URL o file, con anteprima sul telefono e conferma **Importa sulla TV**. Lume deve essere aperta sulla TV; configurazione tramite moduli smartphone, catalogo sul telefono e sincronizzazione restano previsti per sviluppi successivi. Vedi le guide [TV](docs/GUIDA-ANDROID-TV.md#collega-telefono) e [smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv).
-
-## Funzioni
-
-- **Guida e loghi delle liste personali** completati dai dati Lume quando la lista non li fornisce. L’associazione considera l’intera sorgente EPG pubblica, compresi i canali fuori dal catalogo integrato, tramite ID o nome univoco. Le guide configurate, i loghi dichiarati e le esclusioni manuali hanno la precedenza.
-- **EPGShare IT1**, come sul desktop, completa i palinsesti e i loghi ancora assenti dopo Lume, con cache e aggiornamenti separati. La guida mantiene una sola sorgente per canale e indica l’origine dei programmi supplementari.
-- **Guarda sulla TV** dal player smartphone, dalle schede Video e dai dettagli dei programmi: verifica il contenuto sulla TV abbinata, trasferisce il punto di ripresa dei video e apre il telecomando dopo l’avvio. Usa canali integrati e liste già disponibili su entrambi i dispositivi, con Lume aperta sulla TV.
-- **Opzioni → Canali → Canali nella Home** pubblica fino a 24 canali del catalogo integrato nei launcher Android TV compatibili, con consenso separato da AURA. [Funzionamento e contratto per launcher](docs/integration-launchers.md).
-- Liste M3U personali da URL HTTP/HTTPS o file, con consenso HTTP per sorgente, guida XMLTV, Video e archivio per i servizi compatibili, gestibili in **Le mie liste** nelle Opzioni, sotto **Liste e spazio** sulla TV, con filtri per sorgente e gruppo. Le liste restano sul dispositivo e sono escluse dalla condivisione AURA e dalla Home dei launcher.
-- Canali Rai, Rai/TGR e Mediaset presenti nella lista WLTV, insieme alle altre sorgenti supportate.
-- Riproduzione a tutto schermo di flussi HLS e DASH, con supporto Widevine quando richiesto dall’emittente.
-- Su TV: navigazione con telecomando, selezione numerica e cambio canale con CH+/CH−.
-- Su smartphone Android: navigazione touch con **Canali / Video / Radio / Guida / Scopri**, con Video quando disponibile, ricerca e pulsanti per preferiti, pausa/ripresa, cambio canale e schermo intero.
-- Elenco canali durante la diretta, con loghi, programma in onda e filtro preferiti, senza interrompere la visione: laterale sulla TV e touch sul telefono.
-- Preferiti e memorizzazione dell’ultimo canale guardato. Sulla TV puoi scegliere il comportamento all’avvio. Sul telefono si apre il catalogo.
-- Cambio canale su tutti i canali o solo sui preferiti, configurabile in **Opzioni**, con CH+/CH− sulla TV e pulsanti precedente/successivo sul telefono.
-- Guida TV a griglia sulla TV e per canale sullo smartphone, con dettagli dei programmi e palinsesto conservato sul dispositivo.
-- Cosa guardare: programmi **Ora / Tra poco / Stasera**, ricerca, filtro preferiti e avvisi locali per i programmi futuri mentre l’app è aperta. Sulla TV, la vista Focus affianca dettagli ed elenco.
-- Informazioni della diretta con titolo, orari, avanzamento e descrizione quando disponibili; sulla TV anche minuti rimanenti e programma successivo.
-- Recupero automatico delle interruzioni temporanee, con attesa del ritorno della rete.
-- Catalogo aggiornato automaticamente, con una copia locale disponibile al primo avvio.
-- Loghi dei canali nel catalogo, nella guida e nel pannello della diretta, scaricati dalle sorgenti originali e conservati sul dispositivo.
-- Controllo automatico delle nuove versioni su GitHub e aggiornamento dall’app. Sulla TV apri **Opzioni → App e aggiornamenti → Aggiornamenti**, sul telefono **Opzioni → Aggiornamenti**.
-- Collegamento locale facoltativo con AURA: preferiti, guida e apertura dei canali dal launcher, revocabile in **Opzioni → Collegamenti → Collegamento con AURA**. [Contratto e configurazione delle firme](docs/integration-aura.md).
-
-Le integrazioni attuali comprendono Rai, Mediaset, Sky, La7, WBD/Discovery e URL diretti. La disponibilità dei singoli canali dipende dalle emittenti, dalla rete utilizzata e dagli eventuali eventi in corso.
-
-<a id="smartphone-android--in-sviluppo"></a>
-
-## Android TV e smartphone Android
-
-Il progetto supporta entrambe le interfacce nella stessa APK, da **Android 6.0 in poi**. Le guide sono separate per dispositivo:
-
-| Dispositivo | Interfaccia automatica | Guida |
-| --- | --- | --- |
-| Smartphone Android | Comandi touch e navigazione inferiore | [Guida smartphone Android](docs/GUIDA-SMARTPHONE-ANDROID.md) |
-| Android TV e Google TV | Telecomando e navigazione con le frecce | [Guida Android TV e Google TV](docs/GUIDA-ANDROID-TV.md) |
-| Tablet e altri dispositivi | UI TV; puoi selezionare Smartphone per usare i comandi touch | [Scelta dell’interfaccia](docs/GUIDA-UTENTE.md#quale-interfaccia-si-apre) |
-
-Per scegliere **Automatica**, **Smartphone** o **TV** apri **Opzioni → Interfaccia** sul telefono oppure **Opzioni → Interfaccia e telecomando → Interfaccia** sulla TV. La scelta rimane salvata e conserva catalogo, guida, preferiti e impostazioni sullo stesso dispositivo. Ogni telefono e ogni TV mantiene i propri dati locali.
-
-Durante la diretta sullo smartphone, un tocco sul video mostra i controlli. Il passaggio tra verticale e schermo intero conserva il player e l’eventuale pausa. I collegamenti al canale e all’ultima diretta restano disponibili in entrambe le interfacce.
-
-[Indice delle guide e disponibilità delle versioni](docs/GUIDA-UTENTE.md).
+[Viste e comandi TV](docs/CANALI-0.15.0.md) · [Preferiti e cambio canale](docs/GUIDA-ANDROID-TV.md#preferiti-e-cambio-canale) · [Radio e multitasking](docs/GUIDA-SMARTPHONE-ANDROID.md#radio-e-multitasking)
 
 <a id="la-nuova-guida-tv"></a>
 
 ## Guida TV e palinsesto
 
-Sulla TV, la griglia mostra circa due ore e mezza alla volta, scorrendo fino alla fine del palinsesto disponibile. ↑/↓ cambia canale mantenendo l’orario, ←/→ passa tra i programmi; **Adesso** e **Stasera** raggiungono le rispettive fasce. OK sul programma in onda apre la diretta; sui programmi futuri mostra orari, descrizione quando disponibile e un’azione esplicita per guardare il canale ora.
+<p align="center">
+  <img src="docs/screenshots/guide.png" width="77%" alt="Guida TV con orari, canali e programmi successivi">
+  <img src="docs/screenshots/smartphone/programme.png" width="19%" alt="Scheda del programma I sentieri del vento sul telefono con avviso impostato">
+</p>
 
-Nella Guida, CH+/CH− scorre i canali per pagina e i numeri raggiungono il canale senza avviare la riproduzione. OK prolungato gestisce i preferiti. Tornando dalla diretta si ritrovano canale e fascia oraria selezionati. I canali privi di palinsesto restano accessibili; disponibilità e copertura dipendono dalla sorgente.
+Apri **Guida TV** sul televisore o **Guida** sul telefono per confrontare gli orari. Se cerchi un’idea, prova **Cosa guardare** sulla TV o **Scopri** sul telefono. Per impostare un avviso, seleziona un programma futuro in **Cosa guardare** sulla TV oppure aprine la scheda sul telefono. Con Lume aperta, il promemoria appare circa due minuti prima dell’inizio.
 
-Sullo smartphone, **Guida** mostra un canale alla volta: tocca il suo nome seguito da **Cambia**, scegli **Da adesso** o **Stasera** e apri un programma per leggerne i dettagli. **Scopri** permette di cercare tra i programmi dei diversi canali.
+[Leggere la guida sulla TV](docs/GUIDA-ANDROID-TV.md#consultare-la-guida-tv) · [Impostare un avviso sul telefono](docs/GUIDA-SMARTPHONE-ANDROID.md#impostare-un-avviso)
 
-![Guida programmi su Android TV](docs/screenshots/guide.png)
+## Importare una lista IPTV
 
-<details>
-  <summary>Altre schermate: dettagli, informazioni e canali durante la diretta</summary>
+1. Sulla TV apri **Opzioni → Liste e spazio → Le mie liste**. Sul telefono apri **Opzioni → Le mie liste**.
+2. Aggiungi l’indirizzo o scegli un file M3U o M3U8 che sei autorizzato a usare. Puoi indicare una guida XMLTV e configurare l’archivio dei programmi se la sorgente lo supporta.
+3. Con **Verifica lista** controlla esempi, duplicati e voci escluse. **Interrompi verifica** conserva i campi compilati. Premi **Importa lista** per salvare.
 
-**I dettagli del programma** — titolo completo, orari e descrizione, quando fornita dal palinsesto.
+[Configurazione su TV](docs/GUIDA-ANDROID-TV.md#liste-personali) · [Configurazione su smartphone](docs/GUIDA-SMARTPHONE-ANDROID.md#liste-personali) · [Formati, limiti e accesso](docs/personal-playlists.md)
 
-![Dettagli di un programma nella Guida TV](docs/screenshots/guide-details.png)
+## Film, serie e profili Video
 
-**Le informazioni della diretta** — descrizione del programma attuale, avanzamento e titolo successivo.
+<p align="center">
+  <img src="website/assets/tv-vod.webp" width="77%" alt="Video sulla TV con film e serie di esempio da una lista personale">
+  <img src="website/assets/mobile-vod.webp" width="19%" alt="Libreria Video sul telefono">
+</p>
 
-![Informazioni del programma durante la diretta](docs/screenshots/live-info.png)
+**I contenuti on demand provengono dalle tue liste personali.** La sezione **Video** compare quando Lume riconosce film o episodi in una lista attiva. Se manca, controlla **Lettura e contenuti → Riconoscimento VOD** nelle impostazioni della lista.
 
-**I canali, senza lasciare la visione** — elenco laterale con filtro preferiti e programma in onda.
+Cerca un titolo o un episodio, filtra per anno e durata, salva una raccolta o riprendi da **Continua a guardare**. Le informazioni online facoltative aggiungono schede, locandine e, quando disponibili, trailer.
 
-![Elenco canali durante la diretta](docs/screenshots/live-channels.png)
+Per tenere separati progressi, preferiti e raccolte apri **Video → Altro → Profili**. Dalla griglia usa **Filtri → Profili**. Puoi creare fino a dieci profili, incluso **Principale**, e scegliere le categorie consentite ai bambini.
 
-</details>
+[Video su TV](docs/GUIDA-ANDROID-TV.md#video-on-demand) · [Video sul telefono](docs/GUIDA-SMARTPHONE-ANDROID.md#video-on-demand) · [Profili e sincronizzazione](docs/PROFILI-VIDEO.md) · [TMDB e trailer](docs/tmdb.md)
 
-Per le istruzioni illustrate su installazione, preferiti, palinsesto e aggiornamenti, consulta la **[guida Android TV](docs/GUIDA-ANDROID-TV.md)** o la **[guida smartphone Android](docs/GUIDA-SMARTPHONE-ANDROID.md)**.
+<a id="telecomando"></a>
+<a id="telecomando-su-android-tv"></a>
+
+## Usare il telefono come telecomando
+
+<p align="center">
+  <img src="website/assets/tv-info.webp" width="77%" alt="Diretta sulla TV con le informazioni del programma Oltre le vette">
+  <img src="website/assets/mobile-telecomando.png" width="19%" alt="Telecomando sul telefono collegato alla TV del soggiorno con frecce, pausa e cambio canale">
+</p>
+
+1. Collega i dispositivi alla stessa rete locale e apri Lume su entrambi.
+2. Sulla TV apri **Opzioni → Collegamenti → Collega telefono**. Sul telefono tocca **Telecomando** e inquadra il QR. La scansione autorizza subito il telefono. Se scegli **Altri metodi**, inserisci i dati mostrati e conferma **Consenti** con il telecomando fisico.
+3. Usa le frecce, **OK** e **Indietro** per navigare. Durante la visione puoi cambiare canale, mettere in pausa e scegliere le tracce disponibili.
+
+| Cosa vuoi fare | Come procedere |
+| --- | --- |
+| [Inviare una lista](docs/GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv) | Apri **Telecomando → Invia lista alla TV**. Verifica la destinazione e conferma **Importa sulla TV**. La TV riceve una copia con le impostazioni di accesso e della guida. Le liste già presenti restano separate. |
+| [Passare dal telefono alla TV](docs/GUIDA-SMARTPHONE-ANDROID.md#guardare-sulla-tv) | Tocca **Guarda sulla TV**. Il televisore cerca lo stesso contenuto nel proprio catalogo e, per un video, riprende dalla posizione inviata. Per i contenuti personali attiva la stessa lista sui due dispositivi. |
+| [Sincronizzare due profili adulti](docs/PROFILI-VIDEO.md) | Sulla TV apri **Video → Altro → Profili → Sincronizza con il telefono**. Autorizza lo scambio e avvialo dal telefono entro cinque minuti. L’operazione è manuale e riguarda i profili attivi. |
+
+[Abbinamento e revoca](docs/GUIDA-ANDROID-TV.md#collega-telefono) · [Comandi fisici su TV](docs/GUIDA-ANDROID-TV.md#telecomando-riferimento-rapido) · [Telecomando sul telefono](docs/GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv)
+
+*Le immagini del Catalogo Lume mostrano le emittenti e il palinsesto al momento della cattura. Le altre schermate usano programmi, titoli e dispositivi di esempio.*
+
+<a id="android-tv-e-smartphone-android"></a>
+<a id="smartphone-android--in-sviluppo"></a>
 
 ## Distribuzione e installazione
 
-Le [release su GitHub](https://github.com/pjor94/LumeTV/releases) contengono l’APK firmata `LumeTV-<versione>.apk`, i sorgenti completi della stessa versione, l’impronta del certificato e i checksum SHA-256. GitHub Actions esegue test, Lint e compilazione prima della pubblicazione. Le versioni con suffisso come `-beta.1` sono prerelease pubbliche. Il collegamento di download in alto porta alla stabile.
+Un’unica APK firmata riconosce il dispositivo. In modalità automatica i telefoni usano i comandi touch, mentre Android TV, Google TV e tablet usano quelli per telecomando. Puoi [scegliere l’interfaccia](docs/GUIDA-UTENTE.md#quale-interfaccia-si-apre) nelle Opzioni.
 
-Lume TV **0.17.0** supporta **smartphone Android, Android TV e Google TV con Android 6.0 o successivo** nella stessa APK. Le versioni fino alla **0.5.3** comprendono soltanto la UI TV.
-
-Su Android 9 e 10, le versioni fino alla 0.6.0 possono bloccare l’aggiornamento dall’app con un falso errore di firma. Installa manualmente l’APK ufficiale 0.17.0 sopra quella esistente per conservare preferiti e impostazioni e ripristinare il controllo degli aggiornamenti.
-
-La versione TV è stata provata anche su Sony Bravia KD-55X81J con Android 12. Le due interfacce attuali sono state collaudate su emulatori Android TV e smartphone; codec e DRM possono comportarsi diversamente sui dispositivi fisici.
-
-1. Scarica un’APK adatta al tuo dispositivo dagli allegati della [release desiderata](https://github.com/pjor94/LumeTV/releases), oppure compila un’APK di sviluppo seguendo [Compilazione](#compilazione).
-2. Apri l’APK sulla TV o sul telefono con un gestore file.
-3. Se Android lo richiede, autorizza l’installazione per il gestore file utilizzato.
-
-Puoi installarla anche con ADB, dopo aver collegato e autorizzato il dispositivo:
-
-```sh
-adb install -r LumeTV-VERSIONE.apk
-```
-
-Sostituisci `VERSIONE` con la versione scaricata. Gli aggiornamenti delle release usano la stessa chiave di firma. Se hai già installato una build debug o firmata con un’altra chiave, Android può richiedere di disinstallarla prima, cancellando preferiti e impostazioni locali.
+1. [Scarica l’APK stabile](#scarica) dal progetto. Nella [pagina delle release](https://github.com/pjor94/LumeTV/releases) trovi anche i sorgenti completi, i checksum SHA-256 e l’impronta del certificato delle versioni recenti.
+2. Apri il file sul telefono o trasferiscilo sulla TV e aprilo con un gestore file.
+3. Se Android lo richiede, autorizza l’installazione per l’app che ha aperto il file. Conferma e avvia Lume.
 
 ### Aggiornamenti dall’app
 
-Le versioni che includono l’aggiornatore controllano le release pubbliche di `pjor94/LumeTV` all’avvio, se sono trascorsi almeno 30 minuti dall’ultimo controllo riuscito, e ogni 30 minuti mentre l’app è in uso. Quando è disponibile una nuova versione compatibile, un popup nel catalogo propone **Aggiorna** o **Più tardi**. Durante una diretta il popup attende il ritorno al catalogo. **Più tardi** o Indietro lo rinviano al prossimo avvio dell’app. Restano disponibili il pulsante nel catalogo e la voce **Aggiornamenti** nelle Opzioni. Il controllo non viene eseguito a dispositivo spento o con l’app chiusa. In caso di errore attende un’ora, o più a lungo se GitHub richiede una pausa.
+Apri **Opzioni → App e aggiornamenti → Aggiornamenti** sulla TV oppure **Opzioni → Aggiornamenti** sul telefono. Scegli **Controlla ora**, poi **Scarica e aggiorna**. Lume verifica il file e la firma prima di aprire il programma di installazione Android. Conferma sul dispositivo.
 
-Scegli **Scarica e aggiorna** per scaricare l’APK, verificarne dimensione, SHA-256, package, versione e certificato di firma e aprire il programma di installazione Android. Se richiesto, consenti a **Lume TV** di installare app, poi conferma l’aggiornamento sul dispositivo. La sostituzione dell’app può chiudere Lume: riaprila dal launcher. Preferiti e impostazioni vengono conservati negli aggiornamenti con la stessa firma. Puoi annullare un download o rinviare l’installazione; il controllo e il download non richiedono un account GitHub.
+Con i controlli automatici attivi, Lume cerca aggiornamenti all’avvio e durante l’uso a intervalli di almeno 30 minuti. Durante una diretta l’avviso attende il ritorno al catalogo. Con **Più tardi** lo rimandi al prossimo avvio.
 
-Nella stessa schermata puoi disattivare i controlli automatici. Vengono proposte soltanto release pubblicate con `versionCode` maggiore e compatibili con Android sul dispositivo. Le vecchie release prive di `update.json` non vengono proposte. Il controllo considera fino a 100 release e verifica i metadati delle 20 più recenti ammesse agli aggiornamenti.
+### Programma beta
 
-La prima APK contenente l’aggiornatore va installata con la procedura manuale indicata sopra. Le build debug o con firma personalizzata non possono installare gli aggiornamenti ufficiali sopra la propria firma.
+Attiva **Partecipa al programma beta** in **Aggiornamenti** sul dispositivo interessato. Se disattivi la partecipazione, mantieni la versione installata finché diventa disponibile una stabile compatibile con un codice di versione superiore.
 
-<a id="telecomando"></a>
+<a id="novità-della-0170"></a>
+<a id="novità-della-0140"></a>
+<a id="novità-della-0130"></a>
+<a id="novità-della-0121"></a>
+<a id="novità-della-0120"></a>
 
-## Telecomando su Android TV
+### Novità e versioni precedenti
 
-| Tasto | Azione |
-| --- | --- |
-| Frecce e OK | Sfoglia il catalogo e apri un canale |
-| Indietro durante la diretta | Torna al catalogo |
-| Indietro da Canali | Chiede conferma per chiudere l’app |
-| Indietro da Guida TV o Cosa guardare | Chiude la ricerca o i dettagli aperti, poi torna a Canali |
-| CH+/CH− | Passa al canale successivo o precedente |
-| ↑/↓ in diretta a schermo intero | Passa al canale successivo o precedente, anche durante il banner breve |
-| Numeri | Seleziona il numero del canale |
-| OK durante la diretta | Mostra le informazioni e riprende la riproduzione se in pausa |
-| ← durante la diretta | Apre l’elenco canali sulla sinistra, mantenendo la diretta in riproduzione |
-| ↑/↓ e OK nell’elenco laterale | Scorre i canali e apre quello scelto |
-| → da un canale, oppure Indietro | Chiude l’elenco laterale e continua la visione |
-| OK prolungato su una scheda | In Canali apre le azioni, con i preferiti al primo posto. Nelle altre sezioni mantiene il comando preferiti. |
-| ↻ | Aggiorna catalogo e guida |
+Trovi le modifiche di ogni versione nel [changelog](CHANGELOG.md). Per recuperare un’APK precedente apri [tutte le release](https://github.com/pjor94/LumeTV/releases) e scegli il numero che ti serve. Le versioni di prova sono contrassegnate come *Pre-release*. Android può impedire il ritorno a una versione con codice inferiore.
 
-I tasti GUIDE e MENU aprono guida e catalogo quando il sistema della TV li rende disponibili all’app.
+<details>
+<summary>Installazione con ADB, firme e dispositivi con vecchie versioni</summary>
 
-Per chiudere Lume TV scegli **Esci**, in alto dopo **Opzioni**, oppure premi **Indietro** dalla Home di Canali. La conferma apre con **Annulla** selezionato: scegli **Esci** per chiudere, oppure **Annulla** o Indietro per continuare. Il pulsante è disponibile anche in Guida TV e Cosa guardare. Preferiti, impostazioni e ultimo canale guardato vengono conservati.
+Con ADB autorizzato usa `adb install -r LumeTV-VERSIONE.apk`, sostituendo `VERSIONE` con il numero scaricato. Android conserva i dati quando aggiorni con la stessa firma. Il passaggio da una build di sviluppo o firmata con una chiave diversa può richiedere la disinstallazione, con perdita dei dati locali. Prima di procedere crea un backup.
 
-In **Opzioni → Canali → CH+/CH−** puoi scegliere **Solo preferiti**. La scelta resta salvata sul dispositivo; i numeri e la selezione dal catalogo continuano ad accedere a tutti i canali. Se non hai preferiti, tieni premuto OK su una scheda e scegli **Aggiungi ai preferiti**.
+L’interfaccia touch è disponibile dalla 0.6.0. Su Android 9 e 10, fino alla 0.6.0, l’aggiornatore può riportare un falso errore di firma. Installa manualmente l’APK ufficiale compatibile sopra la versione esistente. Codec e DRM possono comportarsi diversamente a seconda del dispositivo.
 
-Durante la diretta, OK o INFO mostra gli orari del programma, l’avanzamento, i minuti rimanenti, la descrizione e il titolo successivo, quando disponibili. Le descrizioni lunghe si leggono con **↑/↓**, mantenendo il video in riproduzione e fino a tre righe visibili. Il pannello resta per 15 secondi quando viene aperto con OK o INFO e contiene una descrizione; ogni scorrimento rinnova il tempo di lettura. Al cambio canale, o senza descrizione, resta per sei secondi. Si aggiorna anche al cambio di programma.
+</details>
 
-Premi **←** per aprire l’elenco laterale: il focus parte dal canale in visione, contrassegnato da un punto azzurro. **↑/↓** scorre i canali senza cambiare la diretta; **OK** conferma la scelta e chiude l’elenco. I loghi, il programma in onda e la barra di avanzamento aiutano a scegliere. Una seconda pressione di **←** porta ai filtri **Tutti** e **Preferiti** in cima all’elenco; il filtro non modifica la modalità CH+/CH− delle Opzioni. **→** da un canale o **Indietro** richiude il pannello senza interrompere il video. L’apertura è immediata e la navigazione rispetta le animazioni disabilitate nelle impostazioni della TV.
+<a id="video-e-spazio-sul-dispositivo"></a>
 
-Per le interruzioni recuperabili, Lume prova a riaprire la diretta fino a tre volte, dopo 2, 5 e 10 secondi, richiedendo nuovamente l’indirizzo del flusso. Se manca la connessione, attende che torni. I tentativi si annullano cambiando emittente, mettendo in pausa o interrompendo la riproduzione; sulla TV si annullano anche uscendo dall’app o entrando in standby. Gli errori DRM, i formati non supportati e le richieste di pausa del servizio restano gestiti con un messaggio e il pulsante **Riprova**.
+## Backup e spazio
+
+Apri **Opzioni → Liste e spazio → Backup e ripristino** sulla TV o **Opzioni → Backup e ripristino** sul telefono. Conserva la password del file `.lumebackup`. Per Video, il backup della cronologia e dei preferiti riguarda il profilo **Principale**. Puoi esaminare i dati prima del ripristino e scegliere cosa recuperare.
+
+[Backup su TV](docs/GUIDA-ANDROID-TV.md#backup-e-ripristino) · [Backup sul telefono](docs/GUIDA-SMARTPHONE-ANDROID.md#backup-e-ripristino) · [Gestire lo spazio](docs/SPAZIO-0.15.0.md)
+
+<details>
+<summary>Come si aggiornano il catalogo, i loghi e il palinsesto</summary>
 
 ## Catalogo e guida
 
-Il catalogo viene aggiornato ogni 24 ore mentre usi l’app. La lista inclusa nell’APK serve per il primo avvio: nomi, numerazioni e nuovi canali delle integrazioni supportate arrivano direttamente dal servizio WLTV.
+Il catalogo viene aggiornato ogni 24 ore mentre usi l’app. La lista inclusa nell’APK serve per il primo avvio. Nomi, numerazioni e nuovi canali delle integrazioni supportate arrivano direttamente dal servizio WLTV.
 
-RSI La1 e RSI La2 sono escluse dal catalogo incluso, dalla sua cache e dai suoi aggiornamenti, anche quando presenti nella sorgente integrata. Alle liste personali questo filtro non si applica: le due emittenti seguono le normali regole di importazione e riproduzione della lista.
+RSI La1 e RSI La2 sono escluse dal catalogo incluso, dalla sua cache e dai suoi aggiornamenti, anche quando presenti nella sorgente integrata. Alle liste personali questo filtro non si applica. Le due emittenti seguono le normali regole di importazione e riproduzione della lista.
 
 La guida usa il servizio [EPG-Guide](https://epg-guide.com/) e si aggiorna ogni sei ore. Per le liste personali senza guida propria, [EPGShare IT1](https://epgshare01.online/) completa i metadati ancora mancanti dopo Lume, con aggiornamenti ogni quattro ore e cache separata. Non tutti i canali hanno un palinsesto disponibile. In caso di errore o di pausa richiesta dal servizio, Lume conserva i programmi già scaricati e riprova in seguito.
 
-I loghi del catalogo, della guida e del pannello della diretta vengono scaricati direttamente dagli indirizzi della playlist e della guida, poi conservati sul dispositivo. Le immagini salvate vengono ricontrollate dopo sette giorni e rimangono disponibili quando la sorgente non risponde. Le edizioni TGR possono condividere il marchio Rai 3, mantenendo separati i programmi regionali. Quando manca un logo, il suo spazio resta vuoto e il nome del canale rimane visibile, mantenendo gli allineamenti delle schede. Alcune sorgenti di immagini usano HTTP: le eccezioni sono limitate alle destinazioni previste e il download controlla anche i redirect.
+I loghi del catalogo, della guida e del pannello della diretta vengono scaricati direttamente dagli indirizzi della playlist e della guida, poi conservati sul dispositivo. Le immagini salvate vengono ricontrollate dopo sette giorni e rimangono disponibili quando la sorgente non risponde. Le edizioni TGR possono condividere il marchio Rai 3, mantenendo separati i programmi regionali. Quando manca un logo, il suo spazio resta vuoto e il nome del canale rimane visibile, mantenendo gli allineamenti delle schede. Alcune sorgenti di immagini usano HTTP. Le eccezioni sono limitate alle destinazioni previste e il download controlla anche i redirect.
 
 Il pulsante ↻ permette di richiedere un aggiornamento. Le modifiche alle API delle emittenti possono invece richiedere una nuova versione dell’app.
 
+</details>
+
 ## Compilazione
 
-Servono JDK 17 e Android SDK 36. Configura l’SDK in Android Studio oppure nel file locale `local.properties`.
+Servono JDK 17 e Android SDK 36. Configura l’SDK in Android Studio o nel file locale `local.properties`. Per eseguire i test, i controlli Lint e la compilazione di sviluppo usa il wrapper del progetto.
 
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-L’APK di sviluppo con entrambe le interfacce si trova in `app/build/outputs/apk/debug/app-debug.apk`. Per installarla su un telefono o una TV collegati e autorizzati con ADB:
+Per installare la build su un dispositivo collegato e autorizzato con ADB esegui `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
-```sh
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-Per contribuire, eseguire i test di rete o rigenerare le risorse grafiche, consulta [CONTRIBUTING.md](CONTRIBUTING.md).
-
-La compilazione e l’installazione locali restano disponibili. La configurazione della firma e la pubblicazione automatica dell’APK e dei sorgenti tramite tag sono descritte in [docs/RELEASE.md](docs/RELEASE.md).
+- [Contribuire e collaudare l’app](CONTRIBUTING.md)
+- [Preparare una release e i sorgenti corrispondenti](docs/RELEASE.md)
+- [Aggiornare il sito e il download nel README](website/tools/README.md)
+- [Integrare Lume nella Home della TV](docs/integration-launchers.md) e [collegare AURA](docs/integration-aura.md)
 
 ## Privacy
 
-Le informazioni online dei video, quando disponibili nella build e attive nelle Opzioni, contattano TMDB per titolo, tipo e anno. Le schede scaricate restano sul dispositivo; URL e credenziali delle liste non vengono inviati al servizio. La funzione si disattiva da **Opzioni → Informazioni sui video**. Configurazione e funzionamento sono descritti in [docs/tmdb.md](docs/tmdb.md).
+Lume TV non richiede un account e non contiene telemetria. Il dispositivo conserva catalogo, guida, liste, preferiti, cronologia e impostazioni. Le sessioni anonime Mediaset restano in memoria.
 
-Lume TV non richiede un account e non contiene telemetria. Catalogo, guida e preferiti vengono conservati sul dispositivo; le sessioni anonime Mediaset restano in memoria. Per funzionare, l’app contatta i servizi di WLTV, EPG-Guide, EPGShare01 e delle emittenti. Il controllo aggiornamenti e il download delle APK contattano GitHub; puoi disattivare il controllo automatico nelle Opzioni.
+- **Catalogo e dirette.** L’app contatta i servizi di WLTV, EPG-Guide, EPGShare01, delle emittenti e delle sorgenti che configuri. Il controllo aggiornamenti e il download delle APK contattano GitHub. Puoi disattivare il controllo automatico in **Aggiornamenti**.
+- **Video.** Se la funzione è disponibile e attiva, Lume contatta TMDB usando titolo, tipo e anno. Quando scegli un trailer, contatta YouTube per riprodurlo. Le richieste ai due servizi escludono URL e credenziali delle liste. Gestisci le [informazioni online](docs/tmdb.md) da **Opzioni → Video → Informazioni sui video** sulla TV o **Opzioni → Informazioni sui video** sul telefono.
+- **Telefono e TV.** L’abbinamento e lo scambio dei dati avvengono sulla rete locale. Mostra il QR solo a chi vuoi autorizzare. Prima di inviare una lista controlla il nome della TV, perché riceverà anche le impostazioni di accesso e della guida. La sincronizzazione dei profili Video esclude le credenziali, i PIN e le liste.
 
 ## Sorgenti e diritti
 
-Lume TV è un client indipendente per la riproduzione di dirette televisive. Il catalogo e parte della logica delle integrazioni derivano dal progetto WorldLiveTV, come documentato nelle attribuzioni.
+Lume TV è un client indipendente per la riproduzione di dirette televisive, radio e contenuti on demand da liste personali. Il catalogo e parte della logica delle integrazioni derivano dal progetto WorldLiveTV, come documentato nelle attribuzioni.
 
 L’app contatta endpoint esposti su Internet dai servizi sorgente e riproduce i flussi direttamente sul dispositivo, senza ospitare o ritrasmettere le trasmissioni attraverso server del progetto. Alcune integrazioni richiedono sessioni anonime, token temporanei o il normale processo DRM previsto dal fornitore. La raggiungibilità tecnica di un endpoint **non costituisce un’autorizzazione** a utilizzarlo o a distribuirne i contenuti tramite un client di terzi. Non garantiamo che tutti gli endpoint siano sempre accessibili o utilizzabili in ogni territorio.
 
@@ -298,4 +220,4 @@ Le segnalazioni saranno esaminate e, quando necessario, il canale o l’integraz
 
 ## Licenza
 
-Il codice e le risorse originali di Lume TV sono distribuiti sotto [GNU GPL versione 3 o successiva](LICENSE). Le integrazioni derivate da WorldLiveTV mantengono la stessa licenza. Crediti, avvisi di modifica e licenze delle dipendenze sono in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e nell’app in **Opzioni → Licenze e avvisi**. Gli archivi sorgente completi comprendono anche le dipendenze descritte in [third_party/README.md](third_party/README.md). Chi ridistribuisce una propria APK deve rispettare gli obblighi di disponibilità dei sorgenti previsti dalle licenze applicabili. Nomi, loghi e trasmissioni delle emittenti appartengono ai rispettivi titolari.
+Il codice e le risorse originali di Lume TV sono distribuiti sotto [GNU GPL versione 3 o successiva](LICENSE). Le integrazioni derivate da WorldLiveTV mantengono la stessa licenza. Crediti, avvisi di modifica e licenze delle dipendenze sono in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e nell’app. Sulla TV apri **Opzioni → App e aggiornamenti → Licenze e avvisi**. Sul telefono apri **Opzioni → Licenze e avvisi**. Gli archivi sorgente completi comprendono anche le dipendenze descritte in [third_party/README.md](third_party/README.md). Chi ridistribuisce una propria APK deve rispettare gli obblighi di disponibilità dei sorgenti previsti dalle licenze applicabili. Nomi, loghi e trasmissioni delle emittenti appartengono ai rispettivi titolari.

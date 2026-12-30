@@ -1,0 +1,61 @@
+/* Mantieni testi, download e navigazione accessibili quando gli script sono disattivati. */
+.hamb,
+.gallery,
+.moviebar,
+.trailer,
+.simulation,
+a[href$="#prova-telecomando"],
+.platform,
+.search,
+.compactSelect,
+button[data-preview]:not(.phone):not(.focusImage),
+.shotList svg {
+  display: none !important;
+}
+#topics {
+  display: block;
+}
+.manualTopic + .manualTopic,
+#installPhone {
+  margin-top: 42px;
+}
+.shotList [hidden] {
+  display: block !important;
+}
+button {
+  cursor: default;
+}
+@media (max-width: 860px) {
+  .mast {
+    position: static;
+    background: #090c11;
+  }
+  .head {
+    display: block;
+    height: auto;
+    padding-block: 12px;
+  }
+  .head nav {
+    display: flex;
+    position: static;
+    transform: none;
+    flex-wrap: wrap;
+    gap: 0 20px;
+  }
+  .head .tools {
+    position: absolute;
+    right: 0;
+    top: 14px;
+  }
+  .splash,
+  body:not(.home) main {
+    padding-top: 0;
+  }
+  .splash .opening {
+    padding-top: 65vw;
+  }
+  .manual nav {
+    position: static;
+    max-height: none;
+  }
+}

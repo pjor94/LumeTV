@@ -29,7 +29,7 @@ Gitiles assegna timestamp nuovi agli archivi R8 a ogni richiesta. La modalità `
 
 Il download usa esclusivamente gli URL HTTPS bloccati nel manifest e verifica ogni checksum. Se cambiano le dipendenze, la procedura si interrompe: prima di aggiornare il lock occorre riesaminare licenze, sorgenti e avvisi. La cache locale `build/dependency-sources/` non va aggiunta a Git. Negli archivi già estratti sono utilizzate le copie in `third_party/sources/`.
 
-Il confezionamento ordinario richiede tutti i file sorgente sotto controllo versione. Per preparare una copia locale prima del commit, `--include-untracked` include anche nuovi sorgenti/documenti nelle directory del progetto ammesse; non include file ignorati, chiavi, build, appunti locali o la cronologia Git. Il workflow Android confeziona lo stesso checkout usato per le verifiche. Il workflow Release compila, firma e pubblica l’APK e l’archivio completo dallo stesso tag, dopo aver verificato che le dipendenze effettive corrispondano al lock.
+Il confezionamento ordinario richiede tutti i file sorgente sotto controllo versione. Per preparare una copia locale prima del commit, `--include-untracked` include anche nuovi sorgenti/documenti nelle directory del progetto ammesse; non include file ignorati, chiavi, build, appunti locali o la cronologia Git. Per mantenere consultabili README e guide, il pacchetto locale include anche le pagine, gli script, i caratteri e le immagini in `website/`. Il workflow Android confeziona lo stesso checkout usato per le verifiche. Il workflow Release compila, firma e pubblica l’APK e l’archivio completo dallo stesso tag, dopo aver verificato che le dipendenze effettive corrispondano al lock.
 
 ## Ricompilazione e installazione
 

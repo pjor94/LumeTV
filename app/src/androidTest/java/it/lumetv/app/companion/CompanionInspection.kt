@@ -92,9 +92,7 @@ object CompanionInspection {
                         all(content()).filterIsInstance<TextView>().none {it.isShown && it.text.toString()=="Collega telefono"}
                 }
                 click("Opzioni")
-                main {(field("options") as it.lumetv.app.ui.TvOptionsView).apply {
-                    select(it.lumetv.app.ui.TvOption.COMPANION);focusSelection()
-                }}
+                click("Collegamenti")
                 await("Collega telefono stays available and focused in TV options") {
                     field("showingOptions")==true && activity.currentFocus?.contentDescription?.toString()?.startsWith("Collega telefono")==true
                 }
@@ -168,7 +166,9 @@ object CompanionInspection {
                                 content().viewTreeObserver.addOnGlobalFocusChangeListener(focusObserver)
                             }
                             "nav-focus-zapping"->main {
-                                all(field("options") as View).first {it.isShown && it.isClickable && it.contentDescription?.toString()?.startsWith("CH+/CH−")==true}.requestFocus()
+                                val options=content().findViewById<it.lumetv.app.ui.TvOptionsView>(it.lumetv.app.R.id.tv_options)
+                                options.select(it.lumetv.app.ui.TvOption.ZAPPING)
+                                options.focusSelection()
                             }
                             "nav-capture"->capture("tv-phone-navigation")
                             "nav-capture-options"->capture("tv-phone-options")
@@ -292,7 +292,7 @@ object CompanionInspection {
                     content().findViewWithTag<View>("companion_host")==null && content().findViewWithTag<View>("companion_port")==null && content().findViewWithTag<View>("companion_code")==null
                 }
                 verify("TV menu instruction stays readable without ellipsis at this font scale") {
-                    val instruction=all(screen).filterIsInstance<TextView>().single {it.text.toString()=="Sulla TV: Opzioni → Collega telefono. Inquadra il QR."}
+                    val instruction=all(screen).filterIsInstance<TextView>().single {it.text.toString()=="Sulla TV: Opzioni → Collegamenti → Collega telefono. Inquadra il QR."}
                     instruction.layout?.let {layout->(0 until layout.lineCount).all {layout.getEllipsisCount(it)==0}}==true
                 }
                 clickTag("companion_methods");capture("phone-other-methods");clickTag("companion_manual")
