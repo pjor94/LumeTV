@@ -59,10 +59,14 @@ plugin://plugin.video.wltvhelper/play/discovery/Giallo
 plugin://plugin.video.wltvhelper/play/mediaset/$LT
 #EXTINF:-1 tvg-id="boing" tvg-logo="" tvg-name="Boing" tvg-chno="40" group-title="Bambini",Boing
 plugin://plugin.video.wltvhelper/play/mediaset/$KB
+#EXTINF:-1 tvg-id="k2" tvg-logo="" tvg-name="K2" tvg-chno="41" group-title="Bambini",K2
+plugin://plugin.video.wltvhelper/play/mediaset/$2K
 #EXTINF:-1 tvg-id="raigulp" tvg-logo="" tvg-name="Rai Gulp" tvg-chno="42" group-title="Bambini",Rai Gulp
 plugin://plugin.video.wltvhelper/play/rai/Rai Gulp
 #EXTINF:-1 tvg-id="raiyoyo" tvg-logo="" tvg-name="Rai YoYo" tvg-chno="43" group-title="Bambini",Rai YoYo
 plugin://plugin.video.wltvhelper/play/rai/Rai Yoyo
+#EXTINF:-1 tvg-id="frisbee" tvg-logo="" tvg-name="Frisbee" tvg-chno="44" group-title="Bambini",Frisbee
+plugin://plugin.video.wltvhelper/play/mediaset/$FK
 #EXTINF:-1 tvg-id="cartoonito" tvg-logo="" tvg-name="Cartoonito" tvg-chno="46" group-title="Bambini",Cartoonito
 plugin://plugin.video.wltvhelper/play/mediaset/$LA
 #EXTINF:-1 tvg-id="super" tvg-logo="" tvg-name="Super!" tvg-chno="47" group-title="Bambini",Super!

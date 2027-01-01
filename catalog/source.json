@@ -1,8 +1,8 @@
 {
   "source": "https://tvchannels.worldtvlive.eu/tv/_dtt_kodi/list.m3u8",
-  "retrieved_at": "2026-12-27T05:27:30+00:00",
-  "sha256": "5a7d22c69878f04afc6b219193d47de24bef23f32f10723ba7dc12d732cd5d8e",
-  "entries": 155,
+  "retrieved_at": "2027-01-01T05:29:27+00:00",
+  "sha256": "6759c7ccef6b6a690bd5db392a339abd9407536acefe3433b4a157a73bbd4d4f",
+  "entries": 157,
   "by_provider": {
     "dailymotion": 1,
     "direct": 47,
@@ -10,7 +10,7 @@
     "gamberorosso": 1,
     "generics": 1,
     "la7": 2,
-    "mediaset": 23,
+    "mediaset": 25,
     "mediasport": 2,
     "olympics": 2,
     "premio": 2,
