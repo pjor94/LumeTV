@@ -137,7 +137,7 @@ internal val VideoQuery.filtersYear get() = unknownYear || yearFrom != null || y
  * The detail panel observes the single TMDB association independently. */
 internal val VideoQuery.needsCatalogFacts get() =
     text.isNotBlank() || documentaries || genre!=null || person!=null || personId!=null || collectionId!=null || tmdbIds.isNotEmpty() ||
-    filtersYear || minMinutes!=null || maxMinutes!=null || maxRemainingMinutes!=null || minRating!=null ||
+    filtersYear || unknownDuration || minMinutes!=null || maxMinutes!=null || maxRemainingMinutes!=null || minRating!=null ||
     when(order) {
         VideoOrder.YEAR_ASC,VideoOrder.YEAR_DESC,VideoOrder.DURATION_ASC,VideoOrder.DURATION_DESC,
         VideoOrder.POPULARITY,VideoOrder.RATING -> true
@@ -170,7 +170,7 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
     val checkHidden = q.hiddenOnly || (!q.includeHidden && sources.any {it.hidden.isNotEmpty()})
     val static = !checkHidden && collapsed && search == null && q.id == null && q.season == null && q.genre == null && !q.documentaries &&
         q.groupAliases.isEmpty() && !q.usesFavorites && q.shelf != VideoShelf.ADDED && !q.usesHistory &&
-        q.minMinutes == null && q.maxMinutes == null && q.quality == null && q.language == null &&
+        !q.unknownDuration && q.minMinutes == null && q.maxMinutes == null && q.quality == null && q.language == null &&
         q.person == null && q.personId == null && q.collectionId == null && q.tmdbIds.isEmpty() &&
         q.minRating == null && !advancedSort && !online && sources.none { it.allowedGroups != null }
     val ranked = search != null && q.order == VideoOrder.PLAYLIST && q.series == null
@@ -181,7 +181,9 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
     private val localYear = if (collapsed) "m.catalog_year" else "m.year"
     private val eligibleYear = if (collapsed) "m.kind='MOVIE' OR m.series_key<>''" else "m.kind='MOVIE'"
     val year = if (online) "COALESCE($localYear,CASE WHEN $eligibleYear THEN f.year END)" else localYear
-    val duration = if (online) "COALESCE(NULLIF(m.duration,0),CASE WHEN m.kind='MOVIE' THEN f.duration END,0)" else "m.duration"
+    private val itemDuration = if (online) "COALESCE(NULLIF(m.duration,0),CASE WHEN m.kind='MOVIE' THEN f.duration END,0)" else "m.duration"
+    // A series card represents a whole work. An individual episode's runtime is not its duration.
+    val duration = if (q.unified && groupsSeries) "CASE WHEN m.series_key<>'' THEN 0 ELSE $itemDuration END" else itemDuration
     val rating = if (online) "COALESCE(m.rating,f.rating)" else "m.rating"
     val popularity = if (online) "COALESCE(m.popularity,f.popularity)" else "m.popularity"
     fun sortTime(source: VideoSource) = when {
@@ -236,7 +238,8 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
             add("($genres OR $groups$metadata)")
         }
         q.genre?.let {
-            val local = "$position IN (SELECT position FROM $schema.video_genre_items WHERE genre=${bind(it)})"
+            val collation = if (q.unified) " COLLATE NOCASE" else ""
+            val local = "$position IN (SELECT position FROM $schema.video_genre_items WHERE genre=${bind(it)}$collation)"
             add(if (online) "($local OR instr(f.genres,${bind("|"+VideoSearch.fold(it)+"|")})>0)" else local)
         }
         search?.let {
@@ -247,6 +250,7 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
             }
         }
         addAll(yearConditions(year))
+        if (q.unknownDuration) add("($duration)<=0")
         q.minMinutes?.let { add("$duration>0 AND $duration>=${it.toLong()*60000}") }
         q.maxMinutes?.let { add("$duration>0 AND $duration<=${it.toLong()*60000}") }
         q.maxRemainingMinutes?.let {

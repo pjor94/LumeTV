@@ -170,6 +170,23 @@ class NexoVodTest {
         assertEquals(2, http.libraryReads)
     }
 
+    @Test fun readsFilmCreditsAndRuntimeFromLibraryWithoutInferringTracksFromOriginalLanguage() = runBlocking {
+        val film = row("uno").apply {
+            put("people", JSONObject("""{"directors":["Regista"],"cast":["Regista","Attore","https://bad"]}"""))
+            put("rating", JSONObject("""{"value":"T"}"""))
+            put("media", JSONObject("""{"runtime":{"duration_sec":5150}}"""))
+            put("language", JSONObject("""{"original":"it","available_audio":[],"available_subtitles":["ITA"]}"""))
+            put("createdAt", "2026-07-07")
+        }
+        val fake = Fake(film)
+        val title = NexoVod(fake) { now }.scanPage(null, 1).items.single()
+        assertNull(title.year)
+        assertEquals(NativeFacts(seconds = 5150, people = listOf("Regista", "Attore"),
+            subtitles = listOf("it"), certificate = "T"), title.facts)
+        assertEquals(1, fake.libraryReads)
+        assertTrue(fake.plays.isEmpty())
+    }
+
     @Test fun nativeGenresAndRightsSurviveIndexingAcrossAnItalianDayChange() = runBlocking {
         val film = row("uno").apply {
             put("genres", JSONArray("""["Arte",{"name":"Storia"},"Arte","https://example.invalid/a"]"""))

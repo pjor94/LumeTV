@@ -7,6 +7,7 @@ import it.lumetv.core.Channel
 import it.lumetv.core.VodKind
 import it.lumetv.core.VodMediaType
 import kotlinx.coroutines.*
+import java.util.Locale
 
 /** Local, bounded catalogue reads only. Even a confirmed copy opens its detail before playback. */
 internal data class LibraryCopy(val video: VideoItem, val matchedById: Boolean)
@@ -48,6 +49,9 @@ internal data class TitleSelection(
     val service get() = online?.sources?.firstOrNull { it.name == selected }
     val local get() = personal.firstOrNull { it.key == selected }
     val size get() = online?.sources.orEmpty().size + personal.size
+    // The merged card carries metadata from one edition. Another service can have a different cut or audio.
+    val nativeDetails get() = online?.takeIf { service != null &&
+        (it.nativeIds.isEmpty() || it.nativeIds.keys.first() == service) }
 
     fun options(repository: PersonalPlaylistRepository): Map<String, String> = buildMap {
         online?.sources?.forEach { put(it.name, it.label) }
@@ -59,7 +63,7 @@ internal data class TitleSelection(
     }
 
     /** Presentation only. This row must never be treated as a playlist ID or player reference. */
-    fun display(): VideoItem {
+    fun display(native: OnlineTitle? = nativeDetails): VideoItem {
         local?.let { return it }
         val title = requireNotNull(online)
         val source = requireNotNull(service)
@@ -68,8 +72,10 @@ internal data class TitleSelection(
         val copy = personal.firstOrNull()
         return VideoItem(id, source.name, title.title, if (series) VodKind.EPISODE else VodKind.MOVIE,
             series = if (series) id else "", seriesTitle = if (series) title.title else "",
-            description = title.description.ifBlank { copy?.description.orEmpty() },
-            year = title.year ?: copy?.year, genres = copy?.genres.orEmpty(), episodes = 0)
+            description = native?.description.orEmpty().ifBlank { title.description }.ifBlank { copy?.description.orEmpty() },
+            year = title.year ?: native?.facts?.startYear?.takeUnless { series } ?: copy?.year,
+            duration = (native?.facts?.seconds ?: 0) * 1000L,
+            genres = native?.genres.orEmpty().ifEmpty { copy?.genres.orEmpty() }, episodes = 0)
     }
 
     fun save(out: Bundle) {
@@ -89,6 +95,23 @@ internal data class TitleSelection(
                 putString("poster", title.posterPath.substringBefore('?').take(1024))
                 putString("backdrop", title.backdropPath.substringBefore('?').take(1024))
                 putString("page", title.officialUrl)
+                putString("primary", title.nativeIds.keys.firstOrNull()?.name)
+                fun labels(key: String, values: List<String>) {
+                    if (values.isNotEmpty()) putStringArrayList(key, ArrayList(values.take(16).map { it.take(100) }))
+                }
+                labels("genres", title.genres)
+                with(title.facts) {
+                    seconds?.let { putInt("seconds", it) }
+                    startYear?.let { putInt("startYear", it) }
+                    labels("people", people)
+                    labels("countries", countries)
+                    labels("languages", languages)
+                    labels("subtitles", subtitles)
+                    putString("certificate", certificate.take(40))
+                    score?.let { putDouble("score", it) }
+                    putString("scoreSource", scoreSource.take(40))
+                    votes?.let { putInt("votes", it) }
+                }
                 title.sources.forEach { putString(it.name, title.nativeIds[it].orEmpty()) }
             })
         }
@@ -99,22 +122,39 @@ internal data class TitleSelection(
                    preferred: String? = null): TitleSelection? {
             val sources = online?.sources.orEmpty().filterTo(linkedSetOf(), settings::active)
             val title = online?.copy(sources = sources,
-                nativeIds = online.nativeIds.filterKeys { it in sources })?.takeIf { it.validEntry() }
+                nativeIds = online.nativeIds.filterKeys { it in sources })?.takeIf { it.validEntry() }?.let {
+                if (it.nativeIds.keys.firstOrNull() == online.nativeIds.keys.firstOrNull()) it
+                else it.copy(facts = NativeFacts(), genres = emptyList())
+            }
             val local = personal.distinctBy { it.key }
+            // Enabling the beta service should preserve the existing default edition of a shared title.
             val selected = preferred?.takeIf { key -> title?.sources?.any { it.name == key } == true || local.any { it.key == key } }
-                ?: title?.sources?.firstOrNull()?.name ?: local.firstOrNull()?.key ?: return null
+                ?: title?.sources?.firstOrNull { it != OnlineSource.JUSTWATCH }?.name
+                ?: local.firstOrNull()?.key ?: title?.sources?.firstOrNull()?.name ?: return null
             return TitleSelection(title, local, selected)
         }
 
         suspend fun restore(route: Bundle, repository: PersonalPlaylistRepository, settings: OnlineSettings): TitleSelection? {
             val online = route.getBundle("service_title")?.let { state ->
                 val type = VodMediaType.entries.firstOrNull { it.name == state.getString("type") } ?: return@let null
-                val services = OnlineSource.entries.filterTo(linkedSetOf()) { state.containsKey(it.name) }
+                val services = OnlineSource.entries.sortedByDescending { it.name == state.getString("primary") }
+                    .filterTo(linkedSetOf()) { state.containsKey(it.name) }
+                fun labels(key: String) = state.getStringArrayList(key).orEmpty()
+                val facts = NativeFacts(
+                    seconds = state.getInt("seconds").takeIf { it > 0 },
+                    startYear = state.getInt("startYear").takeIf { it > 0 },
+                    people = labels("people"), countries = labels("countries"),
+                    languages = labels("languages"), subtitles = labels("subtitles"),
+                    certificate = state.getString("certificate").orEmpty(),
+                    score = state.getDouble("score", -1.0).takeIf { it in 0.0..10.0 },
+                    scoreSource = state.getString("scoreSource").orEmpty(),
+                    votes = state.getInt("votes", -1).takeIf { it >= 0 }
+                )
                 OnlineTitle(state.getInt("id"), type, state.getString("name").orEmpty(),
                     state.getInt("year").takeIf { it > 0 }, state.getString("plot").orEmpty(),
                     state.getString("poster").orEmpty(), state.getString("backdrop").orEmpty(), services,
                     services.mapNotNull { source -> state.getString(source.name)?.takeIf(::validVodId)?.let { source to it } }.toMap(),
-                    state.getString("page"))
+                    state.getString("page"), facts = facts, genres = labels("genres"))
             }
             @Suppress("DEPRECATION")
             val local = route.getParcelableArrayList<Bundle>("list_editions").orEmpty().take(32).mapNotNull { state ->
@@ -129,6 +169,22 @@ internal data class TitleSelection(
         }
     }
 }
+
+internal fun NativeFacts.detailText(extra: TmdbMetadata?): String = buildList {
+    fun language(code: String) = Locale.forLanguageTag(code).getDisplayLanguage(Locale.ITALIAN).ifBlank { code }
+    if (certificate.isNotBlank()) add("Classificazione · $certificate")
+    if (countries.isNotEmpty()) add("Produzione · " + countries.joinToString())
+    if (languages.isNotEmpty()) add("Audio · " + languages.joinToString(transform = ::language))
+    if (subtitles.isNotEmpty()) add("Sottotitoli · " + subtitles.joinToString(transform = ::language))
+    if (score != null && scoreSource.isNotBlank() && (scoreSource != "TMDB" || extra?.rating == null)) {
+        val count = votes?.takeIf { it > 0 }?.let { if (it == 1) " (1 voto)" else " ($it voti)" }.orEmpty()
+        add("$scoreSource · ${score.videoScore()}/10$count")
+    }
+    if (people.isNotEmpty() && extra?.people.isNullOrEmpty() &&
+        extra?.cast.isNullOrEmpty() && extra?.directors.isNullOrEmpty()) {
+        add("Cast e regia · " + people.joinToString())
+    }
+}.joinToString("\n")
 
 /** Only a deliberate Play action may request a service channel. The film page stays on the back stack. */
 internal class OnlineVideoPlayback(

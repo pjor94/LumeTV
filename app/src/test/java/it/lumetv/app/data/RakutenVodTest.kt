@@ -22,6 +22,7 @@ class RakutenVodTest {
         var free = true
         var offer = true
         var lists = """{"id":"free-film","content_type":"Movie"}"""
+        var catalog: String? = null
         val sections = mutableListOf<String>()
         var result: String? = null
         lateinit var getRequest: HttpUrl
@@ -51,6 +52,7 @@ class RakutenVodTest {
                 "lists/free-film/contents", "lists/free-cgtn-docs/contents", "lists/free-recently-added/contents" -> {
                     sections += request.pathSegments[2]
                     query = request.queryParameter("query")
+                    catalog?.let { return it }
                     """{"data":[{"type":"movies","id":"a","title":"Città","labels":{"purchase_types":[{"kind":"avod"}]},
                          "images":{"artwork":"original.png","artwork_webp":"cover.webp","snapshot":"frame.jpg"}},
                          {"type":"movies","id":"b","title":"Città 2","labels":{"purchase_types":[{"kind":"rental"}]}}]}"""
@@ -86,6 +88,33 @@ class RakutenVodTest {
         assertEquals("web", http.getRequest.queryParameter("device_identifier"))
         assertEquals("https://rakuten.tv", http.getHeaders["Origin"])
         assertTrue(vod.browse(VodMediaType.TV, "", 1).items.isEmpty())
+    }
+
+    @Test fun keepsProviderScoreSourceAndSeriesYearsSeparateFromIdentityAndFivePointRatings() = runBlocking {
+        val http = Fixture()
+        val labels = """"labels":{"purchase_types":[{"kind":"avod"}]}"""
+        http.catalog = """{"data":[
+            {"type":"movies","id":"film","title":"Film",$labels,"duration":91,"classification":{"name":"T"},
+             "rating":{"average":5},"highlighted_score":{"score":6.2,"amount_of_votes":121,
+             "site":{"name":"IMDb","scale":10}}},
+            {"type":"tv_shows","id":"serie","title":"Serie",$labels,"years":"1997 - 2006","duration":52,
+             "highlighted_score":{"score":7.8,"amount_of_votes":25,"site":{"name":"The Movie Database","scale":10}}},
+            {"type":"tv_shows","id":"altra","title":"Altra",$labels,"years":"2022",
+             "highlighted_score":{"score":4,"site":{"name":"IMDb","scale":5}}},
+            {"type":"movies","id":"zero","title":"Zero",$labels,"duration":0,"rating":{"average":4.9}}
+        ]}"""
+        val items = visitor(http).scanPage(null, 1).items
+        assertEquals(NativeFacts(seconds = 5460, score = 6.2, scoreSource = "IMDb", votes = 121, certificate = "T"),
+            items[0].facts)
+        assertNull(items[1].year)
+        assertEquals(NativeFacts(startYear = 1997, score = 7.8, scoreSource = "TMDB", votes = 25), items[1].facts)
+        assertEquals(NativeFacts(startYear = 2022), items[2].facts)
+        assertEquals(NativeFacts(), items[3].facts)
+        val combined = items[0].facts.withFallback(NativeFacts(score = 9.0, scoreSource = "TMDB", votes = 7,
+            people = listOf("Regista")))
+        assertEquals(items[0].facts.copy(people = listOf("Regista")), combined)
+        assertEquals(2, http.gets)
+        assertTrue(http.posts.isEmpty())
     }
 
     @Test fun refreshReadsUpdatedCategoryWithoutConflatingQueriesWithFullScans() = runBlocking {

@@ -50,7 +50,8 @@ class La7VodTest {
                     """{"data":{"route":{"entity":{"contentSlots":[{"path":"/raccolta/doc"}]}}}}"""
                 "/73a68e1be2b7279c/" in url.encodedPath ->
                     """{"data":{"route":{"entity":{"paginatedItems":{"totalPages":1,"items":[
-                        {"title":"Documentario","id":"88","uploadVideo":{"cf_remote_url":"hidden"}}]}}}}}"""
+                        {"title":"Documentario","id":"88","dataMessaInOnda":"2026-03-24",
+                        "uploadVideo":{"cf_duration":1865,"cf_remote_url":"hidden"}}]}}}}}"""
                 else -> error("Unexpected route")
             }
         })
@@ -60,7 +61,10 @@ class La7VodTest {
         assertEquals("https://www.la7play.it/images/f.jpg", first.items.first().poster)
         assertEquals("https://img.la7.it/a.jpg", first.items.last().poster)
         assertFalse("a.mp4" in first.toString())
-        assertEquals("88", vod.browse(null, "", 2).items.single().id)
+        val documentary = vod.browse(null, "", 2).items.single()
+        assertEquals("88", documentary.id)
+        assertEquals(listOf("Documentari"), documentary.genres)
+        assertEquals(NativeFacts(seconds = 1865), documentary.facts)
         assertEquals("77", vod.browse(VodMediaType.MOVIE, "citta", 1).items.single().id)
         assertEquals(4, requests)
     }

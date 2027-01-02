@@ -216,11 +216,22 @@ internal class NexoVod(
     private fun JSONObject.expiry(): Long? = optJSONObject("license")?.text("end_date")
         ?.takeIf { it.isNotEmpty() }?.let { date(it).plusDays(1).atStartOfDay(ROME).toInstant().toEpochMilli() }
 
-    private fun JSONObject.title(type: VodMediaType) = NativeTitle(
-        text("slug"), type, text("title").take(300),
-        optJSONObject("release")?.optInt("year")?.takeIf { it in 1800..2099 },
-        description(), image(text("poster_url")), image(text("backdrop_url")), vodGenres(), expiry()
-    )
+    private fun JSONObject.title(type: VodMediaType): NativeTitle {
+        val language = optJSONObject("language")
+        val runtime = optJSONObject("media")?.optJSONObject("runtime")
+        return NativeTitle(
+            text("slug"), type, text("title").take(300),
+            optJSONObject("release")?.optInt("year")?.takeIf { it in 1800..2099 },
+            description(), image(text("poster_url")), image(text("backdrop_url")), vodGenres(), expiry(),
+            facts = NativeFacts(
+                seconds = if (type == VodMediaType.MOVIE) runtime?.optLong("duration_sec")?.let(::nativeSeconds) else null,
+                people = optJSONObject("people")?.vodLabels("directors", "cast").orEmpty(),
+                languages = language?.vodLanguages("available_audio").orEmpty(),
+                subtitles = language?.vodLanguages("available_subtitles").orEmpty(),
+                certificate = nativeCertificate(optJSONObject("rating")?.text("value").orEmpty())
+            )
+        )
+    }
 
     private fun JSONObject.description(): String = text("description").ifEmpty {
         val descriptions = optJSONObject("descriptions")

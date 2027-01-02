@@ -19,8 +19,43 @@ internal data class NativeTitle(
     val poster: String = "",
     val backdrop: String = "",
     val genres: List<String> = emptyList(),
-    val expiresAt: Long? = null // Exclusive wall-clock time in milliseconds, if supplied by the service.
+    val expiresAt: Long? = null, // Exclusive wall-clock time in milliseconds, if supplied by the service.
+    val facts: NativeFacts = NativeFacts()
 )
+
+/** Optional fields from the existing provider responses. Missing data stays unknown. */
+internal data class NativeFacts(
+    val seconds: Int? = null,
+    val people: List<String> = emptyList(),
+    val countries: List<String> = emptyList(),
+    val languages: List<String> = emptyList(),
+    val subtitles: List<String> = emptyList(),
+    val certificate: String = "",
+    val score: Double? = null,
+    val scoreSource: String = "",
+    val votes: Int? = null,
+    val startYear: Int? = null
+) {
+    /** Same provider, type and edition. A review score always travels with its own source and vote count. */
+    fun withFallback(other: NativeFacts): NativeFacts {
+        if (this == other) return this
+        fun union(a: List<String>, b: List<String>) = when {
+            b.isEmpty() || a == b -> a
+            else -> (a + b).distinctBy { it.lowercase() }.take(32)
+        }
+        val review = if (score != null) this else other
+        return NativeFacts(
+            seconds = seconds ?: other.seconds,
+            people = union(people, other.people),
+            countries = union(countries, other.countries),
+            languages = union(languages, other.languages),
+            subtitles = union(subtitles, other.subtitles),
+            certificate = certificate.ifBlank { other.certificate },
+            score = review.score, scoreSource = review.scoreSource, votes = review.votes,
+            startYear = startYear ?: other.startYear
+        )
+    }
+}
 /** A last page may still be incomplete. Never use a partial or mixed revision to infer withdrawals. */
 internal data class NativePage(
     val items: List<NativeTitle>,
@@ -49,6 +84,8 @@ internal interface NativeVod {
     suspend fun invalidateCatalog() {}
     /** Later categories may also contain a title returned on an earlier page. */
     suspend fun catalogGenres(): Map<Pair<VodMediaType, String>, List<String>> = emptyMap()
+    /** Only records enriched after their first appearance in the main catalogue. */
+    suspend fun catalogFacts(): Map<Pair<VodMediaType, String>, NativeFacts> = emptyMap()
     /** One-based, bounded pages. An empty query opens the service's free catalogue. */
     suspend fun browse(type: VodMediaType?, query: String, page: Int): NativePage
     suspend fun collection(collection: VodCollection, query: String, page: Int): NativePage = NativePage(emptyList())
@@ -67,13 +104,61 @@ internal fun nativeGenre(value: String): String? = value.trim().takeIf { label -
 }
 
 /** Some services expose a string array, others expose objects with a name. */
-internal fun JSONObject.vodGenres(): List<String> {
-    val labels = optJSONArray("genres") ?: return emptyList()
+internal fun JSONObject.vodGenres(field: String = "genres"): List<String> {
+    val labels = optJSONArray(field) ?: return emptyList()
     return (0 until minOf(labels.length(), 32)).mapNotNull { i ->
         val value = labels.opt(i)
         ((if (value is JSONObject) value.opt("name") else value) as? String)?.let(::nativeGenre)
     }.distinct().take(16)
 }
+
+/** Film runtimes are expressed in seconds throughout the local index. */
+internal fun nativeSeconds(seconds: Long): Int? = seconds.takeIf { it in 1L..86_400L }?.toInt()
+
+private val unknownLabels = setOf("", "-", "null", "none", "n/a", "n/d", "unknown", "unrated", "undefined")
+
+private fun nativeLabel(value: String): String? = value.trim().takeIf {
+    it.length <= 120 && it.lowercase() !in unknownLabels &&
+        it.none(Char::isISOControl) && "://" !in it && '<' !in it && '>' !in it
+}
+
+internal fun nativeLabels(raw: String?): List<String> = raw?.takeIf { it.length <= 4096 && "://" !in it }
+    ?.split(',', ';', limit = 32)?.mapNotNull(::nativeLabel)?.distinct().orEmpty()
+
+internal fun nativeCertificate(value: String): String =
+    nativeLabel(value)?.takeIf { it.length <= 40 }.orEmpty()
+
+/** Providers send credits and country names as arrays or a single comma-separated label. */
+internal fun JSONObject.vodLabels(vararg fields: String): List<String> {
+    val names = linkedSetOf<String>()
+    for (field in fields) {
+        val array = optJSONArray(field)
+        if (array != null) {
+            for (i in 0 until minOf(array.length(), 32)) {
+                val value = array.opt(i)
+                val name = if (value is JSONObject) value.opt("name") else value
+                (name as? String)?.let(::nativeLabel)?.let { names.add(it) }
+            }
+        } else {
+            names.addAll(nativeLabels(opt(field) as? String))
+        }
+    }
+    return names.take(32)
+}
+
+internal fun nativeLanguage(value: String): String? = when (val code = value.lowercase()) {
+    "ita", "italiano", "italian", "it-it" -> "it"
+    "eng", "inglese", "english" -> "en"
+    "fra", "fre", "francese", "french" -> "fr"
+    "deu", "ger", "tedesco", "german" -> "de"
+    "spa", "spagnolo", "spanish" -> "es"
+    "nld", "dut" -> "nl"
+    "jpn" -> "ja"
+    else -> code.takeIf { it.length == 2 && it.all { c -> c in 'a'..'z' } }
+}
+
+internal fun JSONObject.vodLanguages(field: String): List<String> =
+    vodLabels(field).mapNotNull(::nativeLanguage).distinct()
 
 /** Each catalogue or collection caches only public metadata and its own paging positions. */
 internal class PublicVodIndex(
@@ -83,6 +168,7 @@ internal class PublicVodIndex(
     private val lock = Mutex()
     private val pending = ArrayDeque<Pair<String, Int>>()
     private val seen = hashMapOf<Pair<VodMediaType, String>, Int>()
+    private val laterFacts = mutableMapOf<Pair<VodMediaType, String>, NativeFacts>()
     private val categoryLabels = mutableMapOf<String, String>()
     private val items = mutableListOf<Pair<NativeTitle, String>>()
     private val offsets = linkedMapOf<Pair<VodMediaType?, String>, MutableMap<Int, Int>>()
@@ -95,11 +181,14 @@ internal class PublicVodIndex(
     private fun reset() {
         items.clear()
         seen.clear()
+        laterFacts.clear()
         categoryLabels.clear()
         offsets.clear()
         pending.clear()
         updated = null
     }
+
+    suspend fun facts(): Map<Pair<VodMediaType, String>, NativeFacts> = lock.withLock { laterFacts.toMap() }
 
     suspend fun genres(): Map<Pair<VodMediaType, String>, List<String>> = lock.withLock {
         buildMap {
@@ -158,10 +247,16 @@ internal class PublicVodIndex(
                         seen[key] = items.size
                         val title = if (genres === item.genres) item else item.copy(genres = genres)
                         items += title to VodTitleMatcher.fold(item.title)
-                    } else if (genres.isNotEmpty()) {
+                    } else {
                         val (old, folded) = items[index]
                         val union = (old.genres + genres).distinct().take(16)
-                        if (old.genres != union) items[index] = old.copy(genres = union) to folded
+                        val sameEdition = old.title.equals(item.title, ignoreCase = true) &&
+                            (old.year == null || item.year == null || old.year == item.year)
+                        val facts = if (sameEdition) old.facts.withFallback(item.facts) else old.facts
+                        if (old.facts != facts) laterFacts[key] = facts
+                        if (old.genres != union || old.facts != facts) {
+                            items[index] = old.copy(genres = union, facts = facts) to folded
+                        }
                     }
                 }
                 val sections = feed.sections.distinct()

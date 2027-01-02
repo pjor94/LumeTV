@@ -194,10 +194,11 @@ internal class UnifiedVideoHero(
             VodMediaType.TV -> "Serie"
             null -> null
         }
-        val minutes = extra?.runtimeMinutes?.takeIf { it > 0 }
+        val minutes = remote?.catalogDuration?.div(60_000L)?.takeIf { it > 0 }
             ?: local?.duration?.div(60_000L)?.takeIf { it > 0 }
-        val year = remote?.year ?: local?.year ?: extra?.year
-        val genre = local?.genres?.firstOrNull() ?: extra?.genres?.firstOrNull()
+            ?: extra?.runtimeMinutes?.takeIf { it > 0 }?.toLong()
+        val year = remote?.year ?: local?.year ?: extra?.year ?: remote?.facts?.startYear
+        val genre = remote?.genres?.firstOrNull() ?: local?.genres?.firstOrNull() ?: extra?.genres?.firstOrNull()
         val count = remote?.sources.orEmpty().size + card.personal.distinctBy { it.source }.size
         val sources = if (count > 1) "$count fonti" else card.sources
         title.text = card.name

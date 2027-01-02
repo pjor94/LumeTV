@@ -84,6 +84,29 @@ class RaiVodTest {
         assertFalse(requests.any { "tutti" in it.url.encodedPath || it.header("x-ua-token") != null })
     }
 
+    @Test fun readsFeaturedDetailsOnlyForMatchingProgrammesWithoutLoadingTheirPages() = runBlocking {
+        val rai = service { path ->
+            when (path) {
+                "/tipologia/documentari/index.json" -> Reply("""{"contents":[
+                    {"type":"RaiPlay Slider Generi Block","contents":[{"name":"Arte","path_id":"/genere/arte.json"}]},
+                    {"contents":[{"type":"RaiPlay Programma Item","path_id":"/programmi/uno.json",
+                      "details":[{"key":"genre","value":"Storia"},{"key":"year","value":"2021"},
+                        {"key":"country","value":"Italia"},{"key":"parental_control","value":"BA"}]}]}]}""")
+                "/genere/arte.json" -> Reply("""{"contents":{"A":[
+                    {"type":"RaiPlay Programma Item","layout":"single","name":"Arte","path_id":"/programmi/uno.json"},
+                    {"type":"RaiPlay Programma Item","layout":"single","name":"Arte","path_id":"/programmi/due.json"}
+                ]}}""")
+                else -> error("Unexpected route")
+            }
+        }
+        val items = rai.collection(VodCollection.DOCUMENTARIES, "", 1).items
+        assertEquals(2, requests.size)
+        assertNull(items.first().year)
+        assertEquals(listOf("Arte", "Storia"), items.first().genres)
+        assertEquals(NativeFacts(startYear = 2021, countries = listOf("Italia"), certificate = "BA"), items.first().facts)
+        assertEquals(NativeFacts(), items.last().facts)
+    }
+
     @Test fun rebuildingTheIndexKeepsTheSessionAndMarksMissingGenresAsPartial() = runBlocking {
         var missing = true
         val rai = service { path ->

@@ -30,6 +30,7 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
     }
 
     override suspend fun catalogGenres() = catalog.genres()
+    override suspend fun catalogFacts() = catalog.facts()
 
     override suspend fun browse(type: VodMediaType?, query: String, page: Int) =
         publicVodRequest("La7Play") { catalog.browse(type, query, page) }
@@ -59,7 +60,8 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
             val rows = slots?.objects().orEmpty()
             val sections = rows.map { it.text("path") }.filter { it.startsWith("/raccolta/") }
             val valid = sections.filter { SLUG.matches(it.removePrefix("/raccolta/")) }
-            PublicVodFeed(sections = valid, complete = slots?.length() == rows.size && sections.size == valid.size)
+            PublicVodFeed(sections = valid, labels = valid.associateWith { "Documentari" },
+                complete = slots?.length() == rows.size && sections.size == valid.size)
         }
         else -> {
             val rows = entity(query(COLLECTION, "path" to section, "page" to page))?.optJSONObject("paginatedItems")
@@ -124,7 +126,14 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
         return NativeTitle(id, VodMediaType.MOVIE, title.take(300),
             description = item.text("sinossibreve").take(1500),
             poster = image(video?.optJSONObject("cf_thumbnail_cover")?.text("url")),
-            backdrop = image(video?.optJSONObject("cf_thumbnail_scena")?.text("url")), genres = item.vodGenres())
+            backdrop = image(video?.optJSONObject("cf_thumbnail_scena")?.text("url")),
+            genres = (item.vodGenres() + item.vodGenres("generela7")).distinct().take(16),
+            facts = NativeFacts(
+                seconds = video?.optLong("cf_duration")?.let(::nativeSeconds),
+                people = item.vodLabels("regia", "cast"),
+                countries = item.vodLabels("nazionalita"),
+                startYear = item.optInt("annodiproduzione").takeIf { it in 1888..2100 }
+            ))
     }
 
     override suspend fun seasons(seriesId: String) = publicVodRequest("La7Play") {

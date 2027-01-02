@@ -1,6 +1,6 @@
 # Guide utente · Lume TV
 
-Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.8** del 2 gennaio 2027 su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
+Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.12** del 2 gennaio 2027 su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
 
 | Dispositivo | Per iniziare | Canali | Film e serie |
 | --- | --- | --- | --- |
@@ -17,11 +17,15 @@ Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.8** 
 
 ## Trovare un video
 
-**Anteprima 0.18.0-beta.8** · Nei profili adulti **Video** riunisce le liste personali e i servizi attivi. Puoi aprirlo anche senza liste. Esplora **Documentari** e **Aggiunti di recente** dove disponibili. In **Servizi** puoi spuntare più fonti, comprese **Le mie liste**. Scegli **Mostra risultati** per salvare il filtro nel profilo su questo dispositivo. Con **Tutti i servizi** includi anche le fonti che attiverai in seguito.
+**Anteprima 0.18.0-beta.12** · Nei profili adulti **Video** riunisce le liste personali e i servizi attivi. Puoi aprirlo anche senza liste. Esplora **Documentari** e **Aggiunti di recente** dove disponibili. In **Servizi** puoi spuntare più fonti, comprese **Le mie liste**. Scegli **Mostra risultati** per salvare il filtro nel profilo su questo dispositivo. Con **Tutti i servizi** includi anche le fonti che attiverai in seguito.
+
+In **Film** o **Serie** scegli **Ordina** per titolo, anno o durata. Lume ordina l’intera selezione prima di mostrare le prime righe. In **Filtri** puoi combinare anno, durata, genere e **Cast e regia**. Per esempio, scegli un decennio e **Entro 90 minuti** per trovare un film per la serata. I dati provengono dalle fonti selezionate e dalle schede TMDB già associate sul dispositivo. Lume cerca automaticamente nuovi metadati su TMDB solo quando apri una scheda, se la funzione è attiva.
 
 Scorri con il telecomando o con il dito per caricare le righe successive. Con **Cerca** trovi anche i titoli delle fonti selezionate che non hai ancora raggiunto nella griglia. Lume aggiorna automaticamente il catalogo locale di tutti i servizi attivi, anche di quelli esclusi dal filtro.
 
 **Nexo TV** è già attivo senza account. In **Servizi** lascia selezionato solo **Nexo TV** e scegli **Mostra risultati** per cercare un film, un documentario o una serie. Dalla scheda scegli **Guarda** oppure seleziona la puntata in **Stagioni ed episodi**.
+
+**JustWatch TV Free** è già attivo senza account. Se lo avevi disattivato, puoi riattivarlo in **Video → Servizi → Gestisci servizi e accessi**. Lume seleziona film e puntate con audio italiano dichiarato. Scegli **Guarda** o apri un episodio per avviare il lettore interno. La visione può includere spot e richiede una licenza Widevine valida.
 
 In **Preferiti** ritrovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV quando c’è una posizione salvata. Per i filtri avanzati delle liste scegli **Altro → Le mie liste**. Con **Tutti i video** torni alla selezione di servizi del profilo.
 

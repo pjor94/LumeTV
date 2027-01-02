@@ -8,6 +8,7 @@
     "genres": [],
     "night": false,
     "videoId": "36734",
+    "seconds": 5106,
     "catalogId": "5413503"
   },
   {
@@ -19,6 +20,7 @@
     "genres": [],
     "night": false,
     "videoId": "36742",
+    "seconds": 4978,
     "catalogId": "5413502"
   },
   {
@@ -30,6 +32,7 @@
     "genres": [],
     "night": false,
     "videoId": "36743",
+    "seconds": 5132,
     "catalogId": "5413501"
   },
   {
@@ -41,6 +44,7 @@
     "genres": [],
     "night": false,
     "videoId": "36744",
+    "seconds": 5009,
     "catalogId": "5413500"
   },
   {
@@ -52,6 +56,7 @@
     "genres": [],
     "night": false,
     "videoId": "36746",
+    "seconds": 5202,
     "catalogId": "5413499"
   },
   {
@@ -63,6 +68,7 @@
     "genres": [],
     "night": false,
     "videoId": "36758",
+    "seconds": 4887,
     "catalogId": "5413498"
   },
   {
@@ -74,6 +80,7 @@
     "genres": [],
     "night": false,
     "videoId": "36761",
+    "seconds": 5150,
     "catalogId": "5413496"
   },
   {
@@ -85,6 +92,7 @@
     "genres": [],
     "night": false,
     "videoId": "36767",
+    "seconds": 5413,
     "catalogId": "5413495"
   },
   {
@@ -96,6 +104,7 @@
     "genres": [],
     "night": false,
     "videoId": "36771",
+    "seconds": 5067,
     "catalogId": "5413494"
   },
   {
@@ -107,6 +116,7 @@
     "genres": [],
     "night": false,
     "videoId": "36772",
+    "seconds": 5103,
     "catalogId": "5413493"
   },
   {
@@ -118,6 +128,7 @@
     "genres": [],
     "night": false,
     "videoId": "36776",
+    "seconds": 5154,
     "catalogId": "5413492"
   },
   {
@@ -129,6 +140,8 @@
     "genres": [],
     "night": false,
     "videoId": "38459",
+    "seconds": 5104,
+    "subtitlesIt": true,
     "catalogId": "4316091"
   },
   {
@@ -140,6 +153,8 @@
     "genres": [],
     "night": false,
     "videoId": "38460",
+    "seconds": 5600,
+    "subtitlesIt": true,
     "catalogId": "4316090"
   },
   {
@@ -151,6 +166,7 @@
     "genres": [],
     "night": false,
     "videoId": "38456",
+    "seconds": 4995,
     "catalogId": "4292739"
   },
   {
@@ -162,6 +178,7 @@
     "genres": [],
     "night": false,
     "videoId": "38466",
+    "seconds": 6596,
     "catalogId": "4292738"
   },
   {
@@ -173,6 +190,7 @@
     "genres": [],
     "night": false,
     "videoId": "38428",
+    "seconds": 6546,
     "catalogId": "4282208"
   },
   {
@@ -184,6 +202,8 @@
     "genres": [],
     "night": false,
     "videoId": "38430",
+    "seconds": 6747,
+    "subtitlesIt": true,
     "catalogId": "4282207"
   },
   {
@@ -195,6 +215,7 @@
     "genres": [],
     "night": false,
     "videoId": "38431",
+    "seconds": 6643,
     "catalogId": "4282206"
   },
   {
@@ -206,6 +227,7 @@
     "genres": [],
     "night": false,
     "videoId": "38432",
+    "seconds": 7465,
     "catalogId": "4282205"
   },
   {
@@ -217,6 +239,7 @@
     "genres": [],
     "night": false,
     "videoId": "38437",
+    "seconds": 5079,
     "catalogId": "4282204"
   },
   {
@@ -228,6 +251,7 @@
     "genres": [],
     "night": false,
     "videoId": "38448",
+    "seconds": 5959,
     "catalogId": "4282203"
   },
   {
@@ -239,6 +263,8 @@
     "genres": [],
     "night": false,
     "videoId": "38450",
+    "seconds": 8011,
+    "subtitlesIt": true,
     "catalogId": "4282202"
   },
   {
@@ -250,6 +276,7 @@
     "genres": [],
     "night": false,
     "videoId": "38465",
+    "seconds": 5201,
     "catalogId": "4282200"
   },
   {
@@ -261,6 +288,8 @@
     "genres": [],
     "night": false,
     "videoId": "38429",
+    "seconds": 7078,
+    "subtitlesIt": true,
     "catalogId": "4281979"
   },
   {
@@ -272,6 +301,7 @@
     "genres": [],
     "night": false,
     "videoId": "38439",
+    "seconds": 5418,
     "catalogId": "4271877"
   },
   {
@@ -283,6 +313,7 @@
     "genres": [],
     "night": false,
     "videoId": "37360",
+    "seconds": 5243,
     "catalogId": "3304085"
   },
   {
@@ -294,6 +325,7 @@
     "genres": [],
     "night": false,
     "videoId": "37151",
+    "seconds": 5410,
     "catalogId": "3279362"
   },
   {
@@ -305,6 +337,7 @@
     "genres": [],
     "night": false,
     "videoId": "37216",
+    "seconds": 5209,
     "catalogId": "3279360"
   },
   {
@@ -316,6 +349,7 @@
     "genres": [],
     "night": false,
     "videoId": "37217",
+    "seconds": 5483,
     "catalogId": "3279359"
   },
   {
@@ -327,6 +361,7 @@
     "genres": [],
     "night": false,
     "videoId": "37153",
+    "seconds": 5449,
     "catalogId": "3222758"
   },
   {
@@ -338,6 +373,7 @@
     "genres": [],
     "night": false,
     "videoId": "37154",
+    "seconds": 5379,
     "catalogId": "3222757"
   },
   {
@@ -349,6 +385,7 @@
     "genres": [],
     "night": false,
     "videoId": "37156",
+    "seconds": 5418,
     "catalogId": "3188984"
   },
   {
@@ -360,6 +397,7 @@
     "genres": [],
     "night": false,
     "videoId": "37157",
+    "seconds": 5415,
     "catalogId": "3119158"
   },
   {
@@ -371,6 +409,7 @@
     "genres": [],
     "night": false,
     "videoId": "37158",
+    "seconds": 5208,
     "catalogId": "3119157"
   },
   {
@@ -382,6 +421,7 @@
     "genres": [],
     "night": false,
     "videoId": "36975",
+    "seconds": 5426,
     "catalogId": "3076976"
   },
   {
@@ -393,6 +433,7 @@
     "genres": [],
     "night": false,
     "videoId": "36977",
+    "seconds": 5501,
     "catalogId": "3076825"
   },
   {
@@ -404,6 +445,7 @@
     "genres": [],
     "night": false,
     "videoId": "36995",
+    "seconds": 5618,
     "catalogId": "3076675"
   },
   {
@@ -415,6 +457,7 @@
     "genres": [],
     "night": false,
     "videoId": "37033",
+    "seconds": 5257,
     "catalogId": "3076673"
   },
   {
@@ -426,6 +469,7 @@
     "genres": [],
     "night": false,
     "videoId": "36949",
+    "seconds": 5410,
     "catalogId": "3076524"
   },
   {
@@ -437,6 +481,7 @@
     "genres": [],
     "night": false,
     "videoId": "36950",
+    "seconds": 5155,
     "catalogId": "3076523"
   },
   {
@@ -448,6 +493,7 @@
     "genres": [],
     "night": false,
     "videoId": "36978",
+    "seconds": 5414,
     "catalogId": "3076522"
   },
   {
@@ -459,6 +505,7 @@
     "genres": [],
     "night": false,
     "videoId": "37000",
+    "seconds": 5430,
     "catalogId": "3076521"
   },
   {
@@ -470,6 +517,7 @@
     "genres": [],
     "night": false,
     "videoId": "37034",
+    "seconds": 5454,
     "catalogId": "3076520"
   },
   {
@@ -481,6 +529,7 @@
     "genres": [],
     "night": false,
     "videoId": "37040",
+    "seconds": 5427,
     "catalogId": "3076519"
   },
   {
@@ -492,6 +541,7 @@
     "genres": [],
     "night": false,
     "videoId": "37042",
+    "seconds": 5186,
     "catalogId": "3076518"
   },
   {
@@ -503,6 +553,7 @@
     "genres": [],
     "night": false,
     "videoId": "36939",
+    "seconds": 5237,
     "catalogId": "3076368"
   },
   {
@@ -514,6 +565,7 @@
     "genres": [],
     "night": false,
     "videoId": "36942",
+    "seconds": 5418,
     "catalogId": "3076367"
   },
   {
@@ -525,6 +577,7 @@
     "genres": [],
     "night": false,
     "videoId": "37044",
+    "seconds": 5413,
     "catalogId": "3076366"
   },
   {
@@ -536,6 +589,7 @@
     "genres": [],
     "night": false,
     "videoId": "37148",
+    "seconds": 5192,
     "catalogId": "3076215"
   },
   {
@@ -547,6 +601,7 @@
     "genres": [],
     "night": false,
     "videoId": "36749",
+    "seconds": 5033,
     "catalogId": "2856124"
   },
   {
@@ -558,6 +613,7 @@
     "genres": [],
     "night": false,
     "videoId": "36783",
+    "seconds": 5173,
     "catalogId": "2856123"
   },
   {
@@ -569,6 +625,7 @@
     "genres": [],
     "night": false,
     "videoId": "36784",
+    "seconds": 5146,
     "catalogId": "2856122"
   },
   {
@@ -580,6 +637,7 @@
     "genres": [],
     "night": false,
     "videoId": "36739",
+    "seconds": 5233,
     "catalogId": "2801004"
   },
   {
@@ -591,6 +649,7 @@
     "genres": [],
     "night": false,
     "videoId": "36740",
+    "seconds": 5153,
     "catalogId": "2800881"
   },
   {
@@ -602,6 +661,7 @@
     "genres": [],
     "night": false,
     "videoId": "36741",
+    "seconds": 5597,
     "catalogId": "2785498"
   },
   {
@@ -613,6 +673,7 @@
     "genres": [],
     "night": false,
     "videoId": "36745",
+    "seconds": 5127,
     "catalogId": "2785497"
   },
   {
@@ -624,6 +685,7 @@
     "genres": [],
     "night": false,
     "videoId": "36747",
+    "seconds": 4914,
     "catalogId": "2785374"
   },
   {
@@ -635,6 +697,7 @@
     "genres": [],
     "night": false,
     "videoId": "36735",
+    "seconds": 4939,
     "catalogId": "2785251"
   },
   {
@@ -646,6 +709,7 @@
     "genres": [],
     "night": false,
     "videoId": "36748",
+    "seconds": 4988,
     "catalogId": "2785250"
   },
   {
@@ -657,6 +721,7 @@
     "genres": [],
     "night": false,
     "videoId": "36736",
+    "seconds": 4929,
     "catalogId": "2785127"
   },
   {
@@ -668,6 +733,7 @@
     "genres": [],
     "night": false,
     "videoId": "36737",
+    "seconds": 4915,
     "catalogId": "2785004"
   },
   {
@@ -679,6 +745,7 @@
     "genres": [],
     "night": false,
     "videoId": "36738",
+    "seconds": 4960,
     "catalogId": "2785003"
   },
   {
@@ -690,6 +757,7 @@
     "genres": [],
     "night": false,
     "videoId": "36733",
+    "seconds": 5243,
     "catalogId": "2784880"
   },
   {
@@ -701,6 +769,7 @@
     "genres": [],
     "night": false,
     "videoId": "36750",
+    "seconds": 5112,
     "catalogId": "2784879"
   },
   {
@@ -712,6 +781,7 @@
     "genres": [],
     "night": false,
     "videoId": "36751",
+    "seconds": 5065,
     "catalogId": "2784756"
   },
   {
@@ -723,6 +793,7 @@
     "genres": [],
     "night": false,
     "videoId": "36752",
+    "seconds": 5051,
     "catalogId": "2784755"
   },
   {
@@ -734,6 +805,7 @@
     "genres": [],
     "night": false,
     "videoId": "36753",
+    "seconds": 5256,
     "catalogId": "2784754"
   },
   {
@@ -745,6 +817,7 @@
     "genres": [],
     "night": false,
     "videoId": "36754",
+    "seconds": 5121,
     "catalogId": "2784753"
   },
   {
@@ -756,6 +829,7 @@
     "genres": [],
     "night": false,
     "videoId": "36756",
+    "seconds": 5260,
     "catalogId": "2784630"
   },
   {
@@ -767,6 +841,7 @@
     "genres": [],
     "night": false,
     "videoId": "36757",
+    "seconds": 5375,
     "catalogId": "2784629"
   },
   {
@@ -778,6 +853,7 @@
     "genres": [],
     "night": false,
     "videoId": "36760",
+    "seconds": 4987,
     "catalogId": "2784506"
   },
   {
@@ -789,6 +865,7 @@
     "genres": [],
     "night": false,
     "videoId": "36762",
+    "seconds": 4954,
     "catalogId": "2784505"
   },
   {
@@ -800,6 +877,7 @@
     "genres": [],
     "night": false,
     "videoId": "36763",
+    "seconds": 5218,
     "catalogId": "2784504"
   },
   {
@@ -811,6 +889,7 @@
     "genres": [],
     "night": false,
     "videoId": "36764",
+    "seconds": 5186,
     "catalogId": "2784503"
   },
   {
@@ -822,6 +901,7 @@
     "genres": [],
     "night": false,
     "videoId": "36765",
+    "seconds": 5091,
     "catalogId": "2784502"
   },
   {
@@ -833,6 +913,7 @@
     "genres": [],
     "night": false,
     "videoId": "36766",
+    "seconds": 5302,
     "catalogId": "2784501"
   },
   {
@@ -844,6 +925,7 @@
     "genres": [],
     "night": false,
     "videoId": "36768",
+    "seconds": 5154,
     "catalogId": "2784378"
   },
   {
@@ -855,6 +937,7 @@
     "genres": [],
     "night": false,
     "videoId": "36769",
+    "seconds": 5109,
     "catalogId": "2784377"
   },
   {
@@ -866,6 +949,7 @@
     "genres": [],
     "night": false,
     "videoId": "36770",
+    "seconds": 5217,
     "catalogId": "2784376"
   },
   {
@@ -877,6 +961,7 @@
     "genres": [],
     "night": false,
     "videoId": "36773",
+    "seconds": 5194,
     "catalogId": "2784375"
   },
   {
@@ -888,6 +973,7 @@
     "genres": [],
     "night": false,
     "videoId": "36774",
+    "seconds": 5111,
     "catalogId": "2784252"
   },
   {
@@ -899,6 +985,7 @@
     "genres": [],
     "night": false,
     "videoId": "36775",
+    "seconds": 5169,
     "catalogId": "2784251"
   },
   {
@@ -910,6 +997,7 @@
     "genres": [],
     "night": false,
     "videoId": "36777",
+    "seconds": 5153,
     "catalogId": "2784250"
   },
   {
@@ -921,6 +1009,7 @@
     "genres": [],
     "night": false,
     "videoId": "36778",
+    "seconds": 5243,
     "catalogId": "2784249"
   },
   {
@@ -932,6 +1021,7 @@
     "genres": [],
     "night": false,
     "videoId": "36779",
+    "seconds": 5075,
     "catalogId": "2784248"
   },
   {
@@ -943,6 +1033,7 @@
     "genres": [],
     "night": false,
     "videoId": "36781",
+    "seconds": 5185,
     "catalogId": "2784124"
   },
   {
@@ -954,6 +1045,7 @@
     "genres": [],
     "night": false,
     "videoId": "36782",
+    "seconds": 5075,
     "catalogId": "2784123"
   },
   {
@@ -965,6 +1057,7 @@
     "genres": [],
     "night": false,
     "videoId": "36785",
+    "seconds": 5136,
     "catalogId": "2784122"
   },
   {
@@ -976,6 +1069,7 @@
     "genres": [],
     "night": false,
     "videoId": "36755",
+    "seconds": 5136,
     "catalogId": "2783999"
   },
   {
@@ -987,6 +1081,7 @@
     "genres": [],
     "night": false,
     "videoId": "36786",
+    "seconds": 5135,
     "catalogId": "2783998"
   },
   {
@@ -998,6 +1093,7 @@
     "genres": [],
     "night": false,
     "videoId": "36787",
+    "seconds": 5213,
     "catalogId": "2783997"
   },
   {
@@ -1009,6 +1105,7 @@
     "genres": [],
     "night": false,
     "videoId": "36788",
+    "seconds": 5227,
     "catalogId": "2783996"
   },
   {
@@ -1020,6 +1117,7 @@
     "genres": [],
     "night": false,
     "videoId": "36789",
+    "seconds": 5189,
     "catalogId": "2783995"
   },
   {
@@ -1031,6 +1129,7 @@
     "genres": [],
     "night": false,
     "videoId": "36460",
+    "seconds": 5003,
     "catalogId": "2127454"
   },
   {
@@ -1042,6 +1141,7 @@
     "genres": [],
     "night": false,
     "videoId": "36304",
+    "seconds": 5157,
     "catalogId": "2094682"
   },
   {
@@ -1053,6 +1153,7 @@
     "genres": [],
     "night": true,
     "videoId": "",
+    "seconds": 7128,
     "catalogId": "1769469"
   },
   {
@@ -1068,6 +1169,7 @@
     ],
     "night": false,
     "videoId": "29115",
+    "seconds": 5410,
     "catalogId": "1769411"
   },
   {
@@ -1083,6 +1185,7 @@
     ],
     "night": false,
     "videoId": "34257",
+    "seconds": 5048,
     "catalogId": "1768618"
   },
   {
@@ -1094,6 +1197,7 @@
     "genres": [],
     "night": false,
     "videoId": "32351",
+    "seconds": 7768,
     "catalogId": "1768479"
   },
   {
@@ -1108,6 +1212,7 @@
     ],
     "night": false,
     "videoId": "29263",
+    "seconds": 5306,
     "catalogId": "1768444"
   },
   {
@@ -1119,6 +1224,8 @@
     "genres": [],
     "night": false,
     "videoId": "34150",
+    "seconds": 6718,
+    "subtitlesIt": true,
     "catalogId": "1768419"
   },
   {
@@ -1130,6 +1237,8 @@
     "genres": [],
     "night": false,
     "videoId": "34156",
+    "seconds": 5362,
+    "subtitlesIt": true,
     "catalogId": "1768415"
   },
   {
@@ -1141,6 +1250,7 @@
     "genres": [],
     "night": false,
     "videoId": "34168",
+    "seconds": 6080,
     "catalogId": "1768409"
   },
   {
@@ -1154,6 +1264,7 @@
     ],
     "night": false,
     "videoId": "33828",
+    "seconds": 5238,
     "catalogId": "1768090"
   },
   {
@@ -1168,6 +1279,7 @@
     ],
     "night": false,
     "videoId": "33829",
+    "seconds": 5386,
     "catalogId": "1768089"
   },
   {
@@ -1179,6 +1291,7 @@
     "genres": [],
     "night": false,
     "videoId": "33830",
+    "seconds": 5347,
     "catalogId": "1768088"
   },
   {
@@ -1192,6 +1305,7 @@
     ],
     "night": false,
     "videoId": "33831",
+    "seconds": 5136,
     "catalogId": "1768087"
   },
   {
@@ -1206,6 +1320,7 @@
     ],
     "night": false,
     "videoId": "33832",
+    "seconds": 5429,
     "catalogId": "1768086"
   },
   {
@@ -1219,6 +1334,7 @@
     ],
     "night": false,
     "videoId": "33833",
+    "seconds": 5410,
     "catalogId": "1768085"
   },
   {
@@ -1230,6 +1346,7 @@
     "genres": [],
     "night": false,
     "videoId": "33835",
+    "seconds": 5125,
     "catalogId": "1768083"
   },
   {
@@ -1244,6 +1361,7 @@
     ],
     "night": false,
     "videoId": "33822",
+    "seconds": 4996,
     "catalogId": "1768078"
   },
   {
@@ -1254,6 +1372,8 @@
     "genres": [],
     "night": false,
     "videoId": "31714",
+    "seconds": 5774,
+    "subtitlesIt": true,
     "catalogId": "1767770"
   },
   {
@@ -1265,6 +1385,8 @@
     "genres": [],
     "night": false,
     "videoId": "30019",
+    "seconds": 4904,
+    "subtitlesIt": true,
     "catalogId": "1766660"
   },
   {
@@ -1276,6 +1398,8 @@
     "genres": [],
     "night": false,
     "videoId": "30050",
+    "seconds": 5343,
+    "subtitlesIt": true,
     "catalogId": "1766639"
   },
   {
@@ -1287,6 +1411,8 @@
     "genres": [],
     "night": false,
     "videoId": "30036",
+    "seconds": 5208,
+    "subtitlesIt": true,
     "catalogId": "1766637"
   },
   {
@@ -1298,6 +1424,8 @@
     "genres": [],
     "night": false,
     "videoId": "30030",
+    "seconds": 5101,
+    "subtitlesIt": true,
     "catalogId": "1766635"
   },
   {
@@ -1309,6 +1437,8 @@
     "genres": [],
     "night": false,
     "videoId": "30029",
+    "seconds": 5142,
+    "subtitlesIt": true,
     "catalogId": "1766634"
   },
   {
@@ -1320,6 +1450,8 @@
     "genres": [],
     "night": false,
     "videoId": "30023",
+    "seconds": 5026,
+    "subtitlesIt": true,
     "catalogId": "1766633"
   },
   {
@@ -1331,6 +1463,8 @@
     "genres": [],
     "night": false,
     "videoId": "30028",
+    "seconds": 5064,
+    "subtitlesIt": true,
     "catalogId": "1766632"
   },
   {
@@ -1342,6 +1476,8 @@
     "genres": [],
     "night": false,
     "videoId": "30037",
+    "seconds": 5172,
+    "subtitlesIt": true,
     "catalogId": "1766627"
   },
   {
@@ -1353,6 +1489,8 @@
     "genres": [],
     "night": false,
     "videoId": "30038",
+    "seconds": 5015,
+    "subtitlesIt": true,
     "catalogId": "1766626"
   },
   {
@@ -1364,6 +1502,8 @@
     "genres": [],
     "night": false,
     "videoId": "30039",
+    "seconds": 4851,
+    "subtitlesIt": true,
     "catalogId": "1766625"
   },
   {
@@ -1375,6 +1515,8 @@
     "genres": [],
     "night": false,
     "videoId": "30040",
+    "seconds": 5173,
+    "subtitlesIt": true,
     "catalogId": "1766624"
   },
   {
@@ -1386,6 +1528,8 @@
     "genres": [],
     "night": false,
     "videoId": "30042",
+    "seconds": 5070,
+    "subtitlesIt": true,
     "catalogId": "1766620"
   },
   {
@@ -1397,6 +1541,8 @@
     "genres": [],
     "night": false,
     "videoId": "30043",
+    "seconds": 5167,
+    "subtitlesIt": true,
     "catalogId": "1766618"
   },
   {
@@ -1408,6 +1554,8 @@
     "genres": [],
     "night": false,
     "videoId": "30044",
+    "seconds": 5425,
+    "subtitlesIt": true,
     "catalogId": "1766616"
   },
   {
@@ -1419,6 +1567,8 @@
     "genres": [],
     "night": false,
     "videoId": "30045",
+    "seconds": 5245,
+    "subtitlesIt": true,
     "catalogId": "1766614"
   },
   {
@@ -1430,6 +1580,8 @@
     "genres": [],
     "night": false,
     "videoId": "30046",
+    "seconds": 5146,
+    "subtitlesIt": true,
     "catalogId": "1766613"
   },
   {
@@ -1441,6 +1593,8 @@
     "genres": [],
     "night": false,
     "videoId": "30047",
+    "seconds": 5172,
+    "subtitlesIt": true,
     "catalogId": "1766600"
   },
   {
@@ -1452,6 +1606,8 @@
     "genres": [],
     "night": false,
     "videoId": "30048",
+    "seconds": 5110,
+    "subtitlesIt": true,
     "catalogId": "1766598"
   },
   {
@@ -1463,6 +1619,8 @@
     "genres": [],
     "night": false,
     "videoId": "30049",
+    "seconds": 4988,
+    "subtitlesIt": true,
     "catalogId": "1766597"
   },
   {
@@ -1474,6 +1632,8 @@
     "genres": [],
     "night": false,
     "videoId": "30051",
+    "seconds": 5280,
+    "subtitlesIt": true,
     "catalogId": "1766596"
   },
   {
@@ -1485,6 +1645,8 @@
     "genres": [],
     "night": false,
     "videoId": "30033",
+    "seconds": 5252,
+    "subtitlesIt": true,
     "catalogId": "1766595"
   },
   {
@@ -1496,6 +1658,8 @@
     "genres": [],
     "night": false,
     "videoId": "30052",
+    "seconds": 5139,
+    "subtitlesIt": true,
     "catalogId": "1766594"
   },
   {
@@ -1510,6 +1674,8 @@
     ],
     "night": false,
     "videoId": "30021",
+    "seconds": 4965,
+    "subtitlesIt": true,
     "catalogId": "1766593"
   },
   {
@@ -1521,6 +1687,8 @@
     "genres": [],
     "night": false,
     "videoId": "30032",
+    "seconds": 5153,
+    "subtitlesIt": true,
     "catalogId": "1766590"
   },
   {
@@ -1532,6 +1700,8 @@
     "genres": [],
     "night": false,
     "videoId": "30031",
+    "seconds": 5366,
+    "subtitlesIt": true,
     "catalogId": "1766589"
   },
   {
@@ -1543,6 +1713,8 @@
     "genres": [],
     "night": false,
     "videoId": "30026",
+    "seconds": 5061,
+    "subtitlesIt": true,
     "catalogId": "1766588"
   },
   {
@@ -1554,6 +1726,8 @@
     "genres": [],
     "night": false,
     "videoId": "30053",
+    "seconds": 5372,
+    "subtitlesIt": true,
     "catalogId": "1766587"
   },
   {
@@ -1565,6 +1739,8 @@
     "genres": [],
     "night": false,
     "videoId": "30025",
+    "seconds": 5032,
+    "subtitlesIt": true,
     "catalogId": "1766586"
   },
   {
@@ -1576,6 +1752,8 @@
     "genres": [],
     "night": false,
     "videoId": "30024",
+    "seconds": 4957,
+    "subtitlesIt": true,
     "catalogId": "1766585"
   },
   {
@@ -1589,6 +1767,8 @@
     ],
     "night": false,
     "videoId": "30055",
+    "seconds": 5160,
+    "subtitlesIt": true,
     "catalogId": "1766584"
   },
   {
@@ -1603,6 +1783,8 @@
     ],
     "night": false,
     "videoId": "30056",
+    "seconds": 5047,
+    "subtitlesIt": true,
     "catalogId": "1766583"
   },
   {
@@ -1618,6 +1800,8 @@
     ],
     "night": false,
     "videoId": "30057",
+    "seconds": 5123,
+    "subtitlesIt": true,
     "catalogId": "1766581"
   },
   {
@@ -1631,6 +1815,8 @@
     ],
     "night": false,
     "videoId": "30035",
+    "seconds": 5284,
+    "subtitlesIt": true,
     "catalogId": "1766578"
   },
   {
@@ -1644,6 +1830,8 @@
     ],
     "night": false,
     "videoId": "30022",
+    "seconds": 5110,
+    "subtitlesIt": true,
     "catalogId": "1766577"
   },
   {
@@ -1657,6 +1845,8 @@
     ],
     "night": false,
     "videoId": "30058",
+    "seconds": 5261,
+    "subtitlesIt": true,
     "catalogId": "1766576"
   },
   {
@@ -1672,6 +1862,8 @@
     ],
     "night": false,
     "videoId": "30059",
+    "seconds": 5192,
+    "subtitlesIt": true,
     "catalogId": "1766574"
   },
   {
@@ -1686,6 +1878,8 @@
     ],
     "night": false,
     "videoId": "30020",
+    "seconds": 5041,
+    "subtitlesIt": true,
     "catalogId": "1766573"
   },
   {
@@ -1699,6 +1893,7 @@
     ],
     "night": false,
     "videoId": "29268",
+    "seconds": 5046,
     "catalogId": "1766572"
   },
   {
@@ -1714,6 +1909,7 @@
     ],
     "night": false,
     "videoId": "29262",
+    "seconds": 5391,
     "catalogId": "1766476"
   },
   {
@@ -1729,6 +1925,8 @@
     ],
     "night": false,
     "videoId": "29981",
+    "seconds": 5069,
+    "subtitlesIt": true,
     "catalogId": "1766428"
   },
   {
@@ -1743,6 +1941,8 @@
     ],
     "night": false,
     "videoId": "29983",
+    "seconds": 5137,
+    "subtitlesIt": true,
     "catalogId": "1766427"
   },
   {
@@ -1758,6 +1958,8 @@
     ],
     "night": false,
     "videoId": "29984",
+    "seconds": 5163,
+    "subtitlesIt": true,
     "catalogId": "1766426"
   },
   {
@@ -1773,6 +1975,8 @@
     ],
     "night": false,
     "videoId": "29907",
+    "seconds": 5641,
+    "subtitlesIt": true,
     "catalogId": "1766425"
   },
   {
@@ -1786,6 +1990,8 @@
     ],
     "night": false,
     "videoId": "29902",
+    "seconds": 5141,
+    "subtitlesIt": true,
     "catalogId": "1766412"
   },
   {
@@ -1801,6 +2007,7 @@
     ],
     "night": false,
     "videoId": "29278",
+    "seconds": 5291,
     "catalogId": "1766406"
   },
   {
@@ -1815,6 +2022,7 @@
     ],
     "night": false,
     "videoId": "29280",
+    "seconds": 5252,
     "catalogId": "1766405"
   },
   {
@@ -1830,6 +2038,7 @@
     ],
     "night": false,
     "videoId": "29259",
+    "seconds": 5188,
     "catalogId": "1766403"
   },
   {
@@ -1843,6 +2052,7 @@
     ],
     "night": true,
     "videoId": "",
+    "seconds": 5141,
     "catalogId": "1766369"
   },
   {
@@ -1856,6 +2066,7 @@
     ],
     "night": false,
     "videoId": "29265",
+    "seconds": 5015,
     "catalogId": "1766364"
   },
   {
@@ -1872,6 +2083,7 @@
     ],
     "night": false,
     "videoId": "29275",
+    "seconds": 5305,
     "catalogId": "1766363"
   },
   {
@@ -1886,6 +2098,7 @@
     ],
     "night": false,
     "videoId": "29282",
+    "seconds": 5105,
     "catalogId": "1766361"
   },
   {
@@ -1900,6 +2113,8 @@
     ],
     "night": false,
     "videoId": "29917",
+    "seconds": 5488,
+    "subtitlesIt": true,
     "catalogId": "1766357"
   },
   {
@@ -1914,6 +2129,7 @@
     ],
     "night": false,
     "videoId": "29267",
+    "seconds": 5349,
     "catalogId": "1766356"
   },
   {
@@ -1928,6 +2144,7 @@
     ],
     "night": false,
     "videoId": "29270",
+    "seconds": 5285,
     "catalogId": "1766354"
   },
   {
@@ -1941,6 +2158,8 @@
     ],
     "night": false,
     "videoId": "29985",
+    "seconds": 5051,
+    "subtitlesIt": true,
     "catalogId": "1766349"
   },
   {
@@ -1955,6 +2174,8 @@
     ],
     "night": false,
     "videoId": "29990",
+    "seconds": 5108,
+    "subtitlesIt": true,
     "catalogId": "1766348"
   },
   {
@@ -1969,6 +2190,8 @@
     ],
     "night": false,
     "videoId": "29982",
+    "seconds": 5022,
+    "subtitlesIt": true,
     "catalogId": "1766347"
   },
   {
@@ -1982,6 +2205,8 @@
     ],
     "night": false,
     "videoId": "29987",
+    "seconds": 5174,
+    "subtitlesIt": true,
     "catalogId": "1766346"
   },
   {
@@ -1997,6 +2222,8 @@
     ],
     "night": false,
     "videoId": "29988",
+    "seconds": 5165,
+    "subtitlesIt": true,
     "catalogId": "1766345"
   },
   {
@@ -2010,6 +2237,8 @@
     ],
     "night": false,
     "videoId": "29986",
+    "seconds": 5145,
+    "subtitlesIt": true,
     "catalogId": "1766344"
   },
   {
@@ -2024,6 +2253,8 @@
     ],
     "night": false,
     "videoId": "29989",
+    "seconds": 5107,
+    "subtitlesIt": true,
     "catalogId": "1766342"
   },
   {
@@ -2038,6 +2269,7 @@
     ],
     "night": false,
     "videoId": "29271",
+    "seconds": 5529,
     "catalogId": "1766324"
   },
   {
@@ -2053,6 +2285,7 @@
     ],
     "night": false,
     "videoId": "29116",
+    "seconds": 5374,
     "catalogId": "1766320"
   },
   {
@@ -2067,6 +2300,7 @@
     ],
     "night": false,
     "videoId": "29175",
+    "seconds": 5189,
     "catalogId": "1766318"
   },
   {
@@ -2082,6 +2316,7 @@
     ],
     "night": true,
     "videoId": "",
+    "seconds": 5281,
     "catalogId": "1766315"
   },
   {
@@ -2096,6 +2331,7 @@
     ],
     "night": false,
     "videoId": "29119",
+    "seconds": 5084,
     "catalogId": "1766313"
   },
   {
@@ -2110,6 +2346,7 @@
     ],
     "night": false,
     "videoId": "29260",
+    "seconds": 5034,
     "catalogId": "1766310"
   },
   {
@@ -2124,6 +2361,7 @@
     ],
     "night": false,
     "videoId": "29277",
+    "seconds": 5107,
     "catalogId": "1766309"
   },
   {
@@ -2140,6 +2378,7 @@
     ],
     "night": false,
     "videoId": "29176",
+    "seconds": 5532,
     "catalogId": "1766308"
   },
   {
@@ -2153,6 +2392,7 @@
     ],
     "night": false,
     "videoId": "29173",
+    "seconds": 5340,
     "catalogId": "1766305"
   },
   {
@@ -2169,6 +2409,7 @@
     ],
     "night": false,
     "videoId": "29264",
+    "seconds": 5865,
     "catalogId": "1766251"
   },
   {
@@ -2183,6 +2424,7 @@
     ],
     "night": false,
     "videoId": "29261",
+    "seconds": 5555,
     "catalogId": "1766248"
   },
   {
@@ -2197,6 +2439,7 @@
     ],
     "night": false,
     "videoId": "29258",
+    "seconds": 5193,
     "catalogId": "1766246"
   },
   {
@@ -2212,6 +2455,7 @@
     ],
     "night": false,
     "videoId": "29130",
+    "seconds": 5295,
     "catalogId": "1766242"
   },
   {
@@ -2227,6 +2471,7 @@
     ],
     "night": false,
     "videoId": "29184",
+    "seconds": 4879,
     "catalogId": "1766241"
   },
   {
@@ -2242,6 +2487,7 @@
     ],
     "night": false,
     "videoId": "29181",
+    "seconds": 4891,
     "catalogId": "1766239"
   },
   {
@@ -2257,6 +2503,7 @@
     ],
     "night": false,
     "videoId": "29114",
+    "seconds": 5404,
     "catalogId": "1766218"
   },
   {
@@ -2270,6 +2517,7 @@
     ],
     "night": false,
     "videoId": "29257",
+    "seconds": 5409,
     "catalogId": "1766217"
   },
   {
@@ -2283,6 +2531,7 @@
     ],
     "night": false,
     "videoId": "29174",
+    "seconds": 5173,
     "catalogId": "1766215"
   },
   {
@@ -2296,6 +2545,7 @@
     ],
     "night": false,
     "videoId": "29129",
+    "seconds": 5888,
     "catalogId": "1766213"
   },
   {
@@ -2310,6 +2560,7 @@
     ],
     "night": false,
     "videoId": "29133",
+    "seconds": 5237,
     "catalogId": "1766150"
   },
   {
@@ -2323,6 +2574,7 @@
     ],
     "night": false,
     "videoId": "29134",
+    "seconds": 5257,
     "catalogId": "1766146"
   },
   {
@@ -2338,6 +2590,7 @@
     ],
     "night": false,
     "videoId": "11848",
+    "seconds": 5198,
     "catalogId": "1671343"
   },
   {
@@ -2352,6 +2605,7 @@
     ],
     "night": false,
     "videoId": "11846",
+    "seconds": 5203,
     "catalogId": "1671342"
   },
   {
@@ -2365,6 +2619,7 @@
     ],
     "night": false,
     "videoId": "11845",
+    "seconds": 5029,
     "catalogId": "1671341"
   },
   {
@@ -2379,6 +2634,7 @@
     ],
     "night": false,
     "videoId": "11830",
+    "seconds": 5129,
     "catalogId": "1671311"
   },
   {
@@ -2392,6 +2648,7 @@
     ],
     "night": false,
     "videoId": "11728",
+    "seconds": 5103,
     "catalogId": "1671309"
   },
   {
@@ -2407,6 +2664,7 @@
     ],
     "night": false,
     "videoId": "11807",
+    "seconds": 5072,
     "catalogId": "1671308"
   },
   {
@@ -2420,6 +2678,7 @@
     ],
     "night": false,
     "videoId": "11809",
+    "seconds": 4996,
     "catalogId": "1671306"
   },
   {
@@ -2435,6 +2694,7 @@
     ],
     "night": false,
     "videoId": "11811",
+    "seconds": 4923,
     "catalogId": "1671305"
   },
   {
@@ -2449,6 +2709,7 @@
     ],
     "night": false,
     "videoId": "11812",
+    "seconds": 5122,
     "catalogId": "1671303"
   },
   {
@@ -2462,6 +2723,7 @@
     ],
     "night": false,
     "videoId": "11814",
+    "seconds": 4891,
     "catalogId": "1671302"
   },
   {
@@ -2475,6 +2737,7 @@
     ],
     "night": false,
     "videoId": "11820",
+    "seconds": 5238,
     "catalogId": "1671300"
   },
   {
@@ -2489,6 +2752,7 @@
     ],
     "night": false,
     "videoId": "11818",
+    "seconds": 5158,
     "catalogId": "1671299"
   },
   {
@@ -2504,6 +2768,7 @@
     ],
     "night": false,
     "videoId": "11824",
+    "seconds": 4999,
     "catalogId": "1671296"
   },
   {
@@ -2517,6 +2782,7 @@
     ],
     "night": false,
     "videoId": "11823",
+    "seconds": 5116,
     "catalogId": "1671295"
   },
   {
@@ -2530,6 +2796,7 @@
     ],
     "night": false,
     "videoId": "11826",
+    "seconds": 5041,
     "catalogId": "1671294"
   },
   {
@@ -2543,6 +2810,7 @@
     ],
     "night": false,
     "videoId": "11825",
+    "seconds": 5132,
     "catalogId": "1671293"
   },
   {
@@ -2556,6 +2824,7 @@
     ],
     "night": false,
     "videoId": "11827",
+    "seconds": 5193,
     "catalogId": "1671292"
   },
   {
@@ -2570,6 +2839,7 @@
     ],
     "night": false,
     "videoId": "10651",
+    "seconds": 5066,
     "catalogId": "1671291"
   },
   {
@@ -2583,6 +2853,7 @@
     ],
     "night": false,
     "videoId": "10661",
+    "seconds": 5166,
     "catalogId": "1671290"
   },
   {
@@ -2598,6 +2869,7 @@
     ],
     "night": false,
     "videoId": "10657",
+    "seconds": 4990,
     "catalogId": "1671289"
   },
   {
@@ -2611,6 +2883,7 @@
     ],
     "night": false,
     "videoId": "10662",
+    "seconds": 5114,
     "catalogId": "1671288"
   },
   {
@@ -2626,6 +2899,7 @@
     ],
     "night": false,
     "videoId": "10709",
+    "seconds": 4975,
     "catalogId": "1671287"
   },
   {
@@ -2639,6 +2913,7 @@
     ],
     "night": false,
     "videoId": "11759",
+    "seconds": 5058,
     "catalogId": "1671286"
   },
   {
@@ -2653,6 +2928,7 @@
     ],
     "night": false,
     "videoId": "11817",
+    "seconds": 5046,
     "catalogId": "1671285"
   },
   {
@@ -2668,6 +2944,7 @@
     ],
     "night": false,
     "videoId": "11816",
+    "seconds": 5189,
     "catalogId": "1671284"
   },
   {
@@ -2682,6 +2959,7 @@
     ],
     "night": false,
     "videoId": "11815",
+    "seconds": 5150,
     "catalogId": "1671283"
   },
   {
@@ -2696,6 +2974,8 @@
     ],
     "night": false,
     "videoId": "11750",
+    "seconds": 4780,
+    "subtitlesIt": true,
     "catalogId": "1671282"
   },
   {
@@ -2709,6 +2989,7 @@
     ],
     "night": false,
     "videoId": "11819",
+    "seconds": 5008,
     "catalogId": "1671281"
   },
   {
@@ -2722,6 +3003,7 @@
     ],
     "night": false,
     "videoId": "10714",
+    "seconds": 4976,
     "catalogId": "1671280"
   },
   {
@@ -2737,6 +3019,7 @@
     ],
     "night": false,
     "videoId": "10706",
+    "seconds": 5126,
     "catalogId": "1671278"
   },
   {
@@ -2751,6 +3034,7 @@
     ],
     "night": false,
     "videoId": "10702",
+    "seconds": 5043,
     "catalogId": "1671277"
   },
   {
@@ -2765,6 +3049,7 @@
     ],
     "night": false,
     "videoId": "10643",
+    "seconds": 5095,
     "catalogId": "1671276"
   },
   {
@@ -2780,6 +3065,7 @@
     ],
     "night": false,
     "videoId": "10644",
+    "seconds": 4959,
     "catalogId": "1671275"
   },
   {
@@ -2795,6 +3081,7 @@
     ],
     "night": false,
     "videoId": "10646",
+    "seconds": 5121,
     "catalogId": "1671274"
   },
   {
@@ -2808,6 +3095,7 @@
     ],
     "night": false,
     "videoId": "10647",
+    "seconds": 4821,
     "catalogId": "1671273"
   },
   {
@@ -2821,6 +3109,7 @@
     ],
     "night": false,
     "videoId": "11715",
+    "seconds": 5137,
     "catalogId": "1671272"
   },
   {
@@ -2834,6 +3123,7 @@
     ],
     "night": false,
     "videoId": "11714",
+    "seconds": 5282,
     "catalogId": "1671271"
   },
   {
@@ -2847,6 +3137,7 @@
     ],
     "night": false,
     "videoId": "11717",
+    "seconds": 5169,
     "catalogId": "1671270"
   },
   {
@@ -2861,6 +3152,7 @@
     ],
     "night": false,
     "videoId": "11716",
+    "seconds": 5219,
     "catalogId": "1671269"
   },
   {
@@ -2875,6 +3167,7 @@
     ],
     "night": false,
     "videoId": "11721",
+    "seconds": 5109,
     "catalogId": "1671268"
   },
   {
@@ -2888,6 +3181,7 @@
     ],
     "night": false,
     "videoId": "11722",
+    "seconds": 5270,
     "catalogId": "1671266"
   },
   {
@@ -2901,6 +3195,7 @@
     ],
     "night": false,
     "videoId": "11720",
+    "seconds": 5077,
     "catalogId": "1671265"
   },
   {
@@ -2914,6 +3209,7 @@
     ],
     "night": false,
     "videoId": "11723",
+    "seconds": 5149,
     "catalogId": "1671264"
   },
   {
@@ -2928,6 +3224,7 @@
     ],
     "night": false,
     "videoId": "11748",
+    "seconds": 5173,
     "catalogId": "1671263"
   },
   {
@@ -2941,6 +3238,7 @@
     ],
     "night": false,
     "videoId": "10665",
+    "seconds": 5094,
     "catalogId": "1671262"
   },
   {
@@ -2954,6 +3252,7 @@
     ],
     "night": false,
     "videoId": "10645",
+    "seconds": 5381,
     "catalogId": "1671260"
   },
   {
@@ -2967,6 +3266,7 @@
     ],
     "night": false,
     "videoId": "11725",
+    "seconds": 5108,
     "catalogId": "1671259"
   },
   {
@@ -2982,6 +3282,7 @@
     ],
     "night": false,
     "videoId": "11719",
+    "seconds": 4857,
     "catalogId": "1671258"
   },
   {
@@ -2995,6 +3296,7 @@
     ],
     "night": false,
     "videoId": "11726",
+    "seconds": 5092,
     "catalogId": "1671257"
   },
   {
@@ -3008,6 +3310,7 @@
     ],
     "night": false,
     "videoId": "11724",
+    "seconds": 5149,
     "catalogId": "1671256"
   },
   {
@@ -3021,6 +3324,7 @@
     ],
     "night": false,
     "videoId": "11727",
+    "seconds": 5199,
     "catalogId": "1671255"
   },
   {
@@ -3034,6 +3338,8 @@
     ],
     "night": false,
     "videoId": "10664",
+    "seconds": 5051,
+    "subtitlesIt": true,
     "catalogId": "1671254"
   },
   {
@@ -3047,6 +3353,7 @@
     ],
     "night": false,
     "videoId": "10666",
+    "seconds": 4967,
     "catalogId": "1671253"
   },
   {
@@ -3061,6 +3368,7 @@
     ],
     "night": false,
     "videoId": "11753",
+    "seconds": 5254,
     "catalogId": "1671252"
   },
   {
@@ -3076,6 +3384,7 @@
     ],
     "night": false,
     "videoId": "10650",
+    "seconds": 5207,
     "catalogId": "1671250"
   },
   {
@@ -3089,6 +3398,7 @@
     ],
     "night": false,
     "videoId": "11745",
+    "seconds": 5051,
     "catalogId": "1671249"
   },
   {
@@ -3102,6 +3412,7 @@
     ],
     "night": false,
     "videoId": "11732",
+    "seconds": 5072,
     "catalogId": "1671245"
   },
   {
@@ -3115,6 +3426,7 @@
     ],
     "night": false,
     "videoId": "11730",
+    "seconds": 5102,
     "catalogId": "1671244"
   },
   {
@@ -3130,6 +3442,7 @@
     ],
     "night": false,
     "videoId": "11734",
+    "seconds": 5183,
     "catalogId": "1671240"
   },
   {
@@ -3145,6 +3458,7 @@
     ],
     "night": false,
     "videoId": "11742",
+    "seconds": 5276,
     "catalogId": "1671239"
   },
   {
@@ -3158,6 +3472,7 @@
     ],
     "night": false,
     "videoId": "11737",
+    "seconds": 5249,
     "catalogId": "1671238"
   },
   {
@@ -3172,6 +3487,7 @@
     ],
     "night": false,
     "videoId": "11744",
+    "seconds": 5265,
     "catalogId": "1671237"
   },
   {
@@ -3185,6 +3501,7 @@
     ],
     "night": false,
     "videoId": "10652",
+    "seconds": 5097,
     "catalogId": "1671234"
   },
   {
@@ -3200,6 +3517,7 @@
     ],
     "night": false,
     "videoId": "10654",
+    "seconds": 5095,
     "catalogId": "1671233"
   },
   {
@@ -3214,6 +3532,7 @@
     ],
     "night": false,
     "videoId": "10653",
+    "seconds": 5186,
     "catalogId": "1671232"
   },
   {
@@ -3228,6 +3547,7 @@
     ],
     "night": false,
     "videoId": "10655",
+    "seconds": 5002,
     "catalogId": "1671231"
   },
   {
@@ -3241,6 +3561,7 @@
     ],
     "night": false,
     "videoId": "10659",
+    "seconds": 5033,
     "catalogId": "1671229"
   },
   {
@@ -3255,6 +3576,7 @@
     ],
     "night": false,
     "videoId": "10658",
+    "seconds": 5022,
     "catalogId": "1671228"
   },
   {
@@ -3268,6 +3590,7 @@
     ],
     "night": false,
     "videoId": "10660",
+    "seconds": 5084,
     "catalogId": "1671227"
   },
   {
@@ -3281,6 +3604,7 @@
     ],
     "night": false,
     "videoId": "10674",
+    "seconds": 5201,
     "catalogId": "1671226"
   },
   {
@@ -3294,6 +3618,7 @@
     ],
     "night": false,
     "videoId": "10684",
+    "seconds": 5098,
     "catalogId": "1671225"
   },
   {
@@ -3307,6 +3632,7 @@
     ],
     "night": false,
     "videoId": "10679",
+    "seconds": 5160,
     "catalogId": "1671224"
   },
   {
@@ -3320,6 +3646,7 @@
     ],
     "night": false,
     "videoId": "10686",
+    "seconds": 5143,
     "catalogId": "1671223"
   },
   {
@@ -3333,6 +3660,7 @@
     ],
     "night": false,
     "videoId": "10685",
+    "seconds": 5425,
     "catalogId": "1671222"
   },
   {
@@ -3348,6 +3676,7 @@
     ],
     "night": false,
     "videoId": "10689",
+    "seconds": 5029,
     "catalogId": "1671221"
   },
   {
@@ -3361,6 +3690,7 @@
     ],
     "night": false,
     "videoId": "10713",
+    "seconds": 5049,
     "catalogId": "1671219"
   },
   {
@@ -3376,6 +3706,7 @@
     ],
     "night": false,
     "videoId": "11756",
+    "seconds": 5176,
     "catalogId": "1671218"
   },
   {
@@ -3391,6 +3722,7 @@
     ],
     "night": false,
     "videoId": "11758",
+    "seconds": 4982,
     "catalogId": "1671217"
   },
   {
@@ -3405,6 +3737,7 @@
     ],
     "night": false,
     "videoId": "11762",
+    "seconds": 5108,
     "catalogId": "1671216"
   },
   {
@@ -3418,6 +3751,7 @@
     ],
     "night": false,
     "videoId": "11760",
+    "seconds": 5180,
     "catalogId": "1671215"
   },
   {
@@ -3431,6 +3765,7 @@
     ],
     "night": false,
     "videoId": "11764",
+    "seconds": 4711,
     "catalogId": "1671213"
   },
   {
@@ -3445,6 +3780,7 @@
     ],
     "night": false,
     "videoId": "11763",
+    "seconds": 5131,
     "catalogId": "1671212"
   },
   {
@@ -3460,6 +3796,7 @@
     ],
     "night": false,
     "videoId": "10648",
+    "seconds": 4826,
     "catalogId": "1671211"
   },
   {
@@ -3473,6 +3810,7 @@
     ],
     "night": false,
     "videoId": "11711",
+    "seconds": 4826,
     "catalogId": "1671210"
   },
   {
@@ -3486,6 +3824,7 @@
     ],
     "night": false,
     "videoId": "11712",
+    "seconds": 5079,
     "catalogId": "1671209"
   },
   {
@@ -3499,6 +3838,7 @@
     ],
     "night": false,
     "videoId": "11713",
+    "seconds": 5004,
     "catalogId": "1671208"
   },
   {
@@ -3512,6 +3852,7 @@
     ],
     "night": false,
     "videoId": "11733",
+    "seconds": 5001,
     "catalogId": "1671207"
   },
   {
@@ -3525,6 +3866,7 @@
     ],
     "night": false,
     "videoId": "11731",
+    "seconds": 5090,
     "catalogId": "1671206"
   },
   {
@@ -3538,6 +3880,7 @@
     ],
     "night": false,
     "videoId": "11740",
+    "seconds": 5181,
     "catalogId": "1671205"
   },
   {
@@ -3552,6 +3895,7 @@
     ],
     "night": false,
     "videoId": "11743",
+    "seconds": 5436,
     "catalogId": "1671202"
   },
   {
@@ -3566,6 +3910,7 @@
     ],
     "night": false,
     "videoId": "11741",
+    "seconds": 5062,
     "catalogId": "1671201"
   },
   {
@@ -3579,6 +3924,7 @@
     ],
     "night": false,
     "videoId": "11747",
+    "seconds": 5127,
     "catalogId": "1671200"
   },
   {
@@ -3592,6 +3938,7 @@
     ],
     "night": false,
     "videoId": "11746",
+    "seconds": 5051,
     "catalogId": "1671199"
   },
   {
@@ -3605,6 +3952,7 @@
     ],
     "night": false,
     "videoId": "11773",
+    "seconds": 5147,
     "catalogId": "1671198"
   },
   {
@@ -3619,6 +3967,7 @@
     ],
     "night": false,
     "videoId": "11749",
+    "seconds": 5033,
     "catalogId": "1671197"
   },
   {
@@ -3632,6 +3981,7 @@
     ],
     "night": false,
     "videoId": "11752",
+    "seconds": 5060,
     "catalogId": "1671195"
   },
   {
@@ -3646,6 +3996,7 @@
     ],
     "night": false,
     "videoId": "10633",
+    "seconds": 4970,
     "catalogId": "1671194"
   },
   {
@@ -3660,6 +4011,7 @@
     ],
     "night": false,
     "videoId": "11757",
+    "seconds": 5123,
     "catalogId": "1671166"
   },
   {

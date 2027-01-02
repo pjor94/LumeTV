@@ -45,7 +45,11 @@ internal class WedoVod(
             val item = NativeTitle(slug, type, row.getString("title"),
                 row.optInt("year").takeIf { it in 1800..2100 },
                 description = if (night) NIGHT else "Audio italiano", poster = poster(row.optString("poster")),
-                genres = row.vodGenres())
+                genres = row.vodGenres(), facts = NativeFacts(
+                    seconds = if (type == VodMediaType.MOVIE) nativeSeconds(row.optLong("seconds")) else null,
+                    languages = listOf("it"),
+                    subtitles = if (row.optBoolean("subtitlesIt")) listOf("it") else emptyList()
+                ))
             key to Entry(item, row.optString("videoId"), night)
         }.also { require(it.size == items.size && it.isNotEmpty()) }
     }
@@ -104,7 +108,10 @@ internal class WedoVod(
                         } else if (key !in known || changed) {
                             discover(type, slug, row) { complete = false }
                         } else null
-                        if (title != null) rows += title
+                        if (title != null) rows += title.copy(facts = title.facts.copy(
+                            people = row.vodLabels("director", "cast"),
+                            certificate = nativeCertificate((row.opt("rating") as? String).orEmpty())
+                        ))
                     }
                     count += block.length()
                     require(listing.getBoolean("hasMore") == (count < size))
@@ -146,9 +153,36 @@ internal class WedoVod(
             ?: row.getString("title").trim()
         if (name.isBlank()) return null
         val year = YEAR.find(page)?.groupValues?.get(1)?.toIntOrNull() ?: row.optInt("year")
+        val labels = METADATA.findAll(page).associate { it.groupValues[1] to it.groupValues[2].trim() }
+        val score = labels["Punteggio IMDB"]?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 && it <= 10 }
+        val genres = nativeLabels(labels["Genere"]).mapNotNull(::nativeGenre).take(16)
+        val movie = type == VodMediaType.MOVIE
+        val audio = if (movie) nativeLabels(AUDIO.find(page)?.groupValues?.get(1)) else emptyList()
+        val subtitles = if (movie) nativeLabels(labels["Lingue dei sottotitoli"]) else emptyList()
         return NativeTitle(slug, type, name.take(300), year.takeIf { it in 1800..2100 },
             "Audio italiano\n\n" + row.optString("description").take(1200),
-            poster(row.optString("image_placeholder")))
+            poster(row.optString("image_placeholder")), genres = genres, facts = NativeFacts(
+                seconds = if (movie) movieSeconds(page) else null,
+                languages = (listOf("it") + audio.mapNotNull(::nativeLanguage)).distinct(),
+                subtitles = subtitles.mapNotNull(::nativeLanguage).distinct(),
+                countries = nativeLabels(labels["Paese"]),
+                score = score, scoreSource = if (score != null) "IMDb" else ""
+            ))
+    }
+
+    // Only the feature's structured duration is relevant. Trailers and publication dates are unrelated.
+    private fun movieSeconds(page: String): Int? {
+        for (match in STRUCTURED.findAll(page)) {
+            val data = try { JSONObject(match.groupValues[1]) } catch (_: JSONException) { continue }
+            val features = data.optJSONArray("@graph")?.objects() ?: listOf(data)
+            val movie = features.firstOrNull { it.optString("@type") == "Movie" } ?: continue
+            val units = DURATION.matchEntire(movie.optString("duration"))?.groupValues ?: continue
+            val hours = units[1].toLongOrNull() ?: 0L
+            val minutes = units[2].toLongOrNull() ?: 0L
+            val seconds = units[3].toLongOrNull() ?: 0L
+            return nativeSeconds(hours * 3600 + minutes * 60 + seconds)
+        }
+        return null
     }
 
     private suspend fun page(slug: String): String {
@@ -284,6 +318,9 @@ internal class WedoVod(
         private val START = Regex("""<a\s+id="start-player-button"[^>]{0,500}data-video-id="(\d{1,14})"""")
         private val TITLE = Regex("""<h1 class="hero-title">([^<]+)</h1>""")
         private val YEAR = Regex("""<strong>Anno:</strong>\s*(\d{4})\s*</p>""")
+        private val METADATA = Regex("""<strong>\s*(Genere|Punteggio IMDB|Lingue dei sottotitoli|Paese):\s*</strong>([^<]{1,512})</p>""")
+        private val STRUCTURED = Regex("""(?is)<script[^>]*application/ld\+json[^>]*>(.*?)</script>""")
+        private val DURATION = Regex("""PT(?:(\d{1,2})H)?(?:(\d{1,4})M)?(?:(\d{1,5})S)?""")
         private val EPISODE_TITLE = Regex("""\bS\d+\s*:?\s*E\d+\b""", RegexOption.IGNORE_CASE)
         private val CARD = Regex("""data-season="(\d{1,4})"\s+data-episode="(\d{1,5})"\s+class="episode-card"[^>]*>\s*<div\s+class="episode-thumbnail watch-button[^"]*"[^>]*data-video-id="(\d{1,14})"""")
         private fun territory(html: String) = COUNTRY.containsMatchIn(html)

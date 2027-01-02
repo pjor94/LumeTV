@@ -15,6 +15,19 @@ internal object VideoRules {
     private const val BLOCKED="vod14.hidden"
     private const val LAYOUT="vod14.layout"
     private const val SERVICES="video.catalog.sources"
+    private const val CATALOG_ORDER = "video.catalog.order."
+    const val PERSONAL = "personal"
+
+    fun unifiedOrder(prefs: SharedPreferences, section: String): VideoOrder {
+        val saved = prefs.getString(CATALOG_ORDER + section, null)
+        return unifiedOrders.firstOrNull { it.name == saved } ?: VideoOrder.PLAYLIST
+    }
+
+    fun rememberUnifiedOrder(prefs: SharedPreferences, section: String, order: VideoOrder, search: String = "") {
+        if (search.isNotBlank() || order !in unifiedOrders) return
+        val saved = order.takeUnless { it == VideoOrder.PLAYLIST }?.name
+        prefs.edit().putString(CATALOG_ORDER + section, saved).apply()
+    }
 
     // An absent preference follows all available sources, including future additions.
     // A named subset survives temporary logouts without widening the user's filter.
@@ -32,6 +45,7 @@ internal object VideoRules {
         put("groupAliases",JSONArray(q.groupAliases)); put("savedOnly",q.savedOnly)
         put("yearFrom",q.yearFrom); put("yearTo",q.yearTo); put("unknownYear",q.unknownYear)
         put("minMinutes",q.minMinutes); put("maxMinutes",q.maxMinutes); put("maxRemainingMinutes",q.maxRemainingMinutes)
+        put("unknownDuration", q.unknownDuration)
         put("quality",q.quality); put("language",q.language); put("minRating",q.minRating)
         put("watchState",q.watchState?.name); put("person",q.person); put("personId",q.personId)
         put("collectionId",q.collectionId); put("tmdbIds",JSONArray(q.tmdbIds))
@@ -53,6 +67,7 @@ internal object VideoRules {
             groupAliases=strings(optJSONArray("groupAliases"),256),savedOnly=optBoolean("savedOnly"),
             yearFrom=number("yearFrom"),yearTo=number("yearTo"),unknownYear=optBoolean("unknownYear"),
             minMinutes=number("minMinutes"),maxMinutes=number("maxMinutes"),maxRemainingMinutes=number("maxRemainingMinutes"),
+            unknownDuration=optBoolean("unknownDuration"),
             quality=str("quality"),language=str("language"),minRating=optDouble("minRating").takeIf {it in 0.0..10.0},
             watchState=enum<VideoWatchState>("watchState"),person=str("person"),personId=number("personId"),
             collectionId=number("collectionId"),tmdbIds=List(minOf(ids?.length() ?: 0,100)) {ids!!.getInt(it)}.filter {it>0},
@@ -144,6 +159,7 @@ internal fun VideoQuery.periodLabel()=when {
 }
 
 internal fun VideoQuery.durationLabel()=when {
+    unknownDuration->"Senza durata"
     maxRemainingMinutes!=null->"Restano al massimo $maxRemainingMinutes min"
     minMinutes==null && maxMinutes==null->null
     minMinutes==null->"Entro $maxMinutes min"

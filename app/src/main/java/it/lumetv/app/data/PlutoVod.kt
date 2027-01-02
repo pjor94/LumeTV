@@ -32,6 +32,7 @@ internal class PlutoVod(
     }
 
     override suspend fun catalogGenres() = catalog.genres()
+    override suspend fun catalogFacts() = catalog.facts()
 
     private class Session(
         val servers: JSONObject, val token: String, val params: String,
@@ -97,10 +98,19 @@ internal class PlutoVod(
             val name = item.text("name").ifBlank { return@mapNotNull null }
             val covers = item.optJSONArray("covers")?.objects().orEmpty()
             fun cover(ratio: String) = covers.firstOrNull { it.optString("aspectRatio") == ratio }?.text("url")
+            val clip = item.optJSONObject("clip")
+            val genres = (listOfNotNull(nativeGenre(item.text("genre"))) + item.vodGenres()).distinct().take(16)
             NativeTitle(id, type, name.take(300),
-                item.optJSONObject("clip")?.text("originalReleaseDate")?.take(4)?.toIntOrNull(),
+                clip?.text("originalReleaseDate")?.take(4)?.toIntOrNull(),
                 item.text("description").take(1500), image(cover("347:500")),
-                image(cover("16:9") ?: item.optJSONObject("featuredImage")?.text("path")), item.vodGenres())
+                image(cover("16:9") ?: item.optJSONObject("featuredImage")?.text("path")), genres,
+                facts = NativeFacts(
+                    // "duration" also includes the time allocated to ad breaks.
+                    seconds = if (type == VodMediaType.MOVIE)
+                        nativeSeconds(item.optLong("originalContentDuration") / 1000L) else null,
+                    people = clip?.vodLabels("directors", "actors").orEmpty(),
+                    certificate = nativeCertificate(item.text("rating"))
+                ))
         }
         val total = json.optInt("totalItemsCount", -1)
         val expected = if (total < 0) 0 else (total - (page - 1) * 100).coerceIn(0, 100)

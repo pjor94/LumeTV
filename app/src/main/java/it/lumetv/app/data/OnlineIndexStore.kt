@@ -2,6 +2,7 @@
 package it.lumetv.app.data
 
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
@@ -10,6 +11,8 @@ import it.lumetv.core.VodMediaType
 import it.lumetv.core.VodTitleMatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 private val artworkDomains = listOf("image.tmdb.org", "pluto.tv", "plutotv.net", "rakuten.tv", "wuaki.tv",
@@ -17,17 +20,17 @@ private val artworkDomains = listOf("image.tmdb.org", "pluto.tv", "plutotv.net",
 
 internal fun allowedOnlineArtwork(url: HttpUrl) = url.isHttps && url.port == 443 &&
     url.username.isEmpty() && url.password.isEmpty() &&
-    (url.host == "cdn-images.watch4.com" || url.host in NexoVod.ARTWORK_HOSTS ||
+    (url.host == "images.justwatch.com" || url.host == "cdn-images.watch4.com" || url.host in NexoVod.ARTWORK_HOSTS ||
         artworkDomains.any { url.host == it || url.host.endsWith(".$it") })
 
-internal data class OnlineIndexStamp(val updated: Long, val count: Int)
+internal data class OnlineIndexStamp(val updated: Long, val count: Int, val legacy: Boolean = false)
 
 /**
  * Disposable index of public catalogue fields. The caller supplies the currently accessible
  * services on every read. A service's library and editorial collections refresh independently.
  */
 internal class OnlineIndexStore(context: Context, private val now: () -> Long = System::currentTimeMillis) :
-    SQLiteOpenHelper(context.applicationContext, File(context.noBackupFilesDir, FILE_NAME).path, null, 1) {
+    SQLiteOpenHelper(context.applicationContext, File(context.noBackupFilesDir, FILE_NAME).path, null, 2) {
 
     companion object {
         const val FILE_NAME = "online-catalog.sqlite"
@@ -47,11 +50,58 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
         }
 
         // Preserve punctuation and accents when matching editions. Only search uses fuzzy folding.
-        private fun identity(type: VodMediaType, title: String, year: Int?) = year?.takeIf { it in 1800..2100 }?.let {
+        fun identity(type: VodMediaType, title: String, year: Int?) = year?.takeIf { it in 1800..2100 }?.let {
             "${type.name}/$it/" + title.trim().lowercase().replace(spaces, " ")
         }
 
         private fun placeholders(count: Int) = List(count) { "?" }.joinToString(",")
+
+        private fun field(value: String) = value.trim().takeIf {
+            it.length in 1..120 && it.none(Char::isISOControl) && !privateText.containsMatchIn(it) && '@' !in it
+        }
+
+        private fun fields(values: List<String>) = values.asSequence().mapNotNull(::field)
+            .distinctBy { it.lowercase() }.take(32).toList()
+
+        // Keep indexed numerics separate so a sorted grid never has to decode the detail JSON.
+        private fun encode(facts: NativeFacts, people: List<String>) = JSONObject().apply {
+            fun add(key: String, values: List<String>) {
+                if (values.isNotEmpty()) put(key, JSONArray(values))
+            }
+            add("people", people)
+            add("countries", fields(facts.countries))
+            add("languages", fields(facts.languages))
+            add("subtitles", fields(facts.subtitles))
+            field(facts.certificate)?.let { put("certificate", it) }
+            val source = field(facts.scoreSource)
+            if (source != null && facts.score != null && facts.score in 0.0..10.0) {
+                put("source", source)
+                put("score", facts.score)
+                facts.votes?.takeIf { it >= 0 }?.let { put("votes", it) }
+            }
+        }.takeIf { it.length() != 0 }?.toString()
+
+        private fun decode(json: String?, seconds: Int?, start: Int?): NativeFacts {
+            val data = json?.let { runCatching { JSONObject(it) }.getOrNull() }
+                ?: return NativeFacts(seconds = seconds, startYear = start)
+            fun values(key: String): List<String> {
+                val items = data.optJSONArray(key) ?: return emptyList()
+                return (0 until minOf(32, items.length())).map { items.optString(it) }
+            }
+            return NativeFacts(seconds = seconds, startYear = start, people = values("people"),
+                countries = values("countries"), languages = values("languages"), subtitles = values("subtitles"),
+                certificate = data.optString("certificate"), score = data.optDouble("score").takeIf { it in 0.0..10.0 },
+                scoreSource = data.optString("source"), votes = data.optInt("votes", -1).takeIf { it >= 0 })
+        }
+
+        private const val NATIVE_COLUMNS = "native_id,kind,title,year,description,poster,backdrop,genres,expires,seconds,start_year,facts"
+        private fun Cursor.native() = NativeTitle(
+            getString(0), VodMediaType.valueOf(getString(1)), getString(2),
+            if (isNull(3)) null else getInt(3), getString(4), getString(5), getString(6),
+            genres = getString(7).split(SEPARATOR).filter(String::isNotEmpty),
+            expiresAt = getLong(8).takeUnless { it == Long.MAX_VALUE },
+            facts = decode(getString(11), getInt(9).takeIf { it > 0 }, getInt(10).takeIf { it > 0 })
+        )
     }
 
     init { setWriteAheadLoggingEnabled(true) }
@@ -61,6 +111,7 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE snapshots(
             source TEXT NOT NULL, shelf TEXT NOT NULL, updated INTEGER NOT NULL, count INTEGER NOT NULL,
+            legacy INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(source,shelf)) WITHOUT ROWID""")
         db.execSQL("""CREATE TABLE titles(
             source TEXT NOT NULL, shelf TEXT NOT NULL, position INTEGER NOT NULL,
@@ -68,26 +119,30 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
             description TEXT NOT NULL, poster TEXT NOT NULL, backdrop TEXT NOT NULL,
             search_key TEXT NOT NULL, genres TEXT NOT NULL, genre_keys TEXT NOT NULL,
             expires INTEGER NOT NULL, identity TEXT, fingerprint TEXT,
+            seconds INTEGER, start_year INTEGER, facts TEXT,
             PRIMARY KEY(source,shelf,position)) WITHOUT ROWID""")
         db.execSQL("CREATE INDEX editions ON titles(identity,source) WHERE shelf='' AND identity IS NOT NULL")
         db.execSQL("CREATE INDEX metadata ON titles(fingerprint,source) WHERE shelf='' AND fingerprint IS NOT NULL")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS snapshots")
-        db.execSQL("DROP TABLE IF EXISTS titles")
-        onCreate(db)
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE titles ADD COLUMN seconds INTEGER")
+            db.execSQL("ALTER TABLE titles ADD COLUMN start_year INTEGER")
+            db.execSQL("ALTER TABLE titles ADD COLUMN facts TEXT")
+            // Schedule a normal refresh even if the previous app just updated the index.
+            // A failed refresh must keep its old data and last-success timestamp available.
+            db.execSQL("ALTER TABLE snapshots ADD COLUMN legacy INTEGER NOT NULL DEFAULT 1")
+        }
     }
-
-    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = onUpgrade(db, oldVersion, newVersion)
 
     // Catalogue reads must be able to fall back to the provider when the cache is unavailable.
     private inline fun <T> cached(fallback: T, block: () -> T): T = try { block() } catch (_: SQLiteException) { fallback }
 
     fun stamp(source: OnlineSource, collection: VodCollection? = null): OnlineIndexStamp? = cached(null) {
-        readableDatabase.rawQuery("SELECT updated,count FROM snapshots WHERE source=? AND shelf=?",
+        readableDatabase.rawQuery("SELECT updated,count,legacy FROM snapshots WHERE source=? AND shelf=?",
             arrayOf(source.name, collection?.name.orEmpty())).use { c ->
-            if (c.moveToFirst()) OnlineIndexStamp(c.getLong(0), c.getInt(1)) else null
+            if (c.moveToFirst()) OnlineIndexStamp(c.getLong(0), c.getInt(1), c.getInt(2) != 0) else null
         }
     }
 
@@ -114,17 +169,18 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
             if (!validVodId(row.id) || row.title.isBlank() || privateText.containsMatchIn(row.title)) continue
             val key = row.type to row.id
             val previous = unique[key]
-            unique[key] = if (previous == null) row else previous.copy(genres = (previous.genres + row.genres).distinct())
+            unique[key] = if (previous == null) row else previous.copy(
+                genres = (previous.genres + row.genres).distinct(), facts = previous.facts.withFallback(row.facts))
         }
         if (unique.isEmpty() && (!replace || collection == null || rows.isNotEmpty())) return false
 
         val shelf = collection?.name.orEmpty()
         val scope = arrayOf(source.name, shelf)
         // Compute expensive metadata keys before taking SQLite's single writer lock.
-        val fingerprints = if (collection == null) unique.values.mapIndexed { pos, it ->
+        val fingerprints = unique.values.mapIndexed { pos, it ->
             if (pos % 128 == 0 && !stillValid()) return false
             it.fingerprint()
-        } else emptyList()
+        }
         return cached(false) {
             val db = writableDatabase
             db.beginTransactionNonExclusive()
@@ -139,7 +195,7 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
                     }
                 }
                 var next = known.size
-                db.compileStatement("INSERT INTO titles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { insert ->
+                db.compileStatement("INSERT INTO titles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { insert ->
                     for ((pos, entry) in unique.entries.withIndex()) {
                         if (pos % 128 == 0 && !stillValid()) return false
                         if (next >= MAX_ROWS) break
@@ -160,21 +216,27 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
                         insert.bindString(8, item.description.take(2000).takeUnless(privateText::containsMatchIn).orEmpty())
                         insert.bindString(9, image(item.poster))
                         insert.bindString(10, image(item.backdrop))
-                        insert.bindString(11, VodTitleMatcher.fold(title))
+                        val facts = item.facts
+                        val people = fields(facts.people)
+                        insert.bindString(11, onlineSearchKey(title, people))
                         insert.bindString(12, genres.joinToString(SEPARATOR))
                         insert.bindString(13, genres.joinToString(SEPARATOR, SEPARATOR, SEPARATOR) { it.lowercase() })
                         insert.bindLong(14, item.expiresAt ?: Long.MAX_VALUE)
                         if (collection == null) {
                             identity(item.type, title, item.year)?.let { insert.bindString(15, it) }
-                            fingerprints[pos]?.let { insert.bindString(16, it) }
                         }
+                        fingerprints[pos]?.let { insert.bindString(16, it) }
+                        facts.seconds?.takeIf { it > 0 }?.let { insert.bindLong(17, it.toLong()) }
+                        facts.startYear?.takeIf { it in 1800..2100 }?.let { insert.bindLong(18, it.toLong()) }
+                        encode(facts, people)?.let { insert.bindString(19, it) }
                         insert.executeInsert()
                         next++
                     }
                 }
                 if (!replace && next == known.size) return false
-                db.execSQL("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?)",
-                    arrayOf<Any>(source.name, shelf, if (replace) now() else old?.updated ?: 0L, next))
+                db.execSQL("INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?)",
+                    arrayOf<Any>(source.name, shelf, if (replace) now() else old?.updated ?: 0L, next,
+                        if (old?.legacy == true) 1 else 0))
                 if (!stillValid()) return false
                 db.setTransactionSuccessful()
                 true
@@ -188,7 +250,7 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
         if (stamp(source, collection) == null) return null
         val args = mutableListOf(source.name, collection?.name.orEmpty(), now().toString())
         val query = buildString {
-            append("SELECT native_id,kind,title,year,description,poster,backdrop,genres,expires FROM titles ")
+            append("SELECT $NATIVE_COLUMNS FROM titles ")
             append("WHERE source=? AND shelf=? AND expires>?")
             if (type != null) {
                 append(" AND kind=?")
@@ -206,14 +268,52 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
         }
         readableDatabase.rawQuery(query, args.toTypedArray()).use { c ->
             val rows = buildList {
-                while (size < PAGE_SIZE && c.moveToNext()) add(NativeTitle(
-                    c.getString(0), VodMediaType.valueOf(c.getString(1)), c.getString(2),
-                    if (c.isNull(3)) null else c.getInt(3), c.getString(4), c.getString(5), c.getString(6),
-                    genres = c.getString(7).split(SEPARATOR).filter(String::isNotEmpty),
-                    expiresAt = c.getLong(8).takeUnless { it == Long.MAX_VALUE }
-                ))
+                while (size < PAGE_SIZE && c.moveToNext()) add(c.native())
             }
             NativePage(rows, more = c.count > PAGE_SIZE)
+        }
+    }
+
+    /** One narrow read per explicit filter/order, independent of the number of grid pages. */
+    fun editions(sources: Set<OnlineSource>, type: VodMediaType?, collection: VodCollection?,
+                 query: VideoQuery, checkActive: () -> Unit): List<OnlineEdition> = cached(emptyList()) {
+        if (sources.isEmpty()) return emptyList()
+        val args = mutableListOf(collection?.name.orEmpty(), now().toString())
+        val kind = if (type == null) "" else " AND kind=?".also { args.add(type.name) }
+        sources.forEach { args.add(it.name) }
+        val search = if (query.text.isBlank() && query.person.isNullOrBlank()) "NULL" else "search_key"
+        readableDatabase.rawQuery("""SELECT source,native_id,kind,title,year,poster,seconds,start_year,
+            genres,fingerprint,$search FROM titles
+            WHERE shelf=? AND expires>?$kind AND source IN (${placeholders(sources.size)})
+            ORDER BY position,source""", args.toTypedArray()).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    if (size % 128 == 0) checkActive()
+                    val source = OnlineSource.valueOf(c.getString(0))
+                    val facts = NativeFacts(seconds = c.getInt(6).takeIf { it > 0 },
+                        startYear = c.getInt(7).takeIf { it > 0 })
+                    val labels = c.getString(8)
+                    val genres = if (labels.isEmpty()) emptyList() else labels.split(SEPARATOR)
+                    val title = OnlineTitle(0, VodMediaType.valueOf(c.getString(2)), c.getString(3),
+                        if (c.isNull(4)) null else c.getInt(4), "", c.getString(5), "", setOf(source),
+                        mapOf(source to c.getString(1)), facts = facts, genres = genres)
+                    add(OnlineEdition(title, c.getString(9), c.getString(10)))
+                }
+            }
+        }
+    }
+
+    /** Validate the public identity as well as the native ID, which can be reused after a refresh. */
+    fun detail(title: OnlineTitle, source: OnlineSource): NativeTitle? = cached(null) {
+        val id = title.nativeIds[source] ?: return null
+        readableDatabase.rawQuery("""SELECT $NATIVE_COLUMNS FROM titles
+            WHERE source=? AND kind=? AND native_id=? AND expires>? ORDER BY shelf""",
+            arrayOf(source.name, title.type.name, id, now().toString())).use { c ->
+            while (c.moveToNext()) {
+                val item = c.native()
+                if (item.year == title.year && item.title.equals(title.title, true)) return item
+            }
+            null
         }
     }
 

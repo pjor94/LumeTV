@@ -22,7 +22,7 @@ class WedoVodTest {
     private fun assets(name: String): String = when (name) {
         "wedotv-it.json" -> """[
             {"type":"MOVIE","slug":"uno","catalogId":"41","title":"Città nuova","year":2024,
-             "videoId":"71","poster":"$art?session=discard","genres":["Azione"]},
+             "videoId":"71","poster":"$art?session=discard","genres":["Azione"],"seconds":4972,"subtitlesIt":true},
             {"type":"MOVIE","slug":"notte","catalogId":"42","title":"Notte","videoId":"","night":true},
             {"type":"TV","slug":"serie","catalogId":"43","title":"Una serie","videoId":""}
         ]"""
@@ -98,6 +98,8 @@ class WedoVodTest {
 
     @Test fun liveCatalogJoinsVerifiedIdsAndCachesLocalSearchUntilInvalidated() = runTest {
         val http = Fake()
+        val credits = row(41, "Uno").put("cast", "Attore, Regista").put("director", "Regista").put("rating", "FSK6")
+        http.reply(listing("movies"), page(listOf(credits, row(44, "inglese"))))
         val vod = provider(http)
         val all = vod.browse(null, "", 1)
         assertTrue(all.complete)
@@ -107,6 +109,8 @@ class WedoVodTest {
         assertEquals(2024, film.year)
         assertEquals(art, film.poster)
         assertEquals(listOf("Azione"), film.genres)
+        assertEquals(NativeFacts(seconds = 4972, languages = listOf("it"), subtitles = listOf("it"),
+            people = listOf("Regista", "Attore"), certificate = "FSK6"), film.facts)
         assertTrue(film.description.contains("Trama"))
         assertEquals("serie", vod.browse(VodMediaType.TV, "", 1).items.single().id)
         assertEquals(listOf("$catalogRoot/movies/all", listing("movies"), listing("series")), http.calls)
@@ -115,6 +119,25 @@ class WedoVodTest {
         val updated = vod.browse(VodMediaType.MOVIE, "", 1).items.single()
         assertEquals("notte", updated.id)
         assertTrue(updated.description.contains("22"))
+    }
+
+    @Test fun discoveriesReuseMovieDataButNeverInferReleaseYearFromPublicationOrTrailer() = runTest {
+        val http = Fake()
+        http.reply(listing("movies"), page(listOf(row(56, "scoperta").put("rating", "Unrated"))))
+        val page = html("scoperta").replace("<p><strong>Anno:</strong> 2020 </p>", "")
+        http.reply("$catalogRoot/scoperta", page + """
+            <p><strong>Paese:</strong> US </p><p><strong>Genere:</strong> Thriller </p>
+            <p><strong>Punteggio IMDB:</strong> 6.3 </p>
+            <script type="application/ld+json">broken</script>
+            <script type="application/ld+json">{"@graph":[{"@type":"VideoObject","duration":"PT30S"},
+              {"@type":"Movie","duration":"PT1H23M35S","copyrightYear":"2025","datePublished":"2025-01-01"}]}</script>
+        """)
+        val title = provider(http).browse(VodMediaType.MOVIE, "", 1).items.single()
+        assertNull(title.year)
+        assertEquals(listOf("Thriller"), title.genres)
+        assertEquals(NativeFacts(seconds = 5015, countries = listOf("US"), languages = listOf("it"),
+            subtitles = listOf("it"), score = 6.3, scoreSource = "IMDb"), title.facts)
+        assertEquals(4, http.calls.size)
     }
 
     @Test fun discoveriesNeedAnItalianMainFeatureOrAnItalianEpisode() = runTest {
@@ -139,6 +162,7 @@ class WedoVodTest {
         assertEquals(listOf("uno", "nuovo", "nuova"), result.items.map { it.id })
         val newFilm = result.items[1]
         assertEquals("Scheda nuovo", newFilm.title)
+        assertEquals(listOf("it", "en"), newFilm.facts.languages)
         assertEquals(2020, newFilm.year)
         assertEquals(art, newFilm.poster)
         assertEquals(VodMediaType.TV, result.items.last().type)

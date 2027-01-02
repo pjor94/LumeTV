@@ -76,6 +76,16 @@ class OnlineArtworkTest {
         }
     }
 
+    @Test fun justWatchArtworkIsLimitedToTheImageHost() {
+        val image = "https://images.justwatch.com/poster/319621144/s332/fantastic-mr-fox.jpg"
+        assertEquals(image, OnlineArtwork.candidates(image, false, "").single().toString())
+        for (blocked in listOf(image.replace("https:", "http:"), image.replace("images.", "apis."),
+            image.replace("images.", "user@images."), image.replace(".com/", ".com:8443/"),
+            image.replace("justwatch.com", "justwatch.com.invalid"), image.replace("images.", "other.images."))) {
+            assertTrue(OnlineArtwork.candidates(blocked, false, "").isEmpty())
+        }
+    }
+
     @Test fun nexoArtworkRequiresAnExactHttpsHost() {
         val root = "https://nexostudios.tv.it/nexo-app/"
         val thumbnail = OnlineArtwork.candidates(root + "public/posters/film-1_23.png", false, "").single()

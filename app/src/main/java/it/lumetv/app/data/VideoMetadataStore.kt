@@ -132,6 +132,24 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
             }
         }
     }
+    /** A manual selection can point to an existing detail even before it has an online match row. */
+    @Synchronized fun selectedFacts(ids: Set<Int>): Map<Pair<String, Int>, VideoCatalogFact> = buildMap {
+        for (batch in ids.chunked(512)) {
+            val slots = batch.joinToString(",") { "?" }
+            readableDatabase.rawQuery("""SELECT kind,tmdb_id,COALESCE(catalog,payload) FROM details
+                WHERE language='it-IT' AND tmdb_id IN ($slots)""",
+                batch.map(Int::toString).toTypedArray()).use { c ->
+                while (c.moveToNext()) {
+                    val kind = c.getString(0)
+                    val id = c.getInt(1)
+                    val fact = runCatching { readFact("details/$kind/$id", kind, id, JSONObject(c.getString(2))) }
+                        .getOrNull() ?: continue
+                    put(kind to id, fact)
+                }
+            }
+        }
+    }
+
     @Synchronized fun save(input:VideoLookup,match:VideoStoredMatch,metadata:TmdbMetadata?,now:Long,valid:()->Boolean) {
         if(!valid())return
         val db=writableDatabase

@@ -48,7 +48,9 @@ class PlutoVodTest {
                 "/v4/vod/categories" -> """{"categories":[{"_id":"a","hero_carousel":true},
                     {"_id":"b"},{"_id":"c"},{"_id":"https://bad"}]}"""
                 "/v4/vod/categories/b/items" -> """{"items":[{"_id":"1","name":"Una città","type":"movie",
-                    "clip":{"originalReleaseDate":"2021-08-01"},"covers":[{"aspectRatio":"347:500",
+                    "genre":"Dramma","duration":6620000,"originalContentDuration":5901000,"rating":"14+",
+                    "clip":{"originalReleaseDate":"2021-08-01","directors":["Regista"],"actors":["Attore","Regista"]},
+                    "covers":[{"aspectRatio":"347:500",
                     "url":"https://images.pluto.tv/p.jpg?token=drop"}]},{"_id":"2","name":"Altro","type":"series"},
                     {"_id":"3","name":"Altro","type":"live"}],"totalItemsCount":3}"""
                 "/v4/vod/categories/c/items" -> """{"items":[{"_id":"1","name":"Una città","type":"movie"}]}"""
@@ -62,6 +64,8 @@ class PlutoVodTest {
         val movie = catalog.browse(VodMediaType.MOVIE, "citta UNA", 1).items.single()
         assertEquals("https://images.pluto.tv/p.jpg", movie.poster)
         assertEquals(2021, movie.year)
+        assertEquals(listOf("Dramma"), movie.genres)
+        assertEquals(NativeFacts(seconds = 5901, people = listOf("Regista", "Attore"), certificate = "14+"), movie.facts)
         assertEquals("2", catalog.browse(VodMediaType.TV, "", 1).items.single().id)
         assertEquals(3, requests)
         assertEquals(1, http.boots)
@@ -89,7 +93,8 @@ class PlutoVodTest {
             when (uri.encodedPath) {
                 "/v4/vod/categories" -> """{"categories":[{"_id":"a","name":"Cinema"},{"_id":"b","name":"Avventura"}]}"""
                 "/v4/vod/categories/a/items" -> """{"items":[$rows],"totalItemsCount":24}"""
-                "/v4/vod/categories/b/items" -> """{"items":[{"_id":"1","name":"Film 1","type":"movie"}],"totalItemsCount":1}"""
+                "/v4/vod/categories/b/items" -> """{"items":[{"_id":"1","name":"Film 1","type":"movie",
+                    "originalContentDuration":5555000}],"totalItemsCount":1}"""
                 else -> error("Unexpected category")
             }
         }
@@ -102,8 +107,10 @@ class PlutoVodTest {
         assertTrue(end.complete)
         assertEquals(first.revision, end.revision)
         assertEquals(listOf("Cinema", "Avventura"), vod.catalogGenres()[VodMediaType.MOVIE to "1"])
+        assertEquals(NativeFacts(seconds = 5555), vod.catalogFacts()[VodMediaType.MOVIE to "1"])
         vod.invalidateCatalog()
         assertTrue(vod.catalogGenres().isEmpty())
+        assertTrue(vod.catalogFacts().isEmpty())
         assertNotEquals(first.revision, vod.scanPage(null, 1).revision)
         assertEquals(1, http.boots)
     }

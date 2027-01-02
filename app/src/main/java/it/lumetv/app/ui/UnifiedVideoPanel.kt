@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.data.*
 import it.lumetv.app.ui.TvStyle.dp
+import it.lumetv.app.ui.VideoRules.PERSONAL
 import it.lumetv.app.ui.mobile.MobileStyle
 import it.lumetv.core.VodKind
 import it.lumetv.core.VodMediaType
@@ -31,7 +32,7 @@ internal class UnifiedVideoPanel(
     private val artwork: VideoArtworkRepository,
     saved: Bundle?,
     private val beforeOpen: () -> Unit,
-    private val personalHome: () -> Unit,
+    private val personalHome: (VodKind?) -> Unit,
     private val profilesMenu: () -> Unit,
     private val openTitle: (VideoEntry.Card, Boolean) -> Unit,
     private val catalog: OnlineCatalog,
@@ -56,8 +57,30 @@ internal class UnifiedVideoPanel(
     private var shortcut = restored?.getString("online_filter")?.takeIf { selection == null }
     private val filter get() = shortcut?.let { setOf(it) } ?: selection
     private val includePersonal get() = hasPersonal && filter?.contains(PERSONAL) != false
-    private var genre = restored?.getString("online_genre")
     private var keyword = restored?.getString("online_search").orEmpty()
+    private fun defaults() = VideoQuery(details = false, order =
+        if (keyword.isBlank() && tab != Tab.CONTINUE) VideoRules.unifiedOrder(profiles.prefs, tab.name)
+        else VideoOrder.PLAYLIST)
+    private var options = restored?.getString("online_options")?.let {
+        runCatching { VideoRules.decode(org.json.JSONObject(it)) }.getOrNull()
+    } ?: defaults().copy(genre = restored?.getString("online_genre"))
+    private val custom get() = options.order != VideoOrder.PLAYLIST || options.hasUnifiedFilters
+    private val kind get() = when (tab.media) {
+        VodMediaType.MOVIE -> VodKind.MOVIE
+        VodMediaType.TV -> VodKind.EPISODE
+        null -> null
+    }
+    private fun query() = options.copy(
+        text = keyword, kind = kind, documentaries = tab == Tab.DOCS,
+        collapseSeries = tab != Tab.CONTINUE, unified = true, details = false,
+        shelf = when (tab) {
+            Tab.CONTINUE -> VideoShelf.CONTINUE
+            Tab.RECENT -> VideoShelf.ADDED
+            Tab.SAVED -> VideoShelf.SAVED
+            else -> VideoShelf.ALL
+        }
+    )
+    private var openJob: Job? = null
     private data class Anchor(val index: Int, val key: String?, val top: Int, val focused: Boolean)
     private var target = restored?.takeIf { it.containsKey("online_position") }?.let {
         Anchor(it.getInt("online_position"), it.getString("online_key"), it.getInt("online_top"), it.getBoolean("online_focus"))
@@ -76,7 +99,8 @@ internal class UnifiedVideoPanel(
         var moreLocal = false
         var moreRemote = false
         var sparse = 0
-        var matchedGenre = emptyList<OnlineTitle>()
+        var ordered: OrderedVideoPages? = null
+        var coverage: String? = null
         val more get() = moreLocal || moreRemote
     }
     private var pages = Pages()
@@ -85,7 +109,8 @@ internal class UnifiedVideoPanel(
     private var checkPosted = false
     private var partial: UnifiedTitles? = null
     private var snapshot: List<Any?>? = null
-    private val home get() = tab == Tab.ALL && keyword.isBlank() && filter == null && genre == null
+    private val home get() = tab == Tab.ALL && keyword.isBlank() && filter == null && !custom
+    private var factsVersion = repository.videoMetadata.catalogVersion
     private fun inputs() = listOf(availableServices(), profiles.active.value, repository.videoSources.value,
         repository.videoCatalogVersion.value, if (tab == Tab.SAVED) profiles.version.value else null,
         if (tab == Tab.SAVED) repository.videoFavoritesVersion.value else null,
@@ -223,9 +248,14 @@ internal class UnifiedVideoPanel(
     private val services = action("Servizi", "online_settings", ::pickServices)
     private val other = action("Profili", "online_profiles") {
         if (hasPersonal) menu.choices("Video", listOf("Le mie liste", "Profili")) {
-            if (it == 0) personalHome() else profilesMenu()
+            if (it == 0) personalHome(kind) else profilesMenu()
         } else profilesMenu()
     }
+    private val sort = action("Ordina", "online_sort") {
+        hideKeyboard()
+        if (canEdit()) menu.unifiedOrder(options, ::applyOptions)
+    }
+    private val refine = action("Filtri", "online_filters", ::pickFilters)
     private val retry = action("Riprova", "online_retry") {
         if (!loading) {
             if (pages.unavailable.isNotEmpty()) catalog.requestRefresh(force = true)
@@ -248,9 +278,9 @@ internal class UnifiedVideoPanel(
         view.addView(search, LinearLayout.LayoutParams(-1, -2))
         for (choice in Tab.entries) {
             val button = action(choice.label, "online_tab_" + choice.name) {
-                if (choice != tab || genre != null) {
+                if (choice != tab || options.hasUnifiedFilters) {
                     tab = choice
-                    genre = null
+                    options = defaults()
                     reload()
                 } else grid.scrollToPosition(0)
             }
@@ -264,6 +294,8 @@ internal class UnifiedVideoPanel(
         val info = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         info.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
         info.addView(retry, buttonParams())
+        info.addView(sort, buttonParams())
+        info.addView(refine, buttonParams())
         view.addView(info, LinearLayout.LayoutParams(-1, -2))
         view.addView(message, LinearLayout.LayoutParams(-1, -2))
         view.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -302,12 +334,55 @@ internal class UnifiedVideoPanel(
             setPadding(pad, 0, pad, 0)
         }
 
+    private fun canEdit() = active && !profiles.active.value.kids && profileId == profiles.active.value.id
+
+    private fun applyOptions(updated: VideoQuery) {
+        if (!canEdit() || updated == options) return
+        if (options.order != updated.order)
+            VideoRules.rememberUnifiedOrder(profiles.prefs, tab.name, updated.order, keyword)
+        options = updated
+        reload()
+    }
+
+    private fun pickFilters() {
+        if (!canEdit()) return
+        hideKeyboard()
+        menu.unifiedFilters(options, ::filterGenres, ::applyOptions)
+    }
+
+    private suspend fun filterGenres(): List<String> = coroutineScope {
+        val services = selectedServices()
+        val local = async {
+            if (!includePersonal) emptyList() else optional {
+                repository.videoCategories(VideoQuery(details = false, kind = kind), genres = true)
+            }.orEmpty().map { it.name }
+        }
+        val indexed = optional { catalog.genres(services, repository.videoMetadata) }.orEmpty()
+        val category = VideoCategoryOrder(activity, genres = true)
+        (local.await() + indexed).filterNot { category.hidden(it) }
+            .distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+    }
+
     private fun controls() {
         val kids = profiles.active.value.kids
         other.text = if (hasPersonal) "Altro" else "Profili"
         find.text = if (search.visibility == View.VISIBLE) "Chiudi" else "Cerca"
         listOf(find, services, filters, status, grid).forEach { it.visibility = if (kids) View.GONE else View.VISIBLE }
         if (kids) search.visibility = View.GONE
+        fun tool(button: TextView, on: Boolean, label: String) {
+            button.visibility = if (kids || tab == Tab.CONTINUE) View.GONE else View.VISIBLE
+            button.contentDescription = if (on) "${button.text}, $label" else button.text
+            if (mobile) {
+                button.isSelected = on
+                button.background = MobileStyle.ripple(activity, on)
+                button.setTextColor(if (on) TvStyle.accent else TvStyle.white)
+            } else TvStyle.setButtonSelected(button, on)
+        }
+        adapter.showYear = options.filtersYear || options.order == VideoOrder.YEAR_ASC || options.order == VideoOrder.YEAR_DESC
+        adapter.showDuration = options.order == VideoOrder.DURATION_ASC || options.order == VideoOrder.DURATION_DESC ||
+            options.minMinutes != null || options.maxMinutes != null || options.unknownDuration
+        tool(sort, options.order != VideoOrder.PLAYLIST, options.order.unifiedLabel())
+        tool(refine, options.hasUnifiedFilters, options.unifiedSummary)
         val selected = selectedLabels()
         val filtered = filter != null
         adapter.filteredSource = if (filtered && !includePersonal) selected.singleOrNull() else null
@@ -348,6 +423,11 @@ internal class UnifiedVideoPanel(
             VideoRules.setServices(prefs, picked)
             selection = picked
             shortcut = null
+            if (picked == setOf(PERSONAL) && hasPersonal) {
+                pending = true
+                personalHome(kind)
+                return@services
+            }
             if (changed) reload()
             if (!mobile) services.requestFocus()
         }
@@ -377,7 +457,9 @@ internal class UnifiedVideoPanel(
     private fun edit() {
         val text = search.text.toString().trim()
         if (text == keyword) return
+        val entering = keyword.isBlank()
         keyword = text
+        if (entering || text.isBlank()) options = options.copy(order = defaults().order)
         reload(debounce = text.isNotEmpty())
     }
 
@@ -386,8 +468,8 @@ internal class UnifiedVideoPanel(
         target = null
         tab = Tab.ALL
         shortcut = null
-        genre = null
         keyword = text.trim().take(200)
+        options = defaults()
         search.visibility = View.VISIBLE
         search.setText(keyword)
         search.setSelection(search.length())
@@ -406,13 +488,26 @@ internal class UnifiedVideoPanel(
         if (profiles.active.value.kids || !active) return
         hideKeyboard()
         when (entry) {
-            is VideoEntry.Card -> openTitle(entry, false)
+            is VideoEntry.Card -> {
+                val online = entry.online
+                if (!custom || online == null) openTitle(entry, false)
+                else {
+                    val visit = profiles.selection
+                    openJob?.cancel()
+                    openJob = scope.launch {
+                        val full = optional { catalog.hydrate(online) } ?: online
+                        if (canEdit() && profiles.selection == visit && full.sources.all(settings::active))
+                            openTitle(entry.copy(online = full), false)
+                    }
+                }
+            }
             is VideoEntry.Featured -> openTitle(entry.card, true)
             is VideoEntry.Shelf, is VideoEntry.Shortcuts -> Unit
             is VideoEntry.Heading -> {
+                if (entry.source == PERSONAL && hasPersonal) return personalHome(kind)
                 tab = Tab.entries.firstOrNull { it.name == entry.destination } ?: Tab.ALL
                 shortcut = entry.source
-                genre = entry.genre
+                options = defaults().copy(genre = entry.genre)
                 reload()
                 if (!mobile) buttons[tab]?.requestFocus()
             }
@@ -428,15 +523,17 @@ internal class UnifiedVideoPanel(
             selection = VideoRules.services(profiles.prefs)
             shortcut = null
             tab = Tab.ALL
-            genre = null
             target = null
             keyword = ""
+            options = defaults()
             search.setText("")
             search.visibility = View.GONE
             hideKeyboard()
         }
         controls()
         snapshot = inputs()
+        factsVersion = repository.videoMetadata.catalogVersion
+        openJob?.cancel()
         request?.cancel()
         updateJob?.cancel()
         if (!restore) target = null
@@ -546,18 +643,14 @@ internal class UnifiedVideoPanel(
         }
 
     /** Use existing matches across the local index. Browsing never requests new TMDB details. */
-    private suspend fun cachedTitles(
-        genre: String? = null,
-        eligible: (OnlineTitle) -> Boolean = { true }
-    ): Map<OnlineTitle, TmdbMetadata> = withContext(Dispatchers.IO) {
+    private suspend fun cachedTitles(): Map<OnlineTitle, TmdbMetadata> = withContext(Dispatchers.IO) {
         if (!repository.videoMetadata.enabled) return@withContext emptyMap()
         val known = optional { catalog.matchedTitles(repository.videoMetadata) }.orEmpty()
         val results = linkedMapOf<OnlineTitle, TmdbMetadata>()
-        for (title in if (genre == null) known.takeLast(64) else known) {
+        for (title in known.takeLast(64)) {
             ensureActive()
-            if (!eligible(title)) continue
             val info = optional { repository.videoMetadata.cached(title) } ?: continue
-            if (genre == null || info.genres.any { it.equals(genre, true) }) results[title] = info
+            results[title] = info
         }
         results
     }
@@ -802,7 +895,7 @@ internal class UnifiedVideoPanel(
             if (initial || replace) indexedVersion = version
             if (replace) {
                 if (grid.hasFocus() || manager.findFirstVisibleItemPosition() > 0) {
-                    data.titles.keepOrderOf(pages.titles)
+                    if (!custom) data.titles.keepOrderOf(pages.titles)
                     target = target ?: anchor()
                 }
                 pages = data
@@ -835,29 +928,14 @@ internal class UnifiedVideoPanel(
         val services = selectedServices()
         val text = keyword
         val selected = tab
-        val selectedGenre = genre
+        if (custom) return@coroutineScope readOrdered(data, services)
         val readLocal = includePersonal && (number == 1 || data.moreLocal)
         val remoteEnabled = services.isNotEmpty() && (number == 1 || data.moreRemote)
         val words = VodTitleMatcher.fold(text).split(' ').filter(String::isNotEmpty)
         fun accepts(item: OnlineTitle) = words.all { it in VodTitleMatcher.fold(item.title) }
         val local = async {
             if (!readLocal) return@async VideoPage(emptyList(), 0)
-            val kind = when (selected.media) {
-                VodMediaType.MOVIE -> VodKind.MOVIE
-                VodMediaType.TV -> VodKind.EPISODE
-                else -> null
-            }
-            val shelf = when (selected) {
-                Tab.CONTINUE -> VideoShelf.CONTINUE
-                Tab.RECENT -> VideoShelf.ADDED
-                Tab.SAVED -> VideoShelf.SAVED
-                else -> VideoShelf.ALL
-            }
-            optional {
-                repository.videos(VideoQuery(text = text, kind = kind, shelf = shelf, genre = selectedGenre,
-                    documentaries = selected == Tab.DOCS, collapseSeries = shelf != VideoShelf.CONTINUE,
-                    offset = (number - 1) * SIZE, limit = SIZE, details = false))
-            }
+            optional { repository.videos(query().copy(offset = (number - 1) * SIZE, limit = SIZE)) }
         }
         var locals = emptyList<VideoItem>()
         var available = emptyList<OnlineTitle>()
@@ -882,15 +960,6 @@ internal class UnifiedVideoPanel(
         val remote = async {
             when {
                 !remoteEnabled || selected == Tab.CONTINUE -> OnlinePage(emptyList(), false, emptySet())
-                selectedGenre != null -> {
-                    val indexed = catalog.byGenre(services, selectedGenre, text, number)
-                    if (number == 1) data.matchedGenre = cachedTitles(selectedGenre) { item ->
-                        item.sources.all { it in services } && accepts(item)
-                    }.keys.toList()
-                    val extra = data.matchedGenre
-                    OnlinePage(indexed.items + extra.drop((number - 1) * SIZE).take(SIZE),
-                        indexed.more || number * SIZE < extra.size, indexed.failed)
-                }
                 selected == Tab.SAVED -> {
                     val saved = withContext(Dispatchers.Default) { OnlineFavorites.list(activity) }
                     val matches = saved.mapNotNull { item ->
@@ -931,24 +1000,74 @@ internal class UnifiedVideoPanel(
         data.number = number
     }
 
+    /** Both selections are local. Read ranked service rows once per query, and playlist
+     * windows only as we consume them. Commit the cursor after all cancellable work. */
+    private suspend fun readOrdered(data: Pages, services: Set<OnlineSource>) {
+        val q = query()
+        val cursor = data.ordered ?: run {
+            val collection = when (tab) {
+                Tab.DOCS -> VodCollection.DOCUMENTARIES
+                Tab.RECENT -> VodCollection.RECENT
+                else -> null
+            }
+            val result = if (services.isEmpty()) emptyList() else optional {
+                val saved = if (tab == Tab.SAVED) withContext(Dispatchers.IO) { OnlineFavorites.list(activity) } else null
+                catalog.ordered(services, q, collection, repository.videoMetadata, saved)
+            }
+            if (result == null) data.unavailable += services
+            else {
+                if (tab != Tab.SAVED) data.unavailable += catalog.incomplete(services, collection)
+                // Report exact coverage only for a complete service selection. Counting a
+                // mixed library would require reading and matching every personal title.
+                if (!includePersonal && result.isNotEmpty()) data.coverage = when (q.order) {
+                    VideoOrder.YEAR_ASC, VideoOrder.YEAR_DESC ->
+                        "${result.count { it.catalogYear != null }}/${result.size} con anno"
+                    VideoOrder.DURATION_ASC, VideoOrder.DURATION_DESC ->
+                        "${result.count { it.catalogDuration > 0 }}/${result.size} con durata"
+                    else -> null
+                }
+            }
+            OrderedVideoPages(q.order, result.orEmpty(), if (!includePersonal) null else { offset, limit ->
+                optional { repository.videos(q.copy(offset = offset, limit = limit)) }
+            })
+        }
+        val batch = cursor.next(SIZE * 2)
+        val cards = groupUndated(batch.cards) { item -> optional { repository.videoArtwork(item, false)?.url } }
+        currentCoroutineContext().ensureActive()
+        val before = data.titles.values.size
+        cards.forEach { data.titles.add(it) }
+        data.ordered = batch.cursor
+        data.moreLocal = batch.cursor.moreLocal
+        data.moreRemote = batch.cursor.moreRemote
+        if (batch.failed) data.localUnavailable = true
+        val size = data.titles.values.size
+        if (data.firstBatch == 0) data.firstBatch = size
+        data.sparse = if (size == before && data.more) data.sparse + 1 else 0
+        data.number++
+    }
+
     private fun showStatus() {
         val stalled = pages.sparse >= MAX_SPARSE
-        val incomplete = pages.incomplete || stalled
         val services = selectedServices()
-        retry.visibility = if (incomplete) View.VISIBLE else View.GONE
+        retry.visibility = if (pages.incomplete || stalled) View.VISIBLE else View.GONE
         status.text = when {
             pages.localUnavailable -> "Dati incompleti · Le mie liste"
             pages.unavailable.isNotEmpty() -> "Dati incompleti · " + pages.unavailable.joinToString { it.label }
             stalled -> "Il servizio non ha restituito altri titoli."
-            filter != null -> (listOfNotNull(genre) + selectedLabels()).joinToString(" · ")
-            genre != null -> genre
+            custom -> listOfNotNull(
+                options.order.takeUnless { it == VideoOrder.PLAYLIST }?.unifiedLabel(),
+                options.unifiedSummary.takeIf { options.hasUnifiedFilters },
+                pages.coverage?.takeUnless { indexing() },
+                selectedLabels().joinToString().takeIf { filter != null }
+            ).joinToString(" · ")
+            filter != null -> selectedLabels().joinToString(" · ")
             tab == Tab.CONTINUE -> "Posizioni salvate in questo profilo"
             tab == Tab.SAVED -> "Preferiti del profilo"
             !hasPersonal -> "Tutte le fonti"
             services.size == 1 -> "Le mie liste e " + services.first().label
             else -> "Le mie liste e ${services.size} servizi"
         }
-        status.visibility = if (home && !incomplete || status.text.isBlank()) View.GONE else View.VISIBLE
+        status.visibility = if (status.text.isBlank()) View.INVISIBLE else View.VISIBLE
         val empty = pages.titles.values.isEmpty() && (!home || previews.values.all { it.isEmpty() } && documentaries.isEmpty())
         message.visibility = if (empty) View.VISIBLE else View.GONE
         if (empty) message.text = when {
@@ -970,7 +1089,7 @@ internal class UnifiedVideoPanel(
         out.putString("online_tab", tab.name)
         out.putString("online_profile", profileId)
         out.putString("online_filter", shortcut)
-        out.putString("online_genre", genre)
+        out.putString("online_options", VideoRules.encode(options).toString())
         out.putString("online_search", keyword)
         (target ?: anchor())?.let {
             out.putInt("online_position", it.index)
@@ -983,8 +1102,12 @@ internal class UnifiedVideoPanel(
     fun back(): Boolean {
         when {
             search.visibility == View.VISIBLE -> toggleSearch()
-            shortcut != null || genre != null -> { shortcut = null; genre = null; reload() }
-            tab != Tab.ALL -> { tab = Tab.ALL; reload() }
+            shortcut != null || options.hasUnifiedFilters -> {
+                shortcut = null
+                options = defaults()
+                reload()
+            }
+            tab != Tab.ALL -> { tab = Tab.ALL; options = defaults(); reload() }
             else -> return false
         }
         return true
@@ -993,6 +1116,10 @@ internal class UnifiedVideoPanel(
     fun refresh() {
         if (!active) return
         if (inputs() != snapshot) return reload()
+        if (custom && factsVersion != repository.videoMetadata.catalogVersion) {
+            target = target ?: anchor()
+            return reload(restore = true)
+        }
         if (positionsVersion != history.version.value) {
             positionsVersion = history.version.value
             pages.titles.updatePositions(repository::videoPositions)
@@ -1003,6 +1130,7 @@ internal class UnifiedVideoPanel(
     }
     fun pause() {
         active = false
+        openJob?.cancel()
         discoveryJob?.cancel()
         docsJob?.cancel()
         previewJob?.cancel()
@@ -1038,7 +1166,6 @@ internal class UnifiedVideoPanel(
     }
 
     companion object {
-        private const val PERSONAL = "personal"
         private const val SIZE = 18
         // Sparse searches may cross several empty pages. Bound auto-retries on broken feeds.
         private const val MAX_SPARSE = 8

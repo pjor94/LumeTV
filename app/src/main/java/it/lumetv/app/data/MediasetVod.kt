@@ -39,7 +39,9 @@ internal class MediasetVod(
         const val FREE = "{channelsRights}{MediasetPlay_AVOD}"
         const val FULL = "$FREE,{editorialType}{Full Episode}"
         const val INDEX_FIELDS = "id,guid,title,year,:channelsRights"
-        const val FIELDS = "$INDEX_FIELDS,description,thumbnails"
+        const val FIELDS = "$INDEX_FIELDS,description,thumbnails,:genres,:countryProduction,ratings"
+        // The series feed rejects the fields specific to programmes.
+        fun catalogFields(movie: Boolean) = if (movie) "$FIELDS,:duration,languages" else FIELDS
         const val SCAN_SIZE = 100
         const val UNAVAILABLE = "Mediaset Infinity non è disponibile. Riprova tra poco."
         const val EXPIRED = "Accesso Mediaset Infinity scaduto. Collega di nuovo il tuo account."
@@ -208,8 +210,17 @@ internal class MediasetVod(
     private fun JSONObject.title(type: VodMediaType): NativeTitle? {
         val id = if (type == VodMediaType.MOVIE) text("guid").takeIf { it.matches(ID) } else numberId("id")
         if (id == null || text("title").isEmpty()) return null
+        val movie = type == VodMediaType.MOVIE
+        val certificate = optJSONArray("ratings")?.objects()?.firstOrNull { it.text("scheme") == "urn.ita" }
         return NativeTitle(id, type, text("title").take(300), optInt("year").takeIf { it in 1800..2099 }, text("description").take(1500),
-            art("image_vertical-264x396"), art("image_keyframe_poster-1280x720"), vodGenres())
+            art("image_vertical-264x396"), art("image_keyframe_poster-1280x720"),
+            (vodGenres("mediasetprogram\$genres") + vodGenres()).distinct().take(16),
+            facts = NativeFacts(
+                seconds = if (movie) nativeSeconds(optLong("mediasetprogram\$duration")) else null,
+                countries = vodLabels("mediasetprogram\$countryProduction"),
+                languages = if (movie) vodLanguages("languages") else emptyList(),
+                certificate = nativeCertificate(certificate?.text("rating").orEmpty())
+            ))
     }
 
     // MPX search distinguishes accents. Keep a short-lived index of public IDs and names only.
@@ -265,7 +276,7 @@ internal class MediasetVod(
         var complete = true
         for ((type, range) in scan.ranges) {
             val movie = type == VodMediaType.MOVIE
-            val result = feed(if (movie) "movie" else "series", FIELDS,
+            val result = feed(if (movie) "movie" else "series", catalogFields(movie),
                 tags(movie, collection == VodCollection.DOCUMENTARIES), "sort" to "title|asc", "count" to "true",
                 "range" to "${range.start}-${range.start + SCAN_SIZE - 1}")
             if (linked() !== account) throw SourceException(EXPIRED)
@@ -303,7 +314,7 @@ internal class MediasetVod(
             val kind = if (movie) "movie" else "series"
             val tags = tags(movie, documentaries)
             if (words.isEmpty()) {
-                val result = feed(kind, FIELDS, tags, "sort" to "title|asc", "count" to "true",
+                val result = feed(kind, catalogFields(movie), tags, "sort" to "title|asc", "count" to "true",
                     "range" to "${start + 1}-${start + size}")
                 val titles = result.rows.take(size).mapNotNull { it.title(category) }
                 val expected = (result.total - start).coerceIn(0, size)
@@ -319,7 +330,7 @@ internal class MediasetVod(
                 val slice = matches.drop(start).take(size)
                 if (slice.isEmpty()) continue
                 val filter = if (movie) "byGuid" else "byId"
-                val result = feed(kind, FIELDS, tags, filter to slice.joinToString("|") { it.id })
+                val result = feed(kind, catalogFields(movie), tags, filter to slice.joinToString("|") { it.id })
                 val details = result.rows.mapNotNull { it.title(category) }.associateBy { it.id }
                 if (!result.complete || slice.any { it.id !in details }) complete = false
                 items += slice.map { details[it.id] ?: it }

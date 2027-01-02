@@ -81,7 +81,8 @@ internal class RaiVod(
     }
 
     private data class Genre(val path: String, val name: String?)
-    private data class GenrePaths(val genres: List<Genre>, val complete: Boolean)
+    private data class Details(val description: String, val genres: List<String>, val facts: NativeFacts)
+    private data class GenrePaths(val genres: List<Genre>, val complete: Boolean, val featured: Map<String, Details>)
 
     // Each index owns its genre paths so concurrent browsing cannot change a collection's cursor.
     private fun index(roots: List<String>): PublicVodIndex {
@@ -101,6 +102,7 @@ internal class RaiVod(
     }
 
     override suspend fun catalogGenres() = catalog.genres()
+    override suspend fun catalogFacts() = catalog.facts()
 
     override suspend fun browse(type: VodMediaType?, query: String, page: Int): NativePage =
         catalog.browse(type, query, page)
@@ -118,7 +120,7 @@ internal class RaiVod(
             batch.map { path ->
                 async {
                     try {
-                        genreTitles(path) to null
+                        genreTitles(path, paths.featured) to null
                     } catch (e: SourceException) {
                         if (e.status in setOf(401, 403, 429, 451)) throw e
                         if (e.status == 404) PublicVodFeed(complete = false) to null else null to e
@@ -161,10 +163,31 @@ internal class RaiVod(
             }
             if (listed.isNotEmpty() && !linked) complete = false
         }
-        return GenrePaths(paths.values.take(128), complete && paths.size <= 128)
+        // A handful of featured cards carry more metadata than the same programme in a genre.
+        // Keep only their fields, never the whole section or any per-programme URLs.
+        val featured = buildMap {
+            for (slider in rows) for (item in slider.rows("contents")) {
+                if (item.text("type") == "RaiPlay Programma Item" && item.has("details")) {
+                    val path = item.text("path_id")
+                    if (path.isNotBlank()) put(path, item.details())
+                }
+            }
+        }
+        return GenrePaths(paths.values.take(128), complete && paths.size <= 128, featured)
     }
 
-    private suspend fun genreTitles(genre: Genre): PublicVodFeed {
+    private fun JSONObject.details(): Details {
+        val labels = rows("details").associate { it.text("key") to it.text("value") }
+        return Details(text("description").take(1500),
+            listOfNotNull(labels["genre"]?.let(::nativeGenre)),
+            NativeFacts(
+                startYear = labels["year"]?.toIntOrNull()?.takeIf { it in 1888..2100 },
+                countries = vodLabels("country").ifEmpty { nativeLabels(labels["country"]) },
+                certificate = nativeCertificate(labels["parental_control"].orEmpty())
+            ))
+    }
+
+    private suspend fun genreTitles(genre: Genre, featured: Map<String, Details>): PublicVodFeed {
         val groups = page(genre.path).optJSONObject("contents") ?: throw SourceException(SERVICE_ERROR)
         var complete = true
         val titles = groups.keys().asSequence().sorted().flatMap { key ->
@@ -184,8 +207,11 @@ internal class RaiVod(
             }
             val images = item.optJSONObject("images")
             fun image(key: String) = siteUrl(images?.text(key).orEmpty()).orEmpty()
+            val details = featured[item.text("path_id")] ?: item.takeIf { it.has("details") || it.has("country") }?.details()
+            val genres = (listOfNotNull(genre.name) + details?.genres.orEmpty() + item.vodGenres()).distinct().take(16)
             NativeTitle(id, type, title, item.optInt("year").takeIf { it in 1888..2100 },
-                item.text("vanity"), image("portrait43"), image("landscape"), listOfNotNull(genre.name))
+                item.text("vanity").ifBlank { details?.description.orEmpty() },
+                image("portrait43"), image("landscape"), genres, facts = details?.facts ?: NativeFacts())
         }.toList()
         return PublicVodFeed(titles, complete = complete)
     }

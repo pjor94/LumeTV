@@ -149,7 +149,7 @@ internal class OnlineIndex(
         val shelves = (listOf(null) + VodCollection.entries).filter(source::supports).map { Shelf(source, it) }
         val due = shelves.mapNotNull { shelf ->
             val stamp = store.stamp(source, shelf.collection)
-            val fresh = stamp != null && stamp.updated > 0 && time - stamp.updated in 0 until INTERVAL &&
+            val fresh = stamp != null && !stamp.legacy && stamp.updated > 0 && time - stamp.updated in 0 until INTERVAL &&
                 (source != OnlineSource.NEXO || day(time) == day(stamp.updated))
             if (!force && fresh && shelf !in failed) null else shelf to (stamp == null)
         }
@@ -208,7 +208,12 @@ internal class OnlineIndex(
             for (row in result.items) {
                 if (row.title.isBlank() || !validVodId(row.id)) { reliable = false; continue }
                 val key = row.type to row.id
-                if (key in rows) continue
+                val previous = rows[key]
+                if (previous != null) {
+                    rows[key] = previous.copy(genres = (previous.genres + row.genres).distinct(),
+                        facts = previous.facts.withFallback(row.facts))
+                    continue
+                }
                 if (rows.size >= 10_000) return false
                 rows[key] = row
             }
@@ -227,9 +232,13 @@ internal class OnlineIndex(
             if (!result.more) {
                 if (!valid()) return false
                 val genres = if (shelf.collection == null) adapter.catalogGenres() else emptyMap()
+                val facts = if (shelf.collection == null) adapter.catalogFacts() else emptyMap()
                 val titles = rows.map { (id, row) ->
                     val all = genres[id]
-                    if (all.isNullOrEmpty()) row else row.copy(genres = (row.genres + all).distinct())
+                    val extra = facts[id]
+                    if (all.isNullOrEmpty() && extra == null) row else row.copy(
+                        genres = (row.genres + all.orEmpty()).distinct(),
+                        facts = if (extra == null) row.facts else row.facts.withFallback(extra))
                 }
                 if (!reliable) {
                     if (store.supplement(shelf.source, shelf.collection, titles, valid)) partial.remove(shelf)
@@ -254,9 +263,27 @@ internal class OnlineIndex(
         val hits = pending.orEmpty().asSequence().filter { row ->
             (type == null || type == row.type) &&
                 (genre == null || row.genres.any { it.equals(genre, true) }) &&
-                (words.isEmpty() || words.all(VodTitleMatcher.fold(row.title)::contains)) &&
+                (words.isEmpty() || words.all(onlineSearchKey(row.title, row.facts.people)::contains)) &&
                 (row.expiresAt == null || row.expiresAt > now())
         }.drop((page - 1) * 24).take(25).toList()
         return NativePage(hits.take(24), hits.size > 24)
+    }
+
+    fun editions(sources: Set<OnlineSource>, type: VodMediaType?, collection: VodCollection?,
+                 query: VideoQuery, checkActive: () -> Unit): List<OnlineEdition> {
+        val pending = sources.mapNotNull { source -> partial[Shelf(source, collection)]?.let { source to it } }
+        val saved = store.editions(sources, type, collection, query, checkActive)
+        if (pending.isEmpty()) return saved
+        val time = now()
+        return buildList {
+            addAll(saved)
+            for ((source, rows) in pending) {
+                if (saved.any { source in it.title.sources }) continue
+                rows.forEach { row ->
+                    if ((type == null || type == row.type) && (row.expiresAt == null || row.expiresAt > time))
+                        add(OnlineEdition(row.online(mapOf(source to row.id))))
+                }
+            }
+        }
     }
 }

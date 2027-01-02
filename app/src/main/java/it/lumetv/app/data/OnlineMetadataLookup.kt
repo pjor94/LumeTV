@@ -17,14 +17,7 @@ internal class OnlineMetadataLookup private constructor(
         return VideoLookup("@online-tmdb", key, 0L, query)
     }
 
-    fun choice(prefs: SharedPreferences): Int? {
-        val values = keys.mapNotNull { key -> prefs.getInt(key, -1).takeIf { it >= 0 } }.distinct()
-        return when {
-            values.isEmpty() -> null
-            EXCLUDED in values -> EXCLUDED
-            else -> values.singleOrNull() ?: CONFLICT
-        }
-    }
+    fun choice(prefs: SharedPreferences): Int? = choice(keys, prefs)
 
     fun match(store: VideoMetadataStore, choice: Int?): VideoStoredMatch? {
         if (choice == null) return store.match(cacheKey(null))
@@ -38,6 +31,7 @@ internal class OnlineMetadataLookup private constructor(
     }
 
     companion object {
+        const val PREFIX = "online.tmdb."
         private const val EXCLUDED = 0
         private const val CONFLICT = -1
         private val privateData = Regex(
@@ -54,15 +48,29 @@ internal class OnlineMetadataLookup private constructor(
             val name = safeTitle(title.title) ?: return null
             val query = VodLookupQuery(name, title.type, title.year?.takeIf { it in 1888..2100 },
                 tmdbId = title.id.takeIf { it > 0 })
-            val fingerprint = query.fingerprint
-            val references = title.sources.map { source ->
+            return OnlineMetadataLookup(query, references(title, query.fingerprint))
+        }
+
+        /** The index has already validated and folded the query at publication time. */
+        fun choice(title: OnlineTitle, fingerprint: String, prefs: SharedPreferences): Int? =
+            choice(references(title, fingerprint), prefs)
+
+        private fun choice(keys: List<String>, prefs: SharedPreferences): Int? {
+            val values = keys.mapNotNull { key -> prefs.getInt(key, -1).takeIf { it >= 0 } }.distinct()
+            return when {
+                values.isEmpty() -> null
+                EXCLUDED in values -> EXCLUDED
+                else -> values.singleOrNull() ?: CONFLICT
+            }
+        }
+
+        private fun references(title: OnlineTitle, fingerprint: String) =
+            title.sources.map { source ->
                 // Native IDs can be reused. Include the query fingerprint as well as type and provider.
                 val ref = title.nativeIds[source] ?: title.officialUrl ?: title.id.toString()
                 val bytes = "${source.name}|$ref|$fingerprint".toByteArray()
                 val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
-                "online.tmdb." + android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
+                PREFIX + android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
             }
-            return OnlineMetadataLookup(query, references)
-        }
     }
 }

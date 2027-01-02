@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import it.lumetv.app.data.JustWatchVod
 import it.lumetv.app.data.NexoVod
 import it.lumetv.app.data.OnlineSettings
 import it.lumetv.app.data.OnlineSource
@@ -27,7 +28,10 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [35])
 class OnlineServicesTest {
     private val app: Context get() = RuntimeEnvironment.getApplication()
-    private val free = setOf(OnlineSource.PLUTO, OnlineSource.LA7, OnlineSource.RAKUTEN, OnlineSource.NEXO, OnlineSource.WEDOTV)
+    private val free = setOf(
+        OnlineSource.PLUTO, OnlineSource.LA7, OnlineSource.RAKUTEN,
+        OnlineSource.NEXO, OnlineSource.WEDOTV, OnlineSource.JUSTWATCH
+    )
     private val accounts = setOf(OnlineSource.RAI, OnlineSource.MEDIASET)
 
     @Test fun anonymousDefaultsMatchOnPhoneAndTvAndOnlyExplicitChoicesPersist() {
@@ -41,6 +45,7 @@ class OnlineServicesTest {
         assertTrue(tv.provider(OnlineSource.WEDOTV) is WedoVod)
         tv.setEnabled(OnlineSource.WEDOTV, false)
         assertEquals(free - OnlineSource.WEDOTV, OnlineSettings(app).enabled.value)
+        tv.setEnabled(OnlineSource.JUSTWATCH, false)
         tv.setEnabled(OnlineSource.RAKUTEN, false)
         tv.setEnabled(OnlineSource.PLUTO, false)
         assertEquals(setOf(OnlineSource.LA7, OnlineSource.NEXO), OnlineSettings(app).enabled.value)
@@ -62,6 +67,44 @@ class OnlineServicesTest {
             assertTrue(runCatching { settings.provider(service) }.exceptionOrNull() is SourceException)
         }
         assertEquals(free, settings.enabled.value)
+    }
+
+    @Test fun justWatchDefaultsOnWithoutOverwritingExistingServicePreferences() {
+        val prefs = app.getSharedPreferences("online_video_sources", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(OnlineSource.PLUTO.name, false).apply()
+        val source = OnlineSource.JUSTWATCH
+        assertEquals(free - OnlineSource.PLUTO, OnlineSettings(app).enabled.value)
+        assertFalse(prefs.contains(source.name))
+        prefs.edit().putBoolean(source.name, false).apply()
+        assertEquals(free - OnlineSource.PLUTO - source, OnlineSettings(app).enabled.value)
+    }
+
+    @Test fun justWatchCanBeDisabledAndReenabledWithoutLoginOrChangingOtherServices() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val settings = OnlineSettings.get(activity)
+            val source = OnlineSource.JUSTWATCH
+            assertFalse(OnlineSettings.needsAccount(source))
+            assertTrue(settings.active(source))
+            assertTrue(settings.provider(source) is JustWatchVod)
+            OnlineServices.show(activity) { fail("Unexpected login") }
+            val menu = ShadowDialog.getLatestDialog().window!!.decorView
+            val row = menu.findViewWithTag<OptionsRowView>("online_source_JUSTWATCH")
+            assertEquals("JustWatch TV Free", row.label)
+            for (enable in listOf(false, true)) {
+                row.performClick()
+                val sheet = ShadowDialog.getLatestDialog().window!!.decorView
+                assertNull(sheet.findViewWithTag<View>("online_login"))
+                sheet.findViewWithTag<View>("online_service_toggle").performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(enable, settings.active(source))
+                assertEquals(if (enable) free else free - source, OnlineSettings(app).enabled.value)
+            }
+            assertNull(shadowOf(activity).nextStartedActivity)
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test fun nativeAccountDialogsAreSecureAndClosingWithoutLoginKeepsSourcesDisabled() {

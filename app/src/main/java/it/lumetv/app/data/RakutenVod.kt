@@ -27,6 +27,7 @@ internal class RakutenVod(
     companion object {
         private const val CLASSIFICATION = "36"
         private const val AUDIO_QUALITY = "2.0"
+        private val SERIES_YEARS = Regex("""(\d{4})(?:\s*[-–]\s*(\d{4}))?""")
         private val WIDEVINE = setOf("", "WVM", "WIDEVINE", "COM.WIDEVINE.ALPHA")
 
         // Each profile visit has its own in-memory first-party cookies. Never send these
@@ -49,6 +50,9 @@ internal class RakutenVod(
 
     override suspend fun catalogGenres() =
         synchronized(searches) { searches[null to ""] }?.genres().orEmpty()
+
+    override suspend fun catalogFacts() =
+        synchronized(searches) { searches[null to ""] }?.facts().orEmpty()
 
     private val slug = Regex("[a-zA-Z0-9_-]{1,160}")
     private val numberedTitle = Regex("""(?:ep\.?|episodio|episode)\s*0*(\d+)""", RegexOption.IGNORE_CASE)
@@ -144,11 +148,37 @@ internal class RakutenVod(
             fun image(key: String) = images?.text(key + "_webp").orEmpty().ifBlank { images?.text(key).orEmpty() }
             NativeTitle(id, kind, row.text("title").take(300),
                 row.optInt("year").takeIf { it in 1888..2100 }, row.plot(),
-                image("artwork"), image("snapshot"), row.vodGenres())
+                image("artwork"), image("snapshot"), row.vodGenres(), facts = row.catalogFacts(kind))
         }
         val pages = response.optJSONObject("meta")?.optJSONObject("pagination")?.optInt("total_pages", -1) ?: -1
         return PublicVodFeed(items, page < pages, complete = complete &&
             (pages >= 0 || rows.size < 24) && (page >= pages || rows.isNotEmpty()))
+    }
+
+    private fun JSONObject.catalogFacts(kind: VodMediaType): NativeFacts {
+        val movie = kind == VodMediaType.MOVIE
+        // "years" describes the available run, which may start after the actual premiere.
+        val years = if (movie) null else SERIES_YEARS.matchEntire(text("years"))?.groupValues
+        val start = years?.get(1)?.toInt()
+        val end = years?.get(2)?.toIntOrNull() ?: start
+        val highlight = optJSONObject("highlighted_score")
+        val site = highlight?.optJSONObject("site")
+        val source = when (site?.text("name")) {
+            "IMDb" -> "IMDb"
+            "The Movie Database" -> "TMDB"
+            else -> ""
+        }
+        // The separate rating.average is on Rakuten's five-point scale.
+        val score = highlight?.optDouble("score")?.takeIf {
+            source.isNotEmpty() && site?.optDouble("scale") == 10.0 && it > 0 && it <= 10
+        }
+        return NativeFacts(
+            seconds = if (movie) optLong("duration").takeIf { it in 1L..1440L }?.times(60)?.toInt() else null,
+            startYear = start?.takeIf { it in 1888..2100 && end != null && end in it..2100 },
+            certificate = nativeCertificate(optJSONObject("classification")?.text("name").orEmpty()),
+            score = score, scoreSource = if (score != null) source else "",
+            votes = highlight?.optInt("amount_of_votes")?.takeIf { score != null && it > 0 }
+        )
     }
 
     override suspend fun seasons(seriesId: String) = publicVodRequest("Rakuten TV") {

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.18.0-beta.12 · JustWatch TV Free, ordinamento e filtri nel catalogo Video — 2027-01-02
+
+Apri **Video** da un profilo adulto su smartphone Android, Android TV o Google TV. Puoi cercare film e serie tra i servizi attivi anche senza una lista personale. Se hai una lista, puoi includerla nello stesso catalogo.
+
+- **JustWatch TV Free** è attivo dal primo avvio, senza account, insieme a Pluto TV, La7Play, Rakuten TV, Nexo TV e wedotv. Lume mostra i film e le puntate per cui JustWatch indica l’audio italiano. Se avevi disattivato il servizio, resta disattivato.
+- **Ordina** per titolo, anno o durata in entrambe le direzioni. Lume ordina l’intera selezione, anche i titoli che non hai ancora raggiunto scorrendo, e ricorda la scelta per sezione e profilo.
+- **Filtri** permette di combinare anno, intervallo o decennio, durata, genere, cast e regia. Per trovare un film breve prova **Video → Film → Filtri → Durata → Entro 90 minuti**. Puoi anche cercare i titoli senza anno o durata.
+- **Servizi** conserva il filtro personale. Se hai scelto solo alcune fonti, spunta **JustWatch TV Free** e scegli **Mostra risultati** per aggiungerlo. Con **Tutti i servizi** includi anche quelli che attiverai in seguito. Con **Le mie liste** come unica fonte ritrovi la tua libreria personale.
+- **Schede e riproduzione.** Per un titolo presente su più servizi, scegli **Fonti** su TV o **Cambia fonte** sul telefono. Seleziona **Guarda** o una puntata per aprire il lettore di Lume. Su JustWatch la visione può includere spot e richiede una licenza Widevine valida.
+- **Metadati.** Lume usa i dati dei servizi e delle liste e le informazioni TMDB già associate sul dispositivo. La ricerca automatica su TMDB parte solo quando apri una scheda, se necessaria e abilitata. I dati disponibili variano per titolo e servizio.
+
+Puoi installare l’APK sopra la versione ufficiale precedente. Per ricevere le anteprime dall’app, attiva **Partecipa al programma beta**.
+
+## 0.18.0-beta.11 · Avvio dei video JustWatch TV Free — 2027-01-02
+
+- Apri un film e scegli **Guarda**, oppure scegli una puntata della serie. Lume usa il lettore interno come per gli altri servizi.
+- Lume ora richiede il video anche se JustWatch indica possibili interruzioni pubblicitarie. Il servizio gratuito può mostrare spot. Restano necessari un’offerta italiana valida, il supporto Widevine e la licenza del servizio.
+- JustWatch resta facoltativo. Attivalo in **Video → Servizi → Gestisci servizi e accessi**. Se il titolo è disponibile su più servizi, scegli **JustWatch TV Free** in **Fonti** su TV o **Cambia fonte** su telefono.
+
+## 0.18.0-beta.10 · JustWatch TV Free nel catalogo Video — 2027-01-02
+
+In questa beta locale puoi aggiungere **JustWatch TV Free** da **Video → Servizi → Gestisci servizi e accessi**. Il servizio è disattivato al primo avvio. Per provarlo scegli **Attiva in Video** in un profilo adulto.
+
+- In **Film** e **Serie** trovi i titoli con audio italiano dichiarato dal servizio. Le stagioni mostrano solo le puntate in italiano e mantengono la numerazione originale.
+- Puoi cercare, ordinare e filtrare questi titoli insieme alle altre fonti. Quando hai più copie dello stesso titolo, Lume dà precedenza alle altre fonti. Puoi scegliere JustWatch dalla scheda.
+- **Verifica e guarda** controlla l’offerta ospite prima della visione nel lettore di Lume. Se il servizio indica pubblicità o i dati sono incompleti, il video non parte. La disponibilità in catalogo da sola non garantisce la visione senza spot. La riproduzione completa di un’offerta JustWatch senza pubblicità resta da verificare.
+
+## 0.18.0-beta.9 · Ordina e filtra i video di tutte le fonti — 2027-01-02
+
+In **Video → Film** scegli **Ordina → Anno · più recenti** per vedere prima i film più recenti tra quelli dei servizi selezionati e delle tue liste. Funziona anche senza una lista personale.
+
+- **Ordina** per titolo, anno o durata in entrambi i versi. Lume ricorda la scelta per sezione e profilo. Con **Predefinito** ripristini la vista iniziale.
+- **Filtri** combina anno, intervallo o decennio, durata, genere e nomi del cast o della regia. I titoli senza anno o durata finiscono in fondo all’ordinamento. Puoi trovarli con **Senza anno** e **Senza durata**.
+- **Le mie liste** riapre la libreria personale con gli ordinamenti e le raccolte già salvati quando è l’unica fonte selezionata. Da **Servizi** puoi aggiungere gli altri cataloghi.
+- **Metadati sul dispositivo.** Lume usa i dati forniti dai servizi e dalle liste e riutilizza le informazioni già associate da TMDB. La ricerca automatica su TMDB parte solo quando apri una scheda, se necessaria e abilitata. I dati disponibili variano per titolo e servizio.
+
 ## 0.18.0-beta.8 · wedotv in italiano e correzioni alle dirette Mediaset — 2027-01-02
 
 Nei profili adulti trovi **wedotv** in **Video** insieme agli altri servizi, senza account. Se usi un filtro personalizzato, apri **Video → Servizi**, spunta **wedotv** e scegli **Mostra risultati**.

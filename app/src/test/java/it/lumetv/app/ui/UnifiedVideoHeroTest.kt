@@ -7,9 +7,12 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.children
+import it.lumetv.app.data.OnlineSource
+import it.lumetv.app.data.OnlineTitle
 import it.lumetv.app.data.VideoItem
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.VodKind
+import it.lumetv.core.VodMediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +24,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h720dp-mdpi")
 class UnifiedVideoHeroTest {
+    @Test fun justWatchUsesTheStandardFeaturedActionOnPhoneAndTv() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val jw = OnlineSource.JUSTWATCH
+        val film = OnlineTitle(0, VodMediaType.MOVIE, "Orizzonte", 2021, "", "", "",
+            setOf(jw), mapOf(jw to "tm123"))
+        for (mobile in listOf(true, false)) {
+            val hero = UnifiedVideoHero(context, mobile, {}, {})
+            fun label(item: OnlineTitle): String {
+                hero.bind(VideoEntry.Featured(VideoEntry.Card(online = item), false))
+                return hero.findViewWithTag<TextView>("video_featured_play").text.toString()
+            }
+            assertEquals("Guarda", label(film))
+            assertEquals("Guarda", label(film.copy(type = VodMediaType.TV)))
+            assertEquals("Guarda", label(film.copy(sources = setOf(jw, OnlineSource.WEDOTV),
+                nativeIds = film.nativeIds + (OnlineSource.WEDOTV to "orizzonte"))))
+        }
+    }
+
     @Test fun tallFallbackDoesNotMoveTheNextShelfOrChangeTheTitleOnPhone() {
         val context: Context = RuntimeEnvironment.getApplication()
         val item = VideoItem("1", "list", "Un lungo viaggio di ritorno a casa", VodKind.MOVIE)

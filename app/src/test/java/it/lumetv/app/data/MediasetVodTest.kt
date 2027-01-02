@@ -181,6 +181,34 @@ class MediasetVodTest {
         assertTrue(service.vod.signedIn)
     }
 
+    @Test fun selectsOnlySupportedMetadataFieldsForEachFeedAndSeparatesAgeRatings() = runBlocking {
+        val service = Service()
+        service.link()
+        val prefix = "mediasetprogram\$"
+        var calls = 0
+        service.feed = { url ->
+            calls++
+            val film = url.queryParameter("byProgramType") == "movie"
+            val fields = requireNotNull(url.queryParameter("fields")).split(',')
+            assertTrue(fields.containsAll(listOf(":genres", ":countryProduction", "ratings")))
+            assertEquals(film, ":duration" in fields)
+            assertEquals(film, "languages" in fields)
+            """{"entries":[{"guid":"film","id":"123","title":"Titolo",
+                "${prefix}channelsRights":["MediasetPlay_AVOD"],"${prefix}genres":["Storia"],
+                "${prefix}countryProduction":["ITALIA"],"${prefix}duration":5050,
+                "languages":["ita","eng"],"ratings":[{"scheme":"urn.ita","rating":"giallo"}]}],
+                "totalResults":1,"startIndex":1}"""
+        }
+        val items = service.vod.scanPage(null, 1).items
+        assertEquals(2, calls)
+        val movie = items.single { it.type == VodMediaType.MOVIE }
+        val series = items.single { it.type == VodMediaType.TV }
+        assertEquals(listOf("Storia"), movie.genres)
+        assertEquals(NativeFacts(seconds = 5050, countries = listOf("ITALIA"),
+            languages = listOf("it", "en"), certificate = "giallo"), movie.facts)
+        assertEquals(NativeFacts(countries = listOf("ITALIA"), certificate = "giallo"), series.facts)
+    }
+
     @Test fun scanUsesRawBatchLengthsAndDoesNotRereadAnExhaustedFeed() = runBlocking {
         val service = Service()
         service.link()

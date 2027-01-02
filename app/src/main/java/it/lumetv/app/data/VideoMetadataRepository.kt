@@ -3,6 +3,7 @@ package it.lumetv.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.os.CancellationSignal
 import it.lumetv.app.BuildConfig
 import it.lumetv.core.*
@@ -291,6 +292,7 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
                 lookup.choose(profiles.prefs, candidate?.id)
             }
             failures.remove(lookup.cacheKey(candidate?.id).key)
+            catalogEpoch.incrementAndGet()
             _updates.update { it + 1 }
         }
     }
@@ -310,6 +312,28 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
 
     internal fun onlineFingerprints() = if (enabled && !profiles.active.value.kids)
         store.onlineFingerprints() else emptySet()
+
+    /** Only confirmed local matches. No observe(), service calls or per-card database lookups. */
+    internal fun onlineCatalogFacts(): OnlineCatalogFacts {
+        val visit = profiles.selection
+        val epoch = generation.get()
+        val revision = updates.value
+        val useCache = enabled
+        fun current() = visit == profiles.selection && !profiles.active.value.kids &&
+            useCache == enabled && epoch == generation.get() && revision == updates.value
+        if (!useCache || !current()) return OnlineCatalogFacts(::current)
+        return try {
+            val prefs = profiles.prefs
+            val choices = prefs.all.asSequence().filter { it.key.startsWith(OnlineMetadataLookup.PREFIX) }
+                .mapNotNull { it.value as? Int }.toSet()
+            val automatic = store.associated("@online-tmdb").values
+                .filter { it.fact.key == "query/${it.fingerprint}" }.associate { it.fingerprint to it.fact }
+            val selected = store.selectedFacts(choices.filterTo(hashSetOf()) { it > 0 })
+            OnlineCatalogFacts(::current, automatic, selected, prefs.takeIf { choices.isNotEmpty() })
+        } catch (_: SQLiteException) {
+            OnlineCatalogFacts(::current)
+        }
+    }
 
     internal suspend fun storedMatch(title: OnlineTitle): VideoStoredMatch? = readOnline(title) { it }
 

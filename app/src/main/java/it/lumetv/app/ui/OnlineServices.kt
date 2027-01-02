@@ -53,6 +53,7 @@ internal object OnlineServices {
                     OnlineSource.RAI -> "Account gratuito"
                     OnlineSource.RAKUTEN -> "Catalogo gratuito · Modalità ospite"
                     OnlineSource.WEDOTV -> "Film e serie in italiano · Senza account"
+                    OnlineSource.JUSTWATCH -> "Beta · Audio italiano · Senza account"
                     else -> "Senza account"
                 }
                 return "$status · $info"
@@ -73,6 +74,8 @@ internal object OnlineServices {
                     sheet.note("I video gratuiti includono pubblicità. Anche per un titolo gratuito Rakuten TV può rifiutare la licenza di visione agli ospiti.")
                 } else if (source == OnlineSource.WEDOTV) {
                     sheet.note("Lume mostra i film e gli episodi per cui wedotv indica l’audio italiano. Alcuni titoli sono disponibili solo in fascia notturna.")
+                } else if (source == OnlineSource.JUSTWATCH) {
+                    sheet.note("I film e gli episodi gratuiti di JustWatch TV Free possono includere pubblicità.")
                 }
                 if (!account || active) {
                     val label = when {

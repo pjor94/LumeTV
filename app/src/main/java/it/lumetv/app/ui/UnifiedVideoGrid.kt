@@ -47,6 +47,8 @@ internal class UnifiedVideoGrid(
         const val SHORTCUTS = 6
     }
 
+    var showYear = false
+    var showDuration = false
     private val pool = RecyclerView.RecycledViewPool()
     private val positions = mutableMapOf<String, Parcelable?>()
 
@@ -228,6 +230,11 @@ internal class UnifiedVideoGrid(
         private val provider = TvStyle.text(activity, "", if (wide) 13f else 12f, TvStyle.muted)
         private val time = if (wide) TvStyle.text(activity, "", 13f, TvStyle.accent, true) else null
         private val bar = ClipDrawable(TvStyle.rounded(TvStyle.accent, activity.dp(2).toFloat()), Gravity.START, ClipDrawable.HORIZONTAL)
+        private val facts = TvStyle.text(activity, "", 12f, TvStyle.white, true).apply {
+            maxLines = 1
+            background = TvStyle.rounded(0xDB131C29.toInt(), activity.dp(5).toFloat())
+            setPadding(activity.dp(5), activity.dp(2), activity.dp(5), activity.dp(2))
+        }
         private val track = View(activity).apply {
             background = TvStyle.rounded(if (wide) 0xff434b58.toInt() else 0xB9000000.toInt(), activity.dp(2).toFloat())
             foreground = bar
@@ -275,6 +282,9 @@ internal class UnifiedVideoGrid(
             card.setPadding(gap, gap, gap, gap)
             card.layoutParams = RecyclerView.LayoutParams(-1, -2)
             cover.addView(track, FrameLayout.LayoutParams(-1, activity.dp(5), Gravity.BOTTOM))
+            cover.addView(facts, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(gap, 0, gap, gap)
+            })
             card.addView(cover, LinearLayout.LayoutParams(-1, -2))
             label.setPadding(0, activity.dp(6), 0, activity.dp(2))
             card.addView(label, LinearLayout.LayoutParams(-1, -2))
@@ -350,11 +360,18 @@ internal class UnifiedVideoGrid(
             // Keep the source in the spoken label even when the filter already names it.
             provider.visibility = if (sourceCount == 1 && fullSource == filteredSource) View.GONE else View.VISIBLE
             card.contentDescription = "$name, $fullSource"
-            androidx.core.view.ViewCompat.setStateDescription(card, resume)
+            val year = entry.online?.catalogYear ?: entry.personal.firstOrNull()?.year
+            val duration = entry.online?.catalogDuration?.takeIf { it > 0 }
+                ?: entry.personal.firstOrNull { it.duration > 0 }?.duration
+            val detail = if (wide) "" else listOfNotNull(year?.takeIf { showYear },
+                duration?.takeIf { showDuration }?.let { if (it < 60_000L) "<1 min" else "${it / 60_000} min" }).joinToString(" · ")
+            facts.visibility = if (detail.isEmpty()) View.GONE else View.VISIBLE
+            facts.text = detail
+            androidx.core.view.ViewCompat.setStateDescription(card, resume ?: detail.takeIf { it.isNotEmpty() })
             label.text = name
             showSource()
             time?.apply {
-                text = resume ?: (entry.online?.year ?: entry.personal.firstOrNull()?.year)?.toString()
+                text = resume ?: year?.toString()
                 visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
             }
             lettering.text = if (wide) name.take(1).uppercase() else name

@@ -1,8 +1,12 @@
 package it.lumetv.app.data
 
+import it.lumetv.core.VodKind
 import it.lumetv.core.VodMediaType
+import it.lumetv.core.VodTitleMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -12,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class OnlineSource(val label: String) {
     PLUTO("Pluto TV"), RAKUTEN("Rakuten TV"), LA7("La7Play"), NEXO("Nexo TV"),
-    RAI("RaiPlay"), MEDIASET("Mediaset Infinity"), WEDOTV("wedotv")
+    RAI("RaiPlay"), MEDIASET("Mediaset Infinity"), WEDOTV("wedotv"), JUSTWATCH("JustWatch TV Free")
 }
 
 internal data class OnlineTitle(
@@ -20,7 +24,12 @@ internal data class OnlineTitle(
     val description: String, val posterPath: String, val backdropPath: String,
     val sources: Set<OnlineSource>, val nativeIds: Map<OnlineSource, String> = emptyMap(),
     // Read-only compatibility with bookmarks made in the web beta.
-    val officialUrl: String? = null
+    val officialUrl: String? = null,
+    val facts: NativeFacts = NativeFacts(),
+    val genres: List<String> = emptyList(),
+    // Display and filtering only. Neither value can change an edition's key or its TMDB query.
+    val catalogYear: Int? = year ?: facts.startYear,
+    val catalogDuration: Long = (facts.seconds ?: 0) * 1000L
 ) {
     val key: String get() = when {
         officialUrl != null -> officialUrl
@@ -69,8 +78,74 @@ internal class OnlineCatalog(
                            onProgress: (OnlinePage) -> Unit = {}): OnlinePage =
         load(sources.filterTo(linkedSetOf()) { it.supports(collection) }, null, text, page, collection, null, onProgress)
 
-    suspend fun genres(sources: Set<OnlineSource>): List<String> = withContext(Dispatchers.IO) {
-        if (index == null) emptyList() else index.store.genres(sources.intersect(index.active()))
+    suspend fun genres(sources: Set<OnlineSource>, metadata: VideoMetadataRepository? = null): List<String> =
+        withContext(Dispatchers.IO) {
+            if (index == null) return@withContext emptyList()
+            val allowed = sources.intersect(index.active())
+            if (allowed.isEmpty()) return@withContext emptyList()
+            val cache = metadata?.onlineCatalogFacts()
+            if (cache == null || cache.empty) return@withContext index.store.genres(allowed)
+            val context = currentCoroutineContext()
+            val labels = linkedMapOf<String, String>()
+            for (row in index.editions(allowed, null, null, VideoQuery()) { context.ensureActive() }) {
+                for (label in row.title.genres + cache.get(row.title, row.fingerprint)?.genres.orEmpty())
+                    if (label.isNotBlank()) labels.getOrPut(label.lowercase()) { label }
+            }
+            if (cache.current() && allowed.all(index::allowed)) labels.values.sortedBy(VodTitleMatcher::fold)
+            else emptyList()
+        }
+
+    fun incomplete(sources: Set<OnlineSource>, collection: VodCollection?) =
+        sources.filter { it.supports(collection) && index?.hasError(it, collection) == true }
+
+    suspend fun ordered(sources: Set<OnlineSource>, query: VideoQuery, collection: VodCollection?,
+                        metadata: VideoMetadataRepository, favorites: List<OnlineTitle>? = null): List<OnlineTitle> =
+        withContext(Dispatchers.IO) {
+            val active = index?.active() ?: sources
+            val allowed = sources.filterTo(linkedSetOf()) { it in active && it.supports(collection) }
+            if (allowed.isEmpty() || favorites?.isEmpty() == true) return@withContext emptyList()
+            val type = when (query.kind) {
+                VodKind.MOVIE -> VodMediaType.MOVIE
+                VodKind.EPISODE -> VodMediaType.TV
+                VodKind.VIDEO -> return@withContext emptyList()
+                null -> null
+            }
+            val context = currentCoroutineContext()
+            val cache = metadata.onlineCatalogFacts()
+            if (!cache.current()) return@withContext emptyList()
+            val rows = index?.editions(allowed, type, collection, query) { context.ensureActive() }
+                ?: standalone(allowed, type, collection)
+            val chosen = if (favorites == null) rows else rows.savedEditions(favorites, allowed, type)
+            val sorted = chosen.orderedTitles(query, cache) { context.ensureActive() }
+            if (cache.current() && (index == null || allowed.all(index::allowed))) sorted else emptyList()
+        }
+
+    /** Only for the provider-only constructor. A cold Android index reads its pending rows instead. */
+    private suspend fun standalone(sources: Set<OnlineSource>, type: VodMediaType?,
+                                   collection: VodCollection?): List<OnlineEdition> {
+        val rows = linkedMapOf<Triple<OnlineSource, VodMediaType, String>, OnlineEdition>()
+        var stalled = 0
+        for (page in 1..512) {
+            val result = load(sources, type, "", page, collection, null) {}
+            val before = rows.size
+            for (item in result.items) {
+                val ref = item.nativeIds.entries.single()
+                rows.getOrPut(Triple(ref.key, item.type, ref.value)) { OnlineEdition(item) }
+            }
+            stalled = if (before == rows.size) stalled + 1 else 0
+            if (!result.more || stalled >= 16) break
+        }
+        return rows.values.toList()
+    }
+
+    /** Restore the plot, artwork and optional fields only for the card being opened. */
+    suspend fun hydrate(title: OnlineTitle): OnlineTitle = withContext(Dispatchers.IO) {
+        if (index == null || !title.sources.all(index::allowed)) return@withContext title
+        val row = title.nativeIds.keys.firstNotNullOfOrNull { index.store.detail(title, it) }
+            ?: return@withContext title
+        if (!title.sources.all(index::allowed)) return@withContext title
+        title.copy(description = row.description, backdropPath = row.backdrop, posterPath = row.poster,
+            facts = row.facts, genres = row.genres)
     }
 
     suspend fun byGenre(sources: Set<OnlineSource>, genre: String, text: String, page: Int): OnlinePage =
@@ -130,8 +205,7 @@ internal class OnlineCatalog(
                             // Two distinct editions on one service must not be joined through a third one.
                             val refs = if (offers[source] == row.id) mapOf(source to row.id) + offers
                                 else mapOf(source to row.id)
-                            OnlineTitle(0, row.type, row.title.trim(), row.year, row.description, row.poster,
-                                row.backdrop, refs.keys, refs)
+                            row.online(refs)
                         }
                         if (!rows.more) synchronized(ends) {
                             ends[key] = page
@@ -172,6 +246,10 @@ internal class OnlineCatalog(
     suspend fun episodes(source: OnlineSource, id: String, season: String) =
         withContext(Dispatchers.IO) { provider(source).episodes(id, season) }
 }
+
+internal fun NativeTitle.online(refs: Map<OnlineSource, String>) = OnlineTitle(
+    0, type, title.trim(), year, description, poster, backdrop, refs.keys, refs, facts = facts, genres = genres
+)
 
 internal fun validVodId(id: String) = id.length in 1..512 && id.all {
     it.isLetterOrDigit() || it in "_~.-:"

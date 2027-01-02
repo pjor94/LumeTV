@@ -100,6 +100,24 @@ class OnlineVideoEpisodesTest {
         assertEquals(listOf(Triple(pluto, "pl~one~pilot", false)), selected)
     }
 
+    @Test fun justWatchEpisodesUseTheStandardActionAndPreserveTheSelectedProvider() {
+        val jw = OnlineSource.JUSTWATCH
+        val mixed = item.copy(sources = setOf(jw, pluto), nativeIds = mapOf(jw to "jw", pluto to "pl"))
+        open(mobile = true)
+        screen.bind(mixed, jw)
+        val row = episode("jw one")
+        val play = row.findViewWithTag<View>("online_episode_play")
+        assertTrue(play.contentDescription.toString().startsWith("Guarda"))
+        assertEquals(View.GONE, row.findViewWithTag<View>("online_episode_position").visibility)
+        assertTrue(selected.isEmpty())
+        play.performClick()
+        assertEquals(listOf(Triple(jw, "jw~one~pilot", false)), selected)
+        screen.bind(mixed, pluto)
+        val next = episode("pl one")
+        assertEquals(View.GONE, next.findViewWithTag<View>("online_episode_position").visibility)
+        assertTrue(next.findViewWithTag<View>("online_episode_play").contentDescription.toString().startsWith("Guarda"))
+    }
+
     @Test fun sourceChangesReusePagesAndRememberTheSeasonAcrossRecreation() {
         open(mobile = false)
         screen.bind(item, pluto)

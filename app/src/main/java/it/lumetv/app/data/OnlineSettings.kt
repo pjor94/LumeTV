@@ -46,13 +46,14 @@ internal class OnlineSettings internal constructor(private val context: Context)
         runCatching { android.media.MediaDrm.isCryptoSchemeSupported(androidx.media3.common.C.WIDEVINE_UUID) }
             .getOrDefault(false)
     }
+    private val justWatch by lazy { JustWatchVod() }
     private val adapters by lazy { mutableMapOf<OnlineSource, NativeVod>(
         OnlineSource.PLUTO to PlutoVod(supportsWidevine = supportsWidevine), OnlineSource.RAKUTEN to RakutenVod.visitor(context),
         OnlineSource.LA7 to La7Vod(), OnlineSource.NEXO to NexoVod(),
         OnlineSource.WEDOTV to WedoVod(asset = { file ->
             context.assets.open(file).bufferedReader().use { it.readText() }
         }),
-        OnlineSource.RAI to rai, OnlineSource.MEDIASET to mediaset
+        OnlineSource.RAI to rai, OnlineSource.MEDIASET to mediaset, OnlineSource.JUSTWATCH to justWatch
     ) }
 
     fun active(source: OnlineSource): Boolean = source in enabled.value && !VideoProfiles.get(context).active.value.kids &&
@@ -69,6 +70,7 @@ internal class OnlineSettings internal constructor(private val context: Context)
             OnlineSource.MEDIASET -> if (!enabled) mediaset.logout() else if (!mediaset.signedIn) return
             else -> return
         }
+        if (source == OnlineSource.JUSTWATCH && !enabled) justWatch.endVisit()
         if (source == OnlineSource.RAKUTEN && !enabled) {
             resetVisitor()
             RakutenWatchNext.clear(context)
@@ -97,6 +99,7 @@ internal class OnlineSettings internal constructor(private val context: Context)
 
     fun endVisit() {
         selection = null
+        if (OnlineSource.JUSTWATCH in enabled.value) justWatch.endVisit()
         if (library.isInitialized()) enabled.value.forEach(index::disable)
         resetVisitor()
         setEnabled(OnlineSource.RAI, false)

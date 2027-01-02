@@ -27,7 +27,7 @@ data class VideoQuery(val source:String?=null,val group:String?=null,val text:St
     val watchState:VideoWatchState?=null,val person:String?=null,val versionKey:String?=null,
     val personId:Int?=null,val collectionId:Int?=null,val tmdbIds:List<Int> = emptyList(),
     val savedOnly:Boolean=false,val episodeFavoritesOnly:Boolean=false,val includeHidden:Boolean=false,val hiddenOnly:Boolean=false,
-    val documentaries:Boolean=false)
+    val documentaries:Boolean=false,val unknownDuration:Boolean=false,val unified:Boolean=false)
 /** Display-only rows. Artwork references, headers and stream configuration remain private. */
 data class VideoItem(val id:String,val source:String,val title:String,val kind:VodKind,val series:String="",val seriesTitle:String="",
     val season:Int?=null,val episode:Int?=null,val year:Int?=null,val duration:Long=0,val description:String="",
@@ -59,7 +59,8 @@ internal data class VideoSource(val stored:PlaylistStored,val index:VideoIndexIn
     val scope get()=if(stored.settings.contentOverride==null)0 else index.allScope
 }
 
-private data class VideoPointer(val source:String,val position:Int,val count:Int)
+private data class VideoPointer(val source:String,val position:Int,val count:Int,
+                                val year:Int?=null,val duration:Long?=null)
 
 /** Keep the deep OFFSET inside the covering year index. SQLite on older TVs cannot use
  * NULLS LAST, so ascending pages read the undated tail separately when needed. */
@@ -204,7 +205,14 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
             else {
                 val sql="SELECT * FROM ($candidate) ORDER BY ${filter.order(sources.size==1)} LIMIT $limit OFFSET $offset"
                 db.rawQuery(sql,filter.args.toTypedArray(),signal).use {c->buildList {
-                    while(c.moveToNext()) add(VideoPointer(c.getString(0),c.getInt(2),c.getInt(3)))
+                    // Merge by exactly the same values used in ORDER BY, including grouped editions
+                    // and local metadata. A representative record may have different (or missing) fields.
+                    val project=q.unified && !filter.static
+                    val year=if(project)c.getColumnIndexOrThrow("release") else -1
+                    val duration=if(project)c.getColumnIndexOrThrow("runtime") else -1
+                    while(c.moveToNext()) add(VideoPointer(c.getString(0),c.getInt(2),c.getInt(3),
+                        if(project && !c.isNull(year))c.getInt(year) else null,
+                        if(project)c.getLong(duration) else null))
                 }}
             }
         }
@@ -225,7 +233,7 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
                 val allowed=sources[index].allowedGroups
                 val positions=window.map {it.position.toString()}
                 val placeholders=positions.joinToString(","){"?"}
-                val countsByPosition=window.associate {it.position to it.count}
+                val byPosition=window.associateBy {it.position}
                 // Source-local positions are integer primary keys in both v6 and v7.
                 // Only detail requests touch records, in one bounded JOIN for the final
                 // page. Sorting, search and ordinary shelves never decompress any payload.
@@ -252,10 +260,11 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
                     val followed=key.isNotEmpty() && "$source:$key" in savedSeries
                     val edition=c.getString(16).orEmpty()
                     val fact=sources[index].facts[if(key.isEmpty())"i:$id" else "s:$key"]
-                    val count=countsByPosition.getValue(position)
+                    val pointer=byPosition.getValue(position)
+                    val count=pointer.count
                     loaded[source to position]=VideoItem(id,source,c.getString(1),kind,series,c.getString(4),
-                        number(5),number(6),number(7) ?: fact?.year?.takeIf {series.isNotBlank() || kind==VodKind.MOVIE},
-                        c.getLong(8),
+                        number(5),number(6),pointer.year ?: number(7) ?: fact?.year?.takeIf {series.isNotBlank() || kind==VodKind.MOVIE},
+                        pointer.duration ?: if(q.unified && series.isNotEmpty())0L else c.getLong(8),
                         details?.first.orEmpty(),if(details!=null)(details.second+fact?.genres.orEmpty()).distinct() else emptyList(),
                         if(allowed==null)groups else groups.filter {it in allowed},c.getLong(9),saved=if(series.isNotEmpty())followed else id in favorites,
                         episodes=if(series.isNotEmpty())count else 1,detailsLoaded=q.details,seriesId=key,

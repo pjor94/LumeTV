@@ -111,7 +111,13 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private val header=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL;clipChildren=false;clipToPadding=false}
     private val categoryButtons=linkedMapOf<String,TextView>()
     private val services=OnlineSettings.get(activity)
-    private val catalogButton=headerAction("Tutti i video"){showUnified()}.apply { tag="video_online" }
+    private val catalogButton=headerAction("Tutti i video"){
+        if (personalOnly() || services.enabled.value.isEmpty()) pickPersonalServices() else showUnified()
+    }.apply { tag="video_online" }
+    private val gridServices=button("Servizi", ::pickPersonalServices).apply {
+        tag="video_personal_services"
+        visibility=View.GONE
+    }
     private val sourceButton=button("Tutte le liste"){chooseSource()}
     private val genreButton=button("Generi"){chooseGroup(genres=true)}
     private val orderButton=headerAction("Ordina"){chooseOrder()}.apply {tag="video_order"}
@@ -191,6 +197,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             applyQuery(if(type==null && !next.isScoped && next.text.isEmpty())next.copy(order=VideoOrder.PLAYLIST)
                 else VideoRules.preferred(prefs,if(current.kind==type || current.text.isNotBlank())next else next.copy(order=VideoOrder.PLAYLIST)))
         }
+        // Keep the search, order and filter buttons on screen even on a narrow phone.
+        categories.addView(gridServices,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 37)))
         category("Tutti"){selectType(null)}
         category("Film"){selectType(VodKind.MOVIE)}
         category("Serie"){selectType(VodKind.EPISODE)}
@@ -494,8 +502,12 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     }
     private fun adjustVideoHeader() {
         val current=screens.lastOrNull() ?: return
-        catalogButton.visibility=if(current.kind=="home" && !profiles.active.value.kids &&
-            services.enabled.value.isNotEmpty() && search.visibility!=View.VISIBLE && !filtersOpen)View.VISIBLE else View.GONE
+        val personal = personalOnly() || services.enabled.value.isEmpty()
+        val allowServices = !profiles.active.value.kids && search.visibility != View.VISIBLE && !filtersOpen
+        catalogButton.text = if (personal) "Servizi" else "Tutti i video"
+        catalogButton.visibility=if(current.kind=="home" && allowServices)View.VISIBLE else View.GONE
+        gridServices.visibility=if(current.kind=="grid" && current.query.series==null && allowServices && personal)
+            View.VISIBLE else View.GONE
         if(current.kind=="detail" || current.kind=="online" || current.query.series!=null)return
         val editing=search.visibility==View.VISIBLE
         val home=current.kind=="home" && !editing && !filtersOpen
@@ -623,9 +635,46 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         menus.choices(item.displayTitle,options.keys.toList()){options.values.elementAt(it).invoke()}
     }
 
-    private fun personalHome() {
+    private fun personalOnly() = repository.videoSources.value.isNotEmpty() &&
+        VideoRules.services(prefs) == setOf(VideoRules.PERSONAL)
+
+    private fun pickPersonalServices() {
+        if (profiles.active.value.kids) return
+        if (services.enabled.value.isEmpty()) {
+            OnlineServices.show(activity, beforeTrailer)
+            return
+        }
+        if (!personalOnly()) return
+        val visit = profiles.selection
+        val screen = screens.lastOrNull() ?: return
+        fun current() = !disposed && screen === screens.lastOrNull() && profiles.selection == visit &&
+            !profiles.active.value.kids && personalOnly()
+        val options = OnlineSource.entries.filter(services::active).associateTo(linkedMapOf()) { it.name to it.label }
+        options[VideoRules.PERSONAL] = "Le mie liste"
+        menus.services(options, setOf(VideoRules.PERSONAL), manage = {
+            if (current()) OnlineServices.show(activity, beforeTrailer)
+        }) { picked ->
+            if (!current() || services.enabled.value.isEmpty()) return@services
+            VideoRules.setServices(prefs, picked)
+            if (personalOnly()) return@services
+            val tab = when (screen.query.kind) {
+                VodKind.MOVIE -> "MOVIE"
+                VodKind.EPISODE -> "TV"
+                else -> "ALL"
+            }
+            while (screens.size > 1) removeTop()
+            showUnified(Bundle().apply { putString("online_tab", tab) })
+        }
+    }
+
+    private fun personalHome(kind: VodKind? = null) {
         while(screens.size>1)removeTop()
         val previous=screens.firstOrNull() ?: return
+        if (kind != null) {
+            val next = VideoRules.preferred(prefs, base.changeType(kind))
+            grid(next, queryLabel(next))
+            return
+        }
         previous.root.visibility=View.VISIBLE
         navigation()
         previous.onShow()
@@ -636,7 +685,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
 
     private fun showUnified(saved:Bundle?=null) {
         if(disposed || screens.lastOrNull()?.kind=="online")return
-        if(repository.videoSources.value.isNotEmpty() && (services.enabled.value.isEmpty() || profiles.active.value.kids))return
+        if(repository.videoSources.value.isNotEmpty() && (services.enabled.value.isEmpty() || profiles.active.value.kids || personalOnly()))return
         searchJob?.cancel()
         filtersOpen=false
         hideKeyboard()
@@ -1396,6 +1445,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         if(disposed)return
         val selected=selection?.service
         val remote=selection?.online?.takeIf { selected!=null }
+        var nativeEdition=selection?.nativeDetails
         val visit=profiles.selection
         var editions=selection
         val showingHidden=screens.lastOrNull()?.query?.hiddenOnly==true
@@ -1617,6 +1667,11 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         val onlineStatus=TvStyle.text(activity,"",13f,TvStyle.muted).apply {
             tag="video_metadata_status";visibility=View.GONE;accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
+        val serviceFacts=TvStyle.text(activity,"",15f,TvStyle.muted).apply {
+            tag="video_service_facts"
+            visibility=View.GONE
+            setLineSpacing(activity.dp(4).toFloat(),1f)
+        }
         val correct=button("Correggi abbinamento") {
             val input=onlineInput
             if(input!=null || remote!=null) {
@@ -1640,6 +1695,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }.apply {tag="video_metadata_match";visibility=View.GONE;maxLines=2;ellipsize=null}
         if(!tvSeries){
             if(!mobile && selection==null)content.addView(source,LinearLayout.LayoutParams(-2,-2).apply {topMargin=activity.dp(25)})
+            content.addView(serviceFacts,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(16)})
             content.addView(credits,LinearLayout.LayoutParams(-1,-2))
             content.addView(onlineStatus,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(16)})
             content.addView(correct,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2).apply {topMargin=activity.dp(4)})
@@ -1659,7 +1715,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 if(meta.text.isNotBlank())info.addView(TvStyle.text(activity,meta.text.toString(),15f,TvStyle.muted),
                     LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(8)})
                 credits.bind(value,onlineState?.details,editions?.personal.orEmpty())
-                for(field in listOf(plot,source,credits,onlineStatus,correct)){
+                for(field in listOf(plot,source,serviceFacts,credits,onlineStatus,correct)){
                     (field.parent as? android.view.ViewGroup)?.removeView(field)
                     if(field===plot){plot.maxLines=Int.MAX_VALUE;plot.maxWidth=Int.MAX_VALUE}
                     info.addView(field,LinearLayout.LayoutParams(if(field===correct)-2 else -1,-2).apply {topMargin=activity.dp(12)})
@@ -1694,6 +1750,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             val numbered=seasons?.let {it.second-if(0 in it.first)1 else 0} ?: 0
             meta.text=listOfNotNull(
                 "${numbered} ${if(numbered==1)"stagione" else "stagioni"}".takeIf {value.isSeries && numbered>0},
+                nativeEdition?.facts?.startYear?.takeIf { value.isSeries && value.year == null && extra?.year == null }?.let { "Dal $it" },
                 metadata(value,extra).takeIf(String::isNotBlank),
                 activeLabel.takeIf { !mobile && it.isNotBlank() }
             ).joinToString(" · ")
@@ -1702,6 +1759,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 value.quality.takeIf(String::isNotBlank),value.language.takeIf(String::isNotBlank),
                 "Serie seguita".takeIf {!value.isSeries && value.seriesSaved}).joinToString(" · ")
             source.visibility=if(source.text.isBlank())View.GONE else View.VISIBLE
+            serviceFacts.text=nativeEdition?.facts?.detailText(extra).orEmpty()
+            serviceFacts.visibility=if(serviceFacts.text.isBlank())View.GONE else View.VISIBLE
             val description=value.description.ifBlank { selection?.online?.description.orEmpty() }.ifBlank {
                 extra?.overview?.takeIf(String::isNotBlank)?.let {if(extra.type==VodMediaType.TV && !value.isSeries)"Trama della serie\n$it" else it}.orEmpty()
             }
@@ -2006,8 +2065,21 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 bind()
                 startOnline()
                 serviceEpisodes?.bind(remote,selected)
-                if (offerJob?.isActive != true && remote.year != null) {
+                if (offerJob?.isActive != true && (remote.year != null || nativeEdition == null)) {
                     offerJob = work.launch {
+                        if (nativeEdition == null) {
+                            val single = remote.copy(sources = setOf(selected),
+                                nativeIds = remote.nativeIds.filterKeys { it == selected },
+                                facts = NativeFacts(), genres = emptyList())
+                            val edition = try { catalog.hydrate(single) }
+                                catch (cancelled: CancellationException) { throw cancelled }
+                                catch (_: Exception) { single }
+                            if (!current() || !services.active(selected)) return@launch
+                            nativeEdition = edition
+                            value = selection.display(edition).copy(saved = value.saved)
+                            bind()
+                        }
+                        if (remote.year == null) return@launch
                         catalog.updates.collectLatest {
                             val expanded = catalog.alternatives(remote)
                             if (current() && expanded != editions?.online && expanded.sources.all(services::active)) {

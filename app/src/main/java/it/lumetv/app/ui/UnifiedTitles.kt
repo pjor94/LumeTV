@@ -198,7 +198,7 @@ internal fun unifiedVideoPicks(
 ): List<VideoEntry.Card> {
     if (signals.isEmpty()) return emptyList()
     val seen = signals.mapTo(hashSetOf()) { it.key }
-    fun VideoEntry.Card.genres() = (personal.flatMap { it.genres } + metadata[online]?.genres.orEmpty())
+    fun VideoEntry.Card.genres() = (personal.flatMap { it.genres } + online?.genres.orEmpty() + metadata[online]?.genres.orEmpty())
         .filter(String::isNotBlank).map { it.lowercase() }.toSet()
     val genres = signals.flatMap { it.genres() }.toSet()
     val kinds = signals.mapNotNull { it.type }.toSet()
