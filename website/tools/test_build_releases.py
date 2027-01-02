@@ -145,6 +145,27 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual('7.9.9', payload(files['release.js'])['version'])
         self.assertIn('8.0.0', [entry['version'] for entry in payload(files['versions.js'])])
 
+    def test_vod_preview_links_only_to_a_published_beta_in_the_archive(self):
+        beta, _ = publication('0.18.0-beta.12', 3)
+        stable, manifest = publication('0.17.0', 2)
+        link = 'href="versioni.html#v0.18.0-beta.12"'
+        for draft in (False, True):
+            with self.subTest(draft=draft), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder)
+                beta['draft'] = draft
+                build.stage(out, build.indexes([[beta, stable]], 'v0.17.0', manifest))
+                render.render(out, 'https://example.org/tv/')
+                home = (out / 'index.html').read_text(encoding='utf-8')
+                vod = (out / 'video-on-demand.html').read_text(encoding='utf-8')
+                archive = (out / 'versioni.html').read_text(encoding='utf-8')
+                self.assertEqual(not draft, link in home)
+                self.assertEqual(not draft, link in vod)
+                self.assertEqual(not draft, 'id="v0.18.0-beta.12"' in archive)
+                self.assertIn(stable['assets'][0]['browser_download_url'], home)
+                self.assertNotIn(beta['assets'][0]['browser_download_url'], home)
+                self.assertIn('id="catalogo-unificato"', vod)
+                self.assertIn('JustWatch TV Free', (out / 'guide-search.js').read_text(encoding='utf-8'))
+
     def test_rendered_download_archive_and_search_metadata(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
