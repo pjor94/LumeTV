@@ -1,6 +1,8 @@
 # Guida Lume TV per smartphone Android
 
-Questa guida descrive i comandi touch di **Lume TV 0.17.0** e indica le novità della **beta 0.18.0-beta.12** del 2 gennaio 2027. La stessa APK include anche l’[interfaccia per telecomando](GUIDA-ANDROID-TV.md). Consulta [installazione e primo avvio](#installazione-e-primo-avvio) per iniziare con il **Catalogo Lume**.
+Questa guida descrive i comandi touch di **Lume TV 0.17.0** nella versione stabile. La stessa APK include anche l’[interfaccia per telecomando](GUIDA-ANDROID-TV.md). Consulta [installazione e primo avvio](#installazione-e-primo-avvio) per iniziare con il **Catalogo Lume**.
+
+Per guardare film e serie **anche senza una lista personale**, scarica la [beta 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12) e segui i passaggi del [catalogo unificato](#catalogo-online). Se hai già Lume, in **Opzioni → Aggiornamenti** attiva **Partecipa al programma beta** e scegli **Controlla ora** per cercare l’ultima anteprima.
 
 **Canali nella Home** compare nelle Opzioni soltanto sui dispositivi TV, anche quando si usa l’interfaccia Smartphone.
 
@@ -19,7 +21,7 @@ Le schermate provengono dall’app nativa su emulatore Android. Il Catalogo Lume
 - [Liste personali](#liste-personali)
   - [Guida e archivio](#guida-e-archivio)
 - [Video on demand](#video-on-demand)
-  - [Catalogo online nella beta](#catalogo-online)
+  - [Catalogo unificato nella beta](#catalogo-online)
   - [Se Video non compare](#se-video-non-compare)
   - [Trame, locandine e trailer](#trame-locandine-e-trailer)
 - [Backup e ripristino](#backup-e-ripristino)
@@ -157,29 +159,29 @@ Da un profilo adulto apri **Opzioni → Spazio utilizzato**. **Ottimizza spazio*
 
 ### Catalogo online
 
-**Beta 0.18.0-beta.12** · Tocca **Video** nella barra inferiore. Scorri la barra delle sezioni verso sinistra per vedere tutte le voci. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
+**Beta 12** · Tocca **Video** nella barra inferiore. Scorri la barra delle sezioni verso sinistra per vedere tutte le voci. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
 
 **Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e la selezione gratuita di **Rakuten TV** sono attivi dal primo avvio, senza account. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. I servizi online sono esclusi dai profili bambini. Alcuni contenuti includono pubblicità. La beta non include **Rivedi la TV**.
 
 **wedotv** mostra i film e le puntate per cui il servizio indica l’audio italiano. Se hai già scelto un gruppo di fonti, aggiungi **wedotv** in **Video → Servizi** e scegli **Mostra risultati**. Per una serie apri **Stagioni ed episodi** e scegli la puntata. Alcuni film sono disponibili solo in fascia notturna.
 
-**JustWatch TV Free** mostra film e puntate con audio dichiarato in italiano. Se avevi disattivato il servizio, resta disattivato anche dopo l’aggiornamento. Se usi un filtro personalizzato, aggiungilo in **Video → Servizi** e scegli **Mostra risultati**. Scegli **Guarda** o seleziona un episodio. Il lettore interno richiede la licenza Widevine senza bisogno di un account. La visione può includere spot. Apri **Cambia fonte** quando è disponibile un’altra edizione.
+**JustWatch TV Free** mostra film e puntate con audio dichiarato in italiano. Se lo avevi disattivato, riattivalo in **Servizi → Gestisci servizi e accessi → JustWatch TV Free → Attiva in Video**. Se usi un filtro personalizzato, aggiungilo in **Video → Servizi** e conferma con **Mostra risultati**. Per avviare un film scegli **Guarda**. Per le serie seleziona una puntata. Il lettore richiede un dispositivo compatibile con Widevine e una licenza valida per il titolo. Apri **Cambia fonte** quando è disponibile un’altra edizione.
 
 #### Trovare un video
 
-- In **Film** o **Serie** scegli **Ordina** per titolo, anno o durata. L’ordine si applica a tutte le fonti selezionate. Per tornare alla vista iniziale scegli **Predefinito**. **Continua a guardare** mantiene l’ordine di ripresa.
-- In **Filtri** imposta anno di uscita, durata, genere o **Cast e regia** e scegli **Mostra risultati**. Per rimuoverli seleziona **Azzera filtri** e conferma. Un limite di tempo esclude i titoli privi di durata. Puoi trovarli con **Senza durata**. Lo stesso vale per **Senza anno**.
-- Se selezioni solo **Le mie liste** in **Servizi**, si apre la libreria personale con le tue preferenze. Per includere nuovamente i cataloghi online apri **Servizi**, scegli le fonti e conferma.
 - Scegli **Tutti**, **Film** o **Serie** e usa **Cerca**. Scorri verso l’alto nella griglia. Lume carica le righe successive mentre ti avvicini alle ultime copertine.
 - Tocca **Servizi** e spunta le fonti da esplorare insieme. Puoi combinare più servizi con **Le mie liste**. Scegli **Mostra risultati** per salvare la selezione nel profilo su questo dispositivo. **Indietro** annulla le modifiche.
-- **Servizi (2)** indica che stai esplorando due fonti. Per ripristinare il catalogo completo seleziona **Tutti i servizi** e conferma con **Mostra risultati**. Le fonti escluse dal filtro continuano ad aggiornarsi. Togliere una spunta lascia aperta la sessione del servizio.
+- **Servizi (2)** indica che stai esplorando due fonti. Per ripristinare il catalogo completo seleziona **Tutti i servizi** e conferma con **Mostra risultati**. Le nuove fonti attive saranno incluse automaticamente. I servizi attivi esclusi dal filtro continuano ad aggiornarsi. Togliere una spunta lascia aperta la sessione del servizio.
+- In **Film** o **Serie** scegli **Ordina** per titolo, anno o durata. L’ordine si applica all’intera selezione e resta salvato per profilo e sezione. Ordinare i risultati di una ricerca lascia invariato l’ordine della sezione. Per tornare alla vista iniziale scegli **Predefinito**. **Continua a guardare** mantiene l’ordine di ripresa.
+- In **Filtri** imposta anno di uscita, durata, genere o **Cast e regia** e scegli **Mostra risultati**. Per rimuoverli seleziona **Azzera filtri** e conferma. Un limite di tempo esclude i titoli privi di durata. Puoi trovarli con **Senza durata**. Lo stesso vale per **Senza anno**. Per esempio, combina un decennio e **Entro 90 minuti** per trovare un film breve.
 - **Documentari** e **Aggiunti di recente** mostrano le raccolte disponibili nelle fonti selezionate. Per esempio, se includi **Nexo TV** trovi in **Aggiunti di recente** la selezione **Nuovi Arrivi** del servizio.
 - In **Preferiti** trovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV. Lume non salva la posizione di visione per gli altri servizi, compreso Nexo TV.
+- Se selezioni solo **Le mie liste** in **Servizi**, si apre la libreria personale con le tue preferenze. Per includere nuovamente i cataloghi online apri **Servizi**, scegli le fonti e conferma.
 - Se hai video personali, apri **Altro → Le mie liste** per i filtri avanzati e le raccolte personali. Scegli **Tutti i video** per tornare alla selezione di servizi del profilo. Senza video personali trovi **Profili** al posto di **Altro**.
 
 #### Aggiornamento del catalogo
 
-Al primo utilizzo i titoli compaiono man mano che arrivano dai servizi. In seguito **Video** apre subito il catalogo salvato sul telefono. Con **Cerca** trovi nel catalogo locale i titoli delle fonti selezionate, anche quelli che non hai ancora raggiunto scorrendo.
+Al primo utilizzo i titoli compaiono man mano che arrivano dai servizi. In seguito **Video** apre subito il catalogo salvato sul telefono. Con **Cerca** trovi nel catalogo locale i titoli delle fonti selezionate, anche quelli che non hai ancora raggiunto scorrendo. Lume usa i dati delle fonti e le schede TMDB già associate. Se alcune informazioni mancano, i filtri possono escludere titoli. Aprendo una scheda, puoi ottenere altri dati da [TMDB](tmdb.md#funzionamento) se la funzione è attiva.
 
 Lume richiede ad Android un aggiornamento ogni sei ore su reti senza limiti di consumo. L’orario effettivo dipende dal dispositivo. Se apri **Video** con il catalogo scaduto o tocchi **↻** per aggiornarlo subito, Lume può usare anche i dati mobili. Se una fonte risponde solo in parte, Lume conserva i titoli già noti e puoi toccare **Riprova**.
 
@@ -222,7 +224,9 @@ Apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Pr
 
 ### Se Video non compare
 
-Nella **beta 0.18.0-beta.12**, da un profilo adulto apri **Opzioni → Servizi video** e attiva almeno una fonte. Se mancano i video di una lista personale, controlla queste impostazioni.
+Nella **beta 12**, da un profilo adulto apri **Opzioni → Servizi video** e attiva almeno una fonte. Se **Video** si apre ma manca una fonte, prova **Servizi → Tutti i servizi → Mostra risultati**.
+
+Nella stabile 0.17.0 serve una lista con video riconosciuti. In entrambe le versioni, se mancano i video di una lista personale, controlla queste impostazioni.
 
 1. Apri **Opzioni → Le mie liste**, scegli la lista e controlla che sia attiva in **Sorgente**.
 2. Apri **Lettura e contenuti → Tipo dei contenuti**. Per una lista mista scegli **Automatico**. Con **Tutte dirette** o **Tutti video on demand** forzi un solo tipo per tutta la lista, anche se hai definito regole per i gruppi.
@@ -290,7 +294,7 @@ Per i video delle liste personali, Lume usa una riserva di riproduzione e una ca
 
 ## Backup e ripristino
 
-**Il backup include la cronologia e i preferiti Video del solo profilo principale.** Gli abbinamenti tra telefono e TV sono esclusi. Per unire i dati fra due profili adulti usa la [sincronizzazione manuale dei profili](PROFILI-VIDEO.md#unire-i-dati-fra-telefono-e-tv), disponibile dalla versione 0.14.0.
+**Per i video delle liste personali, il backup comprende la cronologia e i preferiti del solo profilo principale.** Gli abbinamenti tra telefono e TV, i preferiti dei servizi online e le posizioni di Rakuten TV restano esclusi. Per unire i dati fra due profili adulti usa la [sincronizzazione manuale dei profili](PROFILI-VIDEO.md#unire-i-dati-fra-telefono-e-tv), disponibile dalla versione 0.14.0.
 
 Apri **Opzioni → Backup e ripristino → Crea backup**. Inserisci due volte una password da 8 a 128 caratteri e tocca **Crea e scegli dove salvare**. Scegli la cartella dal selettore documenti Android. Il file `.lumebackup` contiene anche le configurazioni di accesso delle liste ed è protetto dalla password. Conservala per poterlo riaprire.
 
@@ -307,9 +311,9 @@ Sono necessari un gestore documenti compatibile e spazio temporaneo per la verif
 
 ## Installazione e primo avvio
 
-Serve uno **smartphone con Android 6.0 o successivo** collegato a Internet. Se hai già una versione ufficiale, puoi [aggiornare Lume TV](#aggiornare-catalogo-guida-e-applicazione) senza disinstallare l’app. Se provieni da una beta, aspetta una stabile con codice di versione superiore.
+Serve uno **smartphone con Android 6.0 o successivo** collegato a Internet. Se hai già una versione ufficiale, puoi [aggiornare Lume TV](#aggiornare-catalogo-guida-e-applicazione) senza disinstallare l’app. Per tornare dalla beta alla stabile, attendi una versione stabile con codice di versione superiore.
 
-1. Apri il [download della versione stabile](../README.md#scarica) e tocca **Scarica Lume TV** per salvare il file APK. Puoi anche compilare il [codice corrente](../README.md#compilazione). La build debug si trova in `app/build/outputs/apk/debug/app-debug.apk`.
+1. Apri il [download della versione stabile](../README.md#scarica) e tocca **Scarica Lume TV** per salvare il file APK. Per usare il catalogo unificato, scegli invece **LumeTV-0.18.0-beta.12.apk** tra gli allegati della [beta 12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12). Puoi anche compilare il [codice corrente](../README.md#compilazione). La build debug si trova in `app/build/outputs/apk/debug/app-debug.apk`.
 2. Trasferisci il file sul telefono e aprilo dal gestore file. Se Android lo richiede, autorizza quel programma a installare applicazioni.
 3. Conferma l’installazione e apri **Lume TV**.
 4. Nella sezione **Canali**, tocca il nome del canale che vuoi guardare.
@@ -487,6 +491,8 @@ Le radio e la TV in modalità **Solo audio** continuano anche lasciando l’app 
 **Vuoi segnalare un problema.** Apri una [segnalazione su GitHub](https://github.com/pjor94/LumeTV/issues) indicando canale, modello del telefono, versione Android e versione di Lume TV, visibile in **Opzioni → Informazioni**. Non pubblicare credenziali o token.
 
 ## Dati e collegamento con AURA
+
+Nella beta, Lume contatta i servizi video attivi per aggiornare il catalogo, caricare le immagini e riprodurre i titoli. **Cerca** nella griglia consulta i dati salvati sul dispositivo. Per interrompere gli aggiornamenti di una fonte, apri **Video → Servizi → Gestisci servizi e accessi** e disattivala. Disattivare le [informazioni da TMDB](tmdb.md#cache-e-impostazioni) lascia attivi i servizi video.
 
 Catalogo, guida, preferiti e impostazioni sono conservati sul dispositivo. Ogni telefono e ogni TV mantiene i propri dati locali. Lume non richiede un account e non contiene telemetria. Consulta la [privacy nel README](../README.md#privacy).
 

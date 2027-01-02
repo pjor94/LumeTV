@@ -1,6 +1,8 @@
 # Guide utente · Lume TV
 
-Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.12** del 2 gennaio 2027 su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
+Le guide coprono la versione stabile **0.17.0** e la [beta 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12) per Android TV, Google TV e smartphone con Android 6.0 o successivo.
+
+**Per guardare film e serie senza una lista personale**, [installa la beta](#versioni-e-download) e apri **Video** in un profilo adulto. Puoi iniziare subito in [TV](GUIDA-ANDROID-TV.md#catalogo-online) o sul [telefono](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online).
 
 | Dispositivo | Per iniziare | Canali | Film e serie |
 | --- | --- | --- | --- |
@@ -17,25 +19,24 @@ Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.12**
 
 ## Trovare un video
 
-**Anteprima 0.18.0-beta.12** · Nei profili adulti **Video** riunisce le liste personali e i servizi attivi. Puoi aprirlo anche senza liste. Esplora **Documentari** e **Aggiunti di recente** dove disponibili. In **Servizi** puoi spuntare più fonti, comprese **Le mie liste**. Scegli **Mostra risultati** per salvare il filtro nel profilo su questo dispositivo. Con **Tutti i servizi** includi anche le fonti che attiverai in seguito.
+### Catalogo unificato nella beta
 
-In **Film** o **Serie** scegli **Ordina** per titolo, anno o durata. Lume ordina l’intera selezione prima di mostrare le prime righe. In **Filtri** puoi combinare anno, durata, genere e **Cast e regia**. Per esempio, scegli un decennio e **Entro 90 minuti** per trovare un film per la serata. I dati provengono dalle fonti selezionate e dalle schede TMDB già associate sul dispositivo. Lume cerca automaticamente nuovi metadati su TMDB solo quando apri una scheda, se la funzione è attiva.
+In **Video** trovi insieme i servizi attivi e le tue eventuali liste. Al primo avvio puoi sfogliare **Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e la selezione gratuita di **Rakuten TV** senza registrarti. Per collegare **RaiPlay** o **Mediaset Infinity** con il tuo account apri **Servizi → Gestisci servizi e accessi**. I servizi online sono esclusi dai profili bambini.
 
-Scorri con il telecomando o con il dito per caricare le righe successive. Con **Cerca** trovi anche i titoli delle fonti selezionate che non hai ancora raggiunto nella griglia. Lume aggiorna automaticamente il catalogo locale di tutti i servizi attivi, anche di quelli esclusi dal filtro.
+1. Apri **Film** o **Serie**. Con **Cerca** trovi anche i titoli che non hai ancora raggiunto scorrendo. Le righe successive si caricano mentre scorri. Dove disponibili trovi anche **Documentari** e **Aggiunti di recente**.
+2. In **Servizi** spunta le fonti che ti interessano, comprese **Le mie liste** se presenti. Con **Mostra risultati** salvi la scelta per il profilo su questo dispositivo. **Tutti i servizi** include anche le fonti che attiverai in seguito.
+3. Per trovare un film breve, scegli **Filtri → Durata → Entro 90 minuti** e conferma con **Mostra risultati**. Puoi combinare durata, anno, genere e **Cast e regia**. Con **Ordina** disponi l’intera selezione per titolo, anno o durata.
+4. Apri una copertina. Se più fonti offrono lo stesso titolo, usa **Fonti** sulla TV o **Cambia fonte** sul telefono. Scegli **Guarda** oppure seleziona la puntata in **Stagioni ed episodi** per avviare il lettore di Lume.
 
-**Nexo TV** è già attivo senza account. In **Servizi** lascia selezionato solo **Nexo TV** e scegli **Mostra risultati** per cercare un film, un documentario o una serie. Dalla scheda scegli **Guarda** oppure seleziona la puntata in **Stagioni ed episodi**.
+**wedotv** e **JustWatch TV Free** mostrano film ed episodi con audio dichiarato in italiano. Alcuni film di wedotv sono disponibili solo in fascia notturna. Per **JustWatch TV Free** e **Rakuten TV** servono un dispositivo compatibile con Widevine e una licenza valida per il titolo. I servizi gratuiti possono includere pubblicità. La beta non include **Rivedi la TV**.
 
-**JustWatch TV Free** è già attivo senza account. Se lo avevi disattivato, puoi riattivarlo in **Video → Servizi → Gestisci servizi e accessi**. Lume seleziona film e puntate con audio italiano dichiarato. Scegli **Guarda** o apri un episodio per avviare il lettore interno. La visione può includere spot e richiede una licenza Widevine valida.
+In **Preferiti** ritrovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV quando c’è una posizione salvata. Se hai video personali, da **Altro → Le mie liste** accedi ai filtri avanzati e alle raccolte. Con **Tutti i video** torni alla selezione di servizi del profilo.
 
-In **Preferiti** ritrovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV quando c’è una posizione salvata. Per i filtri avanzati delle liste scegli **Altro → Le mie liste**. Con **Tutti i video** torni alla selezione di servizi del profilo.
+Lume aggiorna sul dispositivo il catalogo di tutti i servizi attivi, anche di quelli esclusi dal filtro. Per interrompere gli aggiornamenti di una fonte, disattivala in **Servizi → Gestisci servizi e accessi**. Ricerca, ordinamenti e filtri usano i dati locali disponibili. Lume può cercare altri dati su [TMDB](tmdb.md#funzionamento) quando apri una scheda, se la funzione è attiva.
 
-Quando più fonti offrono lo stesso titolo, scegli **Fonti** sulla TV o **Cambia fonte** sul telefono per decidere dove guardarlo.
+### Video delle liste personali
 
-**wedotv** è attivo senza account e mostra film ed episodi con audio dichiarato in italiano. Se usi un filtro personalizzato, aggiungi **wedotv** in **Video → Servizi** e scegli **Mostra risultati**.
-
-Sono attivi anche **Pluto TV**, **La7Play** e il catalogo gratuito di **Rakuten TV**. La visione su Rakuten TV richiede Widevine e una licenza per il titolo scelto. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. Le guide per [TV](GUIDA-ANDROID-TV.md#catalogo-online) e [smartphone](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online) spiegano come accedere, salvare i preferiti e controllare la disponibilità di un titolo. La beta non include **Rivedi la TV**.
-
-**Liste personali** · Nella versione stabile 0.17.0, **Video** compare tra **Canali** e **Radio** quando una lista attiva contiene video riconosciuti. Se manca, controlla il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
+Nella versione stabile 0.17.0, **Video** compare tra **Canali** e **Radio** quando una lista attiva contiene video riconosciuti. Se manca, controlla il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
 
 Lume riutilizza il catalogo già preparato per velocizzare il rientro anche con liste grandi. Puoi fissare le categorie preferite, filtrare per genere e cercare una puntata precisa scrivendo, per esempio, `Orbita 2x1`.
 
@@ -52,9 +53,11 @@ La scelta rimane salvata sul dispositivo. Cambiare interfaccia conserva catalogo
 
 ## Versioni e download
 
-Apri il [download della versione stabile](../README.md#scarica) e seleziona **Scarica Lume TV**. Lo stesso file APK funziona su smartphone e TV. Per compilare l’app dai sorgenti segui le [istruzioni di compilazione](../README.md#compilazione).
+Per il catalogo unificato apri la [pagina della beta 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12) e scarica **LumeTV-0.18.0-beta.12.apk** dagli allegati. Se hai già Lume TV, puoi anche attivare **Partecipa al programma beta** in **Aggiornamenti** e scegliere **Controlla ora** per ricevere l’ultima anteprima disponibile.
 
-Per passare da una versione ufficiale a una più recente con la stessa firma, installa l’aggiornamento sopra l’app esistente. Se usi una beta, aspetta che sia disponibile una stabile con codice di versione superiore. Disinstallando l’app perdi i dati locali.
+Per la [versione stabile 0.17.0](../README.md#scarica) seleziona **Scarica Lume TV**. Ogni versione ha un’unica APK per smartphone e TV. Per compilare l’app dai sorgenti segui le [istruzioni di compilazione](../README.md#compilazione).
+
+Per passare da una versione ufficiale a una più recente con la stessa firma, installa l’aggiornamento sopra l’app esistente. Per tornare dalla beta alla stabile, attendi una versione stabile con codice di versione superiore. Disinstallando l’app perdi i dati locali.
 
 | Funzione | Prima versione disponibile |
 | --- | --- |

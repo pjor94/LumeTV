@@ -2479,6 +2479,11 @@ body.archive main {
   padding: 32px 0 22px;
   border-top: 1px solid var(--line);
 }
+.build:target {
+  scroll-margin-top: calc(var(--head) + 12px);
+  border-top-color: var(--ice);
+  background: linear-gradient(90deg, #21395266, transparent);
+}
 .buildTitle {
   grid-area: name;
 }
@@ -3225,8 +3230,8 @@ body.feature main {
   .gallerySteps button {
     width: 24px;
   }
-  .gallerySteps { width: 216px; }
-  .gallerySteps:has(button:nth-child(1)[hidden]) { width: 192px; }
+  .gallerySteps { width: 240px; }
+  .gallerySteps:has(button:nth-child(1)[hidden]) { width: 216px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .devicePhone:hover,

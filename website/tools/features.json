@@ -193,7 +193,7 @@
     "faq": [
       {
         "q": "Posso usare Lume TV senza una lista IPTV?",
-        "a": "Sì. Installando Lume TV trovi il Catalogo Lume e le radio italiane. Per vedere i tuoi film e le tue serie in Video aggiungi una lista personale che li contenga."
+        "a": "Sì. Puoi guardare le dirette del Catalogo Lume e ascoltare la radio dal primo avvio. Nella beta 0.18.0-beta.12 puoi anche aprire Video da un profilo adulto e scegliere film e serie dai servizi gratuiti."
       },
       {
         "q": "Quali canali sono inclusi nel Catalogo Lume?",
@@ -276,7 +276,7 @@
           },
           {
             "title": "Apri i contenuti importati",
-            "text": "Se almeno una lista attiva contiene film, serie o altri video riconosciuti, compare Video tra Canali e Radio. Per le dirette scegli la lista e, se necessario, restringi l’elenco a un gruppo.",
+            "text": "Trovi i film e le serie riconosciuti in Video, tra Canali e Radio. Nella beta puoi includere la lista nel catalogo unificato da Video → Servizi → Le mie liste → Mostra risultati. Per le dirette scegli la lista e, se necessario, restringi l’elenco a un gruppo.",
             "tv": "In Canali scegli Tutti, poi Lista. Puoi arrivarci anche da Altro → Scegli lista. Per le stazioni audio apri Radio e seleziona la sorgente.",
             "phone": "In Canali scegli Tutti, poi Filtri → Lista. Apri Gruppi per restringere l’elenco. Con Tutti i gruppi rimuovi il filtro."
           },
@@ -429,15 +429,82 @@
   },
   {
     "slug": "video-on-demand",
-    "title": "Video on demand, film e serie dalle tue liste | Lume TV",
-    "description": "Organizza i film e le serie delle tue liste IPTV. Cerca episodi, riprendi la visione, crea profili e passa dallo smartphone ad Android TV con Lume TV.",
-    "heading": "Video on demand",
-    "lead": "La sezione Video di Lume TV organizza i film, le serie e gli altri contenuti su richiesta delle tue liste personali. Compare quando almeno una lista attiva contiene video riconosciuti. Salva i film, segui le serie e riprendi una puntata dal punto in cui ti eri fermato.",
+    "title": "Film e serie in un unico catalogo VOD | Lume TV",
+    "description": "Scopri il catalogo VOD della beta di Lume TV. Cerca film e serie anche senza lista IPTV, scegli i servizi e filtra per durata, anno, genere e cast.",
+    "heading": "Film e serie",
+    "lead": "Con Lume TV 0.18.0-beta.12 puoi guardare film e serie anche senza una lista IPTV. Cerca tra sei servizi gratuiti e le tue liste, scegli la fonte e avvia il video nel lettore di Lume.",
     "sections": [
+      {
+        "id": "catalogo-unificato",
+        "title": "Il catalogo VOD unificato",
+        "intro": "Apri Video da un profilo adulto. Nella beta 12 trovi già Pluto TV, La7Play, Rakuten TV, Nexo TV, wedotv e JustWatch TV Free. Puoi iniziare senza account. Nella stabile 0.17.0, Video raccoglie i titoli delle liste personali.",
+        "items": [
+          {
+            "title": "Scegli un film o una serie",
+            "text": "Apri Film o Serie e scorri la griglia. Lume carica le righe successive mentre scorri e ritrova la posizione quando torni dalla scheda. Puoi esplorare anche Documentari e Aggiunti di recente, dove disponibili.",
+            "tv": "Seleziona Video tra Canali e Radio con le frecce e premi OK. Apri un titolo e scegli Guarda oppure Stagioni ed episodi.",
+            "phone": "Tocca Video nella barra inferiore. Scorri la barra delle sezioni verso sinistra per vedere le altre voci. Tocca una locandina e scegli Guarda o una puntata."
+          },
+          {
+            "title": "Decidi dove guardarlo",
+            "text": "Quando riconosce lo stesso titolo in più cataloghi, Lume riunisce le edizioni in una scheda. Per scegliere una fonte diversa, apri Fonti sul televisore o Cambia fonte sul telefono e seleziona un servizio in Dove guardare."
+          },
+          {
+            "title": "Ritrova i tuoi preferiti",
+            "text": "Ogni profilo adulto conserva i propri Preferiti. In Continua a guardare puoi riprendere i video delle liste personali e di Rakuten TV. Se disattivi una fonte, i suoi preferiti tornano visibili quando la riattivi."
+          }
+        ]
+      },
+      {
+        "id": "servizi-video",
+        "title": "Scegli i servizi e le liste",
+        "intro": "Apri Video → Servizi, spunta una o più fonti e scegli Mostra risultati. Lume ricorda la selezione per ogni profilo adulto sul dispositivo. Con Tutti i servizi includi anche le fonti che attiverai in seguito.",
+        "items": [
+          {
+            "title": "Aggiungi JustWatch TV Free e wedotv alla selezione",
+            "text": "Entrambi sono attivi dal primo avvio. Se usi un filtro personalizzato, aggiungili in Servizi. Se avevi disattivato JustWatch, riattivalo in Gestisci servizi e accessi. Lume mostra i film e le puntate per cui questi servizi indicano l’audio italiano. Alcuni film di wedotv sono disponibili solo in fascia notturna."
+          },
+          {
+            "title": "Collega RaiPlay e Mediaset Infinity",
+            "text": "Da Servizi → Gestisci servizi e accessi accedi a RaiPlay o collega Mediaset Infinity con il tuo account gratuito. Per Mediaset Infinity conferma il codice o il QR da un altro dispositivo. La sessione termina al cambio di profilo, alla chiusura del processo o alla scadenza dell’accesso."
+          },
+          {
+            "title": "Includi le liste personali",
+            "text": "Spunta Le mie liste insieme ai servizi che ti interessano. Per tornare alla libreria personale con le tue raccolte e i filtri avanzati, scegli solo Le mie liste oppure apri Altro → Le mie liste. Con Tutti i video torni al catalogo unificato."
+          },
+          {
+            "title": "Disattiva un servizio",
+            "text": "Apri Gestisci servizi e accessi, scegli il servizio e premi Disattiva in Video. Per i servizi senza account la modifica vale per tutti i profili adulti del dispositivo. Per nascondere la fonte solo nel tuo profilo, togli la spunta in Servizi e scegli Mostra risultati. I profili bambini possono usare solo le categorie consentite delle liste personali."
+          }
+        ]
+      },
+      {
+        "id": "ordina-e-filtra",
+        "title": "Ordina e filtra il catalogo",
+        "intro": "Hai 90 minuti per un film? In Video → Film apri Filtri → Durata → Entro 90 minuti. Scegli un genere, premi Mostra risultati e poi Ordina → Anno · più recenti. Lume considera anche i titoli che non hai ancora raggiunto scorrendo.",
+        "items": [
+          {
+            "title": "Cerca in tutte le fonti selezionate",
+            "text": "Usa Cerca per trovare un titolo. Puoi combinare Anno di uscita, Durata, Genere e Cast e regia. Per l’anno scegli un valore, un intervallo o un decennio. Con Azzera filtri e Mostra risultati torni alla selezione di partenza."
+          },
+          {
+            "title": "Cambia l’ordine dei titoli",
+            "text": "Ordina per titolo, anno o durata in entrambe le direzioni. Lume ricorda l’ordine per sezione e profilo. Se ordini i risultati di una ricerca, mantieni la preferenza della sezione. Con Predefinito ripristini la vista iniziale."
+          },
+          {
+            "title": "Trova i titoli con informazioni mancanti",
+            "text": "Quando ordini per anno o durata, i titoli privi di quel dato compaiono in fondo. Scegli Senza anno o Senza durata per trovarli. I filtri usano le informazioni delle fonti e le schede TMDB già associate sul dispositivo. La ricerca automatica su TMDB parte solo quando apri una scheda, se serve ed è attiva."
+          },
+          {
+            "title": "Aggiorna il catalogo",
+            "text": "Lume cerca sul dispositivo e aggiorna in background tutti i servizi attivi, anche quelli esclusi dal filtro. Su reti senza limiti di consumo chiede ad Android un controllo ogni sei ore. L’orario effettivo dipende dal dispositivo. Aprire Video o scegliere ↻ può usare anche i dati mobili."
+          }
+        ]
+      },
       {
         "id": "libreria",
         "title": "Attiva Video per una lista personale",
-        "intro": "La libreria VOD, cioè video on demand, utilizza i titoli messi a disposizione dalla tua sorgente. Il Catalogo Lume integrato ti permette già di vedere le dirette. Per aggiungere film e serie importa una lista autorizzata che li contenga.",
+        "intro": "Nella stabile 0.17.0 la sezione Video compare quando Lume riconosce film o serie in una lista attiva. Nella beta puoi aggiungere gli stessi titoli ai servizi online. Usa una lista che sei autorizzato a riprodurre.",
         "items": [
           {
             "title": "Aggiungi i tuoi titoli",
@@ -461,7 +528,7 @@
       },
       {
         "id": "ricerca",
-        "title": "Trova un film anche se ricordi solo un dettaglio",
+        "title": "Cerca nelle liste personali",
         "intro": "Cerca un titolo, un interprete o un regista. I risultati per persone e generi dipendono dalle informazioni disponibili. Con la ricerca aperta dentro una raccolta, Lume parte dai titoli di quella selezione.",
         "items": [
           {
@@ -487,7 +554,7 @@
       {
         "id": "film-e-serie",
         "title": "Salva un film o trova la puntata giusta",
-        "intro": "Dalla scheda di un film puoi avviare la visione, leggere la trama disponibile e salvare il titolo. La scheda di una serie riunisce le puntate riconosciute nella tua lista.",
+        "intro": "Nella libreria personale puoi avviare un film, leggere la trama e salvare il titolo. La scheda di una serie riunisce le puntate riconosciute nella tua lista.",
         "items": [
           {
             "title": "Tieni da parte un titolo",
@@ -514,7 +581,7 @@
       {
         "id": "riproduzione",
         "title": "Riprendi la visione e cerca una scena",
-        "intro": "Continua a guardare raccoglie i video iniziati da almeno cinque secondi e ancora da completare. La possibilità di tornare a un punto preciso dipende anche dal flusso della sorgente.",
+        "intro": "Continua a guardare raccoglie i video iniziati delle liste personali. Nella beta puoi riprendere anche i titoli di Rakuten TV. La possibilità di tornare a un punto preciso dipende dal flusso della sorgente.",
         "items": [
           {
             "title": "Riparti dal punto salvato",
@@ -542,13 +609,13 @@
       {
         "id": "profili",
         "title": "Crea un profilo per chi guarda",
-        "intro": "Su ogni dispositivo puoi creare fino a dieci profili Video, compreso Principale. Le playlist sono condivise. Ogni profilo mantiene i propri preferiti Video, progressi, serie seguite, raccolte e ricerche recenti.",
+        "intro": "Su ogni dispositivo puoi creare fino a dieci profili Video, compreso Principale. Ogni profilo mantiene preferiti, progressi, serie seguite, raccolte e ricerche recenti. Nella beta i servizi online sono disponibili solo nei profili adulti.",
         "items": [
           {
             "title": "Scegli il profilo attivo",
-            "text": "Dalla home di Video apri Altro → Profili, dalla griglia apri Filtri → Profili. Scegli Aggiungi profilo. Scrivi un nome, scegli Salva e selezionalo nell’elenco. In uso identifica il profilo attivo. Lume ricorda la scelta quando riapri l’app.",
-            "tv": "Dalla schermata iniziale di Video apri Altro → Profili. Seleziona un nome con le frecce e conferma con OK.",
-            "phone": "In Video tocca Altro, scorri la barra fino a Profili e tocca il nome desiderato."
+            "text": "Nella beta senza liste personali apri Video → Profili. Se hai video personali scegli Altro → Profili nella pagina iniziale di Video oppure Filtri → Profili nella griglia personale. Scegli Aggiungi profilo. Scrivi un nome, scegli Salva e selezionalo nell’elenco. In uso identifica il profilo attivo. Lume ricorda la scelta quando riapri l’app.",
+            "tv": "Seleziona un nome con le frecce e conferma con OK.",
+            "phone": "Scorri la barra fino a Profili e tocca il nome desiderato."
           },
           {
             "title": "Personalizza le proposte",
@@ -571,7 +638,7 @@
       {
         "id": "sincronizzazione",
         "title": "Passa dal telefono alla TV",
-        "intro": "Puoi proseguire un video sul televisore oppure unire i dati di due profili adulti. Le due operazioni richiedono l’abbinamento e le stesse sorgenti attive sui dispositivi.",
+        "intro": "Con Guarda sulla TV puoi trasferire la visione di un titolo di una lista personale. Per i servizi online della beta apri il titolo direttamente sulla TV. La sincronizzazione dei profili adulti richiede l’abbinamento e le stesse liste sui dispositivi.",
         "items": [
           {
             "title": "Prepara la stessa libreria",
@@ -599,11 +666,11 @@
       {
         "id": "tmdb",
         "title": "Completa le schede con trame e trailer",
-        "intro": "Con le informazioni online attive, Lume può integrare le schede di film e serie con dati di The Movie Database (TMDB). I video riproducibili continuano a provenire dalle tue liste.",
+        "intro": "Con le informazioni online attive, The Movie Database (TMDB) può arricchire le schede delle tue liste e, nella beta, anche quelle dei servizi online. I video provengono dalle fonti selezionate.",
         "items": [
           {
             "title": "Apri la scheda di un film o di una serie",
-            "text": "La ricerca online parte quando apri i dettagli. Lume cerca per titolo, tipo e anno quando disponibile. Le richieste a TMDB escludono gli indirizzi delle liste e le credenziali personali. Puoi trovare trama, generi, cast e immagini."
+            "text": "Quando apri i dettagli, Lume può cercare per titolo, tipo, anno o identificativi pubblici. Le richieste escludono gli indirizzi delle liste e le credenziali personali. Puoi trovare trama, generi, cast e immagini. Seleziona un interprete per trovare altri titoli già associati."
           },
           {
             "title": "Correggi una locandina sbagliata",
@@ -624,12 +691,12 @@
     ],
     "faq": [
       {
-        "q": "Lume TV include un abbonamento a film e serie?",
-        "a": "No. La sezione Video organizza il catalogo su richiesta delle liste personali che aggiungi e che sei autorizzato a usare. Le schede TMDB aggiungono informazioni ai titoli presenti nella tua libreria."
+        "q": "Posso vedere film e serie senza una lista IPTV?",
+        "a": "Sì. Nella beta 0.18.0-beta.12 apri Video con un profilo adulto. Sono già attivi Pluto TV, La7Play, Rakuten TV, Nexo TV, wedotv e JustWatch TV Free. Puoi aggiungere RaiPlay e Mediaset Infinity con i rispettivi account gratuiti. Nella stabile 0.17.0 serve una lista personale con video."
       },
       {
         "q": "Perché la voce Video è scomparsa?",
-        "a": "Controlla che almeno una lista con contenuti VOD sia attiva. In Lettura e contenuti verifica il tipo assegnato alla sorgente. Se hai scelto Tutte dirette, anche i film di quella lista vengono classificati come dirette."
+        "a": "Nella beta verifica di usare un profilo adulto e di avere almeno un servizio attivo in Servizi video. Nella stabile controlla che una lista con contenuti VOD sia attiva. In Lettura e contenuti verifica il tipo assegnato alla sorgente. Con Tutte dirette anche i film della lista vengono classificati come dirette."
       },
       {
         "q": "Posso scaricare un film per guardarlo offline?",
@@ -637,11 +704,15 @@
       },
       {
         "q": "Come trovo un titolo assente dai risultati?",
-        "a": "Rimuovi i filtri di durata o anno e cerca in tutti i video. Verifica la sorgente attiva, le categorie consentite al profilo e la preparazione della lista. Se hai nascosto il titolo, controlla Raccolte → Titoli nascosti."
+        "a": "Nella beta scegli Servizi → Tutti i servizi → Mostra risultati. Azzera gli eventuali filtri e verifica che la fonte sia attiva. Per le liste personali controlla anche le categorie consentite al profilo e Raccolte → Titoli nascosti."
       },
       {
         "q": "Il punto di ripresa si aggiorna da solo su tutti i dispositivi?",
         "a": "La posizione si salva sul dispositivo in uso. Per continuare subito sul televisore scegli Guarda sulla TV. Per unire gli avanzamenti di due profili adulti avvia la sincronizzazione manuale."
+      },
+      {
+        "q": "Perché un film in catalogo potrebbe non partire?",
+        "a": "I servizi decidono disponibilità, territori e orari. I titoli gratuiti possono includere pubblicità. Per Rakuten TV e JustWatch TV Free servono un dispositivo compatibile con Widevine e una licenza valida per il titolo. Se ci sono più edizioni prova Fonti su TV o Cambia fonte sul telefono."
       }
     ]
   },
@@ -705,7 +776,7 @@
       {
         "id": "guarda-sulla-tv",
         "title": "Continua sul televisore con Guarda sulla TV",
-        "intro": "Puoi iniziare un film sul telefono e riprenderlo sul televisore. La TV apre il titolo dalla propria libreria e riproduce in autonomia. Il telefono rimane libero per chiamate e altre app.",
+        "intro": "Puoi iniziare un film di una lista personale sul telefono e riprenderlo sul televisore. La TV apre il titolo dalla propria libreria e riproduce in autonomia. Per i servizi online della beta apri il titolo direttamente sulla TV.",
         "items": [
           {
             "title": "Scegli una diretta, un film o un episodio",

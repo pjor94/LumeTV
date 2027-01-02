@@ -19,6 +19,10 @@ ITALY = ZoneInfo('Europe/Rome')
 # Short descriptions based on the published release notes. The changelog
 # heading supplies the initial text when adding a release with a new tag.
 NOTES = {
+    '0.18.0-beta.12': 'Cerca film e serie anche senza lista IPTV. JustWatch TV Free è già attivo. Ordina il catalogo e filtra per anno, durata, genere, cast e regia.',
+    '0.18.0-beta.8': 'Aggiunge film e puntate in italiano da wedotv e corregge le dirette di K2, Frisbee e Mediaset.',
+    '0.18.0-beta.7': 'Scegli più servizi per profilo e scorri il catalogo Video senza cambiare pagina. Lume aggiorna i titoli in background.',
+    '0.18.0-beta.6': 'Video riunisce i servizi attivi e le liste in un solo catalogo. Include Nexo TV e la ripresa della visione su Rakuten TV.',
     '0.17.0': 'Ripristina le dirette Mediaset e porta le nuove viste dei canali e la libreria Video nella versione stabile.',
     '0.17.0-beta.7': 'Su Android TV puoi scegliere tra Griglia, Ora e Dopo e Per gruppi. Le opzioni sono divise in sei sezioni.',
     '0.16.0-beta.7': 'Dalla copertina puoi avviare un film, seguire una serie o riprendere la visione su TV e smartphone.',

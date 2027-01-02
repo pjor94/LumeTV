@@ -1,6 +1,6 @@
 # Informazioni VOD da TMDB
 
-Lume TV può aggiungere trama, generi, anno, cast, immagini e trailer ai film e alle serie delle liste personali. La beta 0.18.0-beta.12 estende queste informazioni ai titoli dei servizi online nei profili adulti. Lume usa un token del progetto. Per usare l’app non servono un account TMDB o una chiave personale.
+Nella stabile **0.17.0** Lume TV può aggiungere trama, generi, anno, cast, immagini e trailer ai film e alle serie delle liste personali. Nella [beta 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12) puoi usare queste informazioni nel [catalogo unificato](#funzionamento) anche senza liste, in un profilo adulto. Lume usa un token del progetto. Per usare l’app non servono un account TMDB o una chiave personale.
 
 ## Configurazione della build
 
@@ -39,9 +39,9 @@ Il catalogo online funziona anche nelle build senza token TMDB. Ogni servizio de
 
 Lume aggiorna automaticamente l’indice sul dispositivo per tutti i servizi attivi, anche quelli esclusi dal filtro in **Video → Servizi**. Nella griglia **Cerca** consulta i dati locali delle fonti selezionate senza inviare il testo della ricerca ai servizi o a TMDB. **Dove guardare** può individuare lo stesso film o la stessa serie anche in una fonte che non hai ancora sfogliato. I suggerimenti basati su TMDB richiedono comunque un abbinamento disponibile sul dispositivo.
 
-**Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e **Rakuten TV** sono attivi al primo avvio. Per Rakuten TV la presenza nel catalogo gratuito non garantisce il rilascio della licenza per la visione come ospite. Per attivare **RaiPlay** e **Mediaset Infinity** usa **Servizi video** [sulla TV](GUIDA-ANDROID-TV.md#catalogo-online) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online). Lume mantiene le sessioni dei servizi solo in memoria per il profilo attivo.
+**Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e **Rakuten TV** sono attivi al primo avvio. Per JustWatch TV Free e Rakuten TV la visione come ospite richiede Widevine e una licenza valida per il titolo. Per attivare **RaiPlay** e **Mediaset Infinity** usa **Servizi video** [sulla TV](GUIDA-ANDROID-TV.md#catalogo-online) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online). Lume mantiene le sessioni dei servizi solo in memoria per il profilo attivo.
 
-Nella stabile 0.17.0 l’opzione **Informazioni sui video** riguarda le liste personali. Nella beta si applica anche ai servizi online.
+Se vuoi limitare i contatti con una fonte, apri **Video → Servizi → Gestisci servizi e accessi** e disattivala. La scelta delle fonti in **Servizi** filtra i risultati del profilo. Disattivare **Informazioni sui video** interrompe le ricerche su TMDB e lascia attivi gli aggiornamenti dei servizi.
 
 ### Liste personali
 

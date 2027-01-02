@@ -16,10 +16,10 @@ DEFAULT_BASE = 'https://pjor94.github.io/LumeTV/'
 MONTHS = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split()
 PAGES = {
     'index': ('Lume TV', 'Lume TV per Android TV e smartphone | Dirette, IPTV e VOD',
-              'Guarda gratis la TV italiana in chiaro e ascolta la radio con il Catalogo Lume. Importa liste M3U con film e serie VOD e usa il telefono come telecomando.'),
+              'Guarda gratis la TV italiana e ascolta la radio su Android. Importa liste M3U o prova la beta di Lume TV per cercare film e serie anche senza lista IPTV.'),
     'guida': ('Guida', 'Guida Lume TV | Canali, telecomando, liste e profili',
               'Trova istruzioni per Android TV, Google TV e smartphone. Collega i dispositivi, organizza canali e video, configura il player e crea un backup.'),
-    'versioni': ('Versioni', 'Versioni precedenti di Lume TV | APK e novità',
+    'versioni': ('Versioni', 'Versioni stabili e beta di Lume TV | APK e novità',
                  'Cerca una versione stabile o beta di Lume TV per Android. Confronta le novità e scarica i file APK, le impronte SHA-256 e i sorgenti ufficiali.'),
     'progetto': ('Progetto', 'Lume TV | Progetto open source, privacy e licenze',
                  'Scopri quali dati Lume TV conserva sul dispositivo, come funzionano le sorgenti e dove trovare codice, licenze, crediti e assistenza.'),
@@ -37,7 +37,7 @@ FEATURE = {
         alt_phone='Aggiungi lista sul telefono con nome, indirizzo e selettore TV o Radio',
         caption='Le mie liste su TV e smartphone · Sorgente di esempio',
         extra_source=' e le <a href="'+GITHUB+'/blob/main/docs/personal-playlists.md">specifiche delle liste personali</a>'),
-    'video-on-demand': dict(label='Film e serie VOD', key='vod', action='Come attivare la libreria',
+    'video-on-demand': dict(label='Film e serie VOD', key='vod', action='Esplora il catalogo',
         tv='tv-vod.webp', phone='mobile-vod.webp',
         alt_tv='Libreria Video su TV con film in evidenza e locandine della lista personale',
         alt_phone='Serie in evidenza e film nella sezione Video su smartphone',
@@ -54,6 +54,8 @@ ILLUSTRATIONS = {
     'guida-tv': ('guida', 'tv-guida.png', 'Guida TV con orari e programmi delle emittenti'),
     'radio': ('radio', 'tv-radio.webp', 'Stazioni radio su Android TV'),
     'importazione': ('url','tv-url.webp','Aggiungi URL con un indirizzo M3U di esempio'),
+    'servizi-video': ('servizi', 'tv-servizi.png', 'Video → Servizi con i sei servizi gratuiti attivi su Android TV'),
+    'ordina-e-filtra': ('filtri', 'tv-filtri.png', 'Filtri per anno, durata, genere, cast e regia su Android TV'),
     'film-e-serie': ('serie','tv-serie.webp','Stagioni ed episodi nella scheda della serie'),
     'profili': ('profili','tv-profili.png','Profili Video, impostazioni per bambini e sincronizzazione con il telefono'),
     'tmdb': ('film','tv-film.webp','Scheda del film con trama, Guarda e La mia lista'),
@@ -64,6 +66,9 @@ MORE = {
     'telecomando':'telecomando', 'dati':'liste-iptv#backup', 'aggiornamenti':'versioni'
 }
 CONTEXT_LINKS = {
+    'catalogo-unificato': [('guida.html#aggiornamenti', 'Come partecipare al programma beta')],
+    'servizi-video': [('progetto.html#privacy', 'Quali dati usa il catalogo')],
+    'ordina-e-filtra': [('#tmdb', 'Informazioni da TMDB')],
     'invio-alla-tv': [('telecomando.html#abbinamento', 'Come abbinare il telefono')],
     'sincronizzazione': [('telecomando.html#guarda-sulla-tv', 'Come usare Guarda sulla TV')],
     'liste-e-profili': [('liste-iptv.html#invio-alla-tv', 'Invio e verifica della lista'),
@@ -155,7 +160,7 @@ def manual(pages):
     return template('guida', topics=''.join(nav), options=''.join(options), guide='\n'.join(chapters))
 
 
-def feature_html(page):
+def feature_html(page, vod_beta=''):
     slug = page['slug']
     data = FEATURE[slug]
     chapters, content = [], []
@@ -165,11 +170,12 @@ def feature_html(page):
         picture = ''
         if key in ILLUSTRATIONS:
             preview, image, alt = ILLUSTRATIONS[key]
+            caption = 'Beta 12' if preview in ('servizi', 'filtri') else 'Dati di esempio'
             picture = f'''<figure class="inGuide">
               <a class="focusImage" href="assets/{image}" data-preview="{preview}">
                 <img src="assets/{image}" alt="{alt}" loading="lazy" width="1920" height="1080"/>
                 <i data-icon="expand"></i>
-              </a><figcaption>{alt} · Dati di esempio</figcaption></figure>'''
+              </a><figcaption>{alt} · {caption}</figcaption></figure>'''
         if key == 'comandi' and slug == 'telecomando':
             picture = template('comandi')
         links = ''.join(f'<a href="{href}" class="more">{label} →</a>' for href,label in CONTEXT_LINKS.get(key, []))
@@ -183,11 +189,13 @@ def feature_html(page):
     more = ''.join(f'<a class="more" href="{k}.html">{v["label"]} →</a>' for k,v in FEATURE.items() if k != slug)
     head, _, tail = escape(page['heading']).rpartition(' ')
     first = 'importazione' if slug == 'liste-iptv' else page['sections'][0]['id']
+    secondary = '<a class="more" href="#domande">Domande frequenti <i data-icon="right"></i></a>'
+    if slug == 'telecomando':
+        secondary = '<a class="more" href="index.html#prova-telecomando">Prova il telecomando <i data-icon="right"></i></a>'
+    elif slug == 'video-on-demand' and vod_beta:
+        secondary = vod_beta
     return template('feature', **data, first=first, heading=f'{head} <em>{tail}</em>',
-                    tv_key='info' if slug == 'telecomando' else data['key'],
-                    secondary=('<a class="more" href="index.html#prova-telecomando">Prova il telecomando <i data-icon="right"></i></a>'
-                               if slug == 'telecomando' else
-                               '<a class="more" href="#domande">Domande frequenti <i data-icon="right"></i></a>'),
+                    tv_key='info' if slug == 'telecomando' else data['key'], secondary=secondary,
                     lead=escape(page['lead']), chapters='\n'.join(chapters),
                     content='\n'.join(content), faq=faq, related=more)
 
@@ -246,14 +254,16 @@ def metadata(base, slug, meta, current, previous):
     return '\n    '.join(tags)
 
 
-def discovery(site, base, pages, stable):
+def discovery(site, base, pages, stable, vod_beta):
     sitemap = ET.Element('urlset', xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
     description = [
         '# Lume TV', '',
         '> Lume TV è un’app Android gratuita e open source per smartphone, Android TV e Google TV. '
         'L’interfaccia è solo in italiano e la guida integrata copre il palinsesto italiano. '
         'Il Catalogo Lume include dirette gratuite dei canali italiani in chiaro e radio. '
-        'La visione dipende dai diritti territoriali e dalle condizioni delle emittenti. Film e serie VOD provengono dalle liste personali. '
+        'La visione dipende dai diritti territoriali e dalle condizioni delle emittenti. '
+        'Nella stabile 0.17.0 i video provengono dalle liste personali. '
+        'Con Lume TV 0.18.0-beta.12 il catalogo VOD unificato comprende anche i servizi online e funziona senza lista IPTV. '
         'Sulla stessa rete di casa, lo smartphone può fare da telecomando per Lume TV.',
         '', '## Documentazione in italiano', '']
     for slug, (label, _, summary) in pages.items():
@@ -261,8 +271,10 @@ def discovery(site, base, pages, stable):
         ET.SubElement(ET.SubElement(sitemap, 'url'), 'loc').text = url
         description.append(f'- [{label}]({url}) — {summary}')
     description += ['', '## Fonti del progetto', '',
-        f'- [Versione stabile {stable["version"]}]({stable["release"]}) — APK per Android {stable["minAndroid"]} o successivo.',
-        f'- [Codice sorgente]({GITHUB})', f'- [Manuali ufficiali]({GITHUB}/blob/main/docs/GUIDA-UTENTE.md)', '']
+        f'- [Versione stabile {stable["version"]}]({stable["release"]}) — APK per Android {stable["minAndroid"]} o successivo.']
+    if vod_beta:
+        description.append(f'- [Beta 0.18.0-beta.12]({GITHUB}/releases/tag/v0.18.0-beta.12) — Catalogo VOD unificato, JustWatch TV Free, ordinamento e filtri.')
+    description += [f'- [Codice sorgente]({GITHUB})', f'- [Manuali ufficiali]({GITHUB}/blob/main/docs/GUIDA-UTENTE.md)', '']
     ET.indent(sitemap)
     ET.ElementTree(sitemap).write(site / 'sitemap.xml', encoding='utf-8', xml_declaration=True)
     (site / 'robots.txt').write_text(f'User-agent: *\nAllow: /\n\nSitemap: {base}sitemap.xml\n', encoding='utf-8')
@@ -284,14 +296,18 @@ def render(site, base):
     stable['size'] = size_text(latest['size'])
     features = json.loads((TOOLS / 'features.json').read_text(encoding='utf-8'))
     pages = dict(PAGES)
-    bodies = {'index':template('index', lists=template('lists'), **stable),
+    # A withdrawn beta must not leave a broken archive link or replace the stable APK.
+    vod_beta = ''
+    if any(r['tag'] == 'v0.18.0-beta.12' and r['beta'] and r.get('apk') for r in previous):
+        vod_beta = '<a class="more" href="versioni.html#v0.18.0-beta.12">Scarica la beta 12 <i data-icon="right"></i></a>'
+    bodies = {'index':template('index', lists=template('lists'), vod_beta=vod_beta, **stable),
               'progetto':template('progetto'),
               'versioni':template('versioni', rows='\n'.join(map(version_row,previous)), **stable)}
     search = []
     for doc in features:
         slug = doc['slug']
         pages[slug] = (FEATURE[slug]['label'], doc['title'], doc['description'])
-        bodies[slug] = feature_html(doc)
+        bodies[slug] = feature_html(doc, vod_beta)
         for part in doc['sections']:
             words = [doc['heading'], part['title'], part['intro']]
             words.extend(word for item in part['items'] for word in item.values())
@@ -329,7 +345,7 @@ def render(site, base):
 </html>
 '''
         (site/(slug+'.html')).write_text(html, encoding='utf-8')
-    discovery(site, base, pages, latest)
+    discovery(site, base, pages, latest, bool(vod_beta))
 
 
 if __name__ == '__main__':

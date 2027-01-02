@@ -1,8 +1,11 @@
 # Profili Video su TV e smartphone
 
-I profili sono disponibili da Lume TV 0.14.0. Dalla pagina iniziale di **Video** scegli **Altro → Profili**. Se stai sfogliando la griglia dei titoli, scegli **Filtri → Profili**. Sul telefono puoi scorrere i comandi in orizzontale. Su Android TV e Google TV usa le frecce e **OK**.
+I profili sono disponibili da Lume TV 0.14.0. Sul telefono puoi scorrere i comandi in orizzontale. Su Android TV e Google TV usa le frecce e **OK**.
 
-Se la sezione **Video** non compare, verifica le liste attive e il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
+- Nella [beta 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12) puoi usare **Video** anche senza liste personali. Nel catalogo unificato scegli **Profili** se non hai video personali oppure **Altro → Profili** se li hai.
+- Nella stabile **0.17.0** e nella libreria delle liste personali della beta, scegli **Altro → Profili** dalla pagina iniziale di **Video** o **Filtri → Profili** dalla griglia dei titoli.
+
+Se la sezione **Video** non compare, controlla i servizi attivi nella beta o il riconoscimento dei video delle liste personali [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
 
 <p align="center">
   <img src="../website/assets/tv-profili.png" width="77%" alt="Profili Video su TV con il profilo Principale in uso e la voce Sincronizza con il telefono">
@@ -21,17 +24,19 @@ Il profilo **Principale** conserva la cronologia, i preferiti e le serie salvate
 
 Ogni profilo ha i propri avanzamenti, titoli visti, preferiti Video, serie seguite, raccolte, ricerche recenti e impostazioni della home Video. Le playlist restano condivise. Se elimini un profilo, perdi i suoi dati locali.
 
-**Anteprima 0.18.0-beta.12** · Lume ricorda per ogni profilo e sezione l’ordine dei titoli scelto nel catalogo unificato. Ordinare i risultati di una ricerca lascia invariata la preferenza della sezione. La libreria personale mantiene i propri ordinamenti. Ogni profilo adulto ritrova i propri titoli online in **Preferiti**. I titoli di una fonte disattivata tornano visibili quando la riattivi. I profili bambini non possono aprire il catalogo online o gestirne i servizi.
+## Catalogo unificato nella beta
+
+Lume ricorda per ogni profilo e sezione l’ordine dei titoli scelto nel catalogo unificato. Ordinare i risultati di una ricerca lascia invariata la preferenza della sezione. La libreria personale mantiene i propri ordinamenti. Ogni profilo adulto ritrova i propri titoli online in **Preferiti**. I titoli di una fonte disattivata tornano visibili quando la riattivi. I profili bambini non possono aprire il catalogo online o gestirne i servizi.
 
 Da **Video → Servizi** spunta una o più fonti e scegli **Mostra risultati**. Lume ricorda il filtro per ogni profilo adulto su questo dispositivo. Con **Tutti i servizi** includi anche le fonti che attiverai in seguito. Togliere una spunta lascia aperta la sessione e il catalogo del servizio continua ad aggiornarsi.
 
 **Quando cambi profilo, Lume scollega RaiPlay e Mediaset Infinity.** Per guardarli di nuovo apri **Video → Servizi → Gestisci servizi e accessi** e accedi con il tuo account. Le sessioni restano solo in memoria e terminano anche alla scadenza dell’accesso o quando il processo di Lume si chiude. Per uscire prima scegli **Esci e disattiva** nel servizio. Lume non salva le password.
 
-Quando attivi o disattivi un servizio senza account in **Gestisci servizi e accessi**, la modifica vale per tutti i profili adulti del dispositivo. **Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e **Rakuten TV** sono attivi al primo avvio. Lume conserva le disattivazioni manuali anche dopo un aggiornamento. Tra i servizi online, solo Rakuten TV supporta la ripresa locale in **Continua a guardare**. Per il catalogo gratuito di Rakuten TV il lettore di Lume usa una sessione ospite. La visione richiede una licenza che il servizio può rifiutare.
+Quando attivi o disattivi un servizio senza account in **Gestisci servizi e accessi**, la modifica vale per tutti i profili adulti del dispositivo. **Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e **Rakuten TV** sono attivi al primo avvio. Lume conserva le disattivazioni manuali anche dopo un aggiornamento. Tra i servizi online, solo Rakuten TV supporta la ripresa locale in **Continua a guardare**. Per Rakuten TV e JustWatch TV Free il lettore di Lume usa una sessione ospite. La visione richiede Widevine e una licenza valida per il titolo.
 
 Per ogni profilo adulto Lume salva sul dispositivo le posizioni di visione dei film e degli episodi di Rakuten TV. Queste posizioni restano fuori dal backup delle liste personali e dalla sincronizzazione tra dispositivi. Puoi cancellarle da **Servizi → Gestisci servizi e accessi → Rakuten TV → Cancella le posizioni di visione**. Quando cambi profilo, Lume termina la visita ospite e rimuove dalla Home di Android TV le eventuali voci Rakuten pubblicate con **Guarda successivo**.
 
-**Prima di disinstallare Lume TV**, ricorda che il backup della cronologia e dei preferiti Video riguarda solo il profilo principale. Consulta le istruzioni per il backup [sulla TV](GUIDA-ANDROID-TV.md#backup-e-ripristino) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#backup-e-ripristino). Per unire i dati di due profili adulti usa la sincronizzazione descritta qui sotto.
+**Prima di disinstallare Lume TV**, ricorda che il backup della cronologia e dei preferiti Video riguarda solo le liste personali del profilo principale. I preferiti dei servizi online e le posizioni di Rakuten TV restano sul dispositivo. Consulta le istruzioni per il backup [sulla TV](GUIDA-ANDROID-TV.md#backup-e-ripristino) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#backup-e-ripristino). Per unire i dati di due profili adulti usa la sincronizzazione descritta qui sotto.
 
 ## Configurare un profilo bambini
 
@@ -49,7 +54,7 @@ Il PIN è unico per i profili bambini del dispositivo. Per uscire da un profilo 
 
 ## Unire i dati fra telefono e TV
 
-La sincronizzazione è manuale e riguarda i due profili adulti attivi. Controlla quale profilo è selezionato su ciascun dispositivo, anche quando i nomi coincidono. I dati dei due profili si uniscono in entrambe le direzioni.
+La sincronizzazione è manuale e riguarda i dati delle liste personali dei due profili adulti attivi. Il filtro dei servizi, i preferiti online e le posizioni di Rakuten TV restano su ciascun dispositivo. Controlla quale profilo è selezionato su ciascun dispositivo, anche quando i nomi coincidono. I dati dei due profili si uniscono in entrambe le direzioni.
 
 ### Prerequisiti
 
