@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class OnlineSource(val label: String) {
     PLUTO("Pluto TV"), RAKUTEN("Rakuten TV"), LA7("La7Play"), NEXO("Nexo TV"),
-    RAI("RaiPlay"), MEDIASET("Mediaset Infinity")
+    RAI("RaiPlay"), MEDIASET("Mediaset Infinity"), WEDOTV("wedotv")
 }
 
 internal data class OnlineTitle(

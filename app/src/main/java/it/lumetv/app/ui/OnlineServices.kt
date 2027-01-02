@@ -52,6 +52,7 @@ internal object OnlineServices {
                     OnlineSource.MEDIASET -> settings.mediaset.profileName ?: "Account gratuito · Infinity+ escluso"
                     OnlineSource.RAI -> "Account gratuito"
                     OnlineSource.RAKUTEN -> "Catalogo gratuito · Modalità ospite"
+                    OnlineSource.WEDOTV -> "Film e serie in italiano · Senza account"
                     else -> "Senza account"
                 }
                 return "$status · $info"
@@ -70,6 +71,8 @@ internal object OnlineServices {
                     sheet.note("La sessione termina al cambio di profilo, alla chiusura del processo di Lume o alla scadenza dell’accesso. Lume non salva la password.")
                 } else if (source == OnlineSource.RAKUTEN) {
                     sheet.note("I video gratuiti includono pubblicità. Anche per un titolo gratuito Rakuten TV può rifiutare la licenza di visione agli ospiti.")
+                } else if (source == OnlineSource.WEDOTV) {
+                    sheet.note("Lume mostra i film e gli episodi per cui wedotv indica l’audio italiano. Alcuni titoli sono disponibili solo in fascia notturna.")
                 }
                 if (!account || active) {
                     val label = when {

@@ -49,6 +49,9 @@ internal class OnlineSettings internal constructor(private val context: Context)
     private val adapters by lazy { mutableMapOf<OnlineSource, NativeVod>(
         OnlineSource.PLUTO to PlutoVod(supportsWidevine = supportsWidevine), OnlineSource.RAKUTEN to RakutenVod.visitor(context),
         OnlineSource.LA7 to La7Vod(), OnlineSource.NEXO to NexoVod(),
+        OnlineSource.WEDOTV to WedoVod(asset = { file ->
+            context.assets.open(file).bufferedReader().use { it.readText() }
+        }),
         OnlineSource.RAI to rai, OnlineSource.MEDIASET to mediaset
     ) }
 

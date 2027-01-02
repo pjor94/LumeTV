@@ -17,7 +17,8 @@ private val artworkDomains = listOf("image.tmdb.org", "pluto.tv", "plutotv.net",
 
 internal fun allowedOnlineArtwork(url: HttpUrl) = url.isHttps && url.port == 443 &&
     url.username.isEmpty() && url.password.isEmpty() &&
-    (url.host in NexoVod.ARTWORK_HOSTS || artworkDomains.any { url.host == it || url.host.endsWith(".$it") })
+    (url.host == "cdn-images.watch4.com" || url.host in NexoVod.ARTWORK_HOSTS ||
+        artworkDomains.any { url.host == it || url.host.endsWith(".$it") })
 
 internal data class OnlineIndexStamp(val updated: Long, val count: Int)
 

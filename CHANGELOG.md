@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0-beta.8 · wedotv in italiano e correzioni alle dirette Mediaset — 2027-01-02
+
+Nei profili adulti trovi **wedotv** in **Video** insieme agli altri servizi, senza account. Se usi un filtro personalizzato, apri **Video → Servizi**, spunta **wedotv** e scegli **Mostra risultati**.
+
+- **Film e serie in italiano.** Cerca un titolo e scegli **Guarda** oppure apri **Stagioni ed episodi**. Lume riproduce il video nel lettore integrato su smartphone, Android TV e Google TV. Per i titoli disponibili su più servizi puoi scegliere la fonte dalla scheda.
+- **Catalogo aggiornato.** Lume controlla i nuovi titoli e le puntate per cui wedotv indica l’audio italiano. Alcuni film sono disponibili solo in fascia notturna. La selezione può cambiare nel tempo.
+- **K2 e Frisbee.** Il catalogo TV incluso nell’app contiene K2 al numero **41** e Frisbee al **44**. Abbiamo corretto l’avvio delle due dirette e il rinnovo della sessione anonima per i canali Mediaset.
+
+Puoi installare l’APK sopra la versione ufficiale precedente. Per ricevere le anteprime dall’app, attiva **Partecipa al programma beta**.
+
 ## 0.18.0-beta.7 · Più servizi e scorrimento continuo in Video — 2027-01-02
 
 Su Android TV, Google TV e smartphone Android apri **Video → Servizi**, seleziona i cataloghi da vedere insieme e scegli **Mostra risultati**. Puoi includere anche **Le mie liste**. Lume ricorda la scelta per ciascun profilo sul dispositivo. Per collegare un account, apri **Gestisci servizi e accessi**.

@@ -11,6 +11,7 @@ import it.lumetv.app.data.OnlineSettings
 import it.lumetv.app.data.OnlineSource
 import it.lumetv.app.data.SourceException
 import it.lumetv.app.data.VideoProfiles
+import it.lumetv.app.data.WedoVod
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,7 +27,7 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [35])
 class OnlineServicesTest {
     private val app: Context get() = RuntimeEnvironment.getApplication()
-    private val free = setOf(OnlineSource.PLUTO, OnlineSource.LA7, OnlineSource.RAKUTEN, OnlineSource.NEXO)
+    private val free = setOf(OnlineSource.PLUTO, OnlineSource.LA7, OnlineSource.RAKUTEN, OnlineSource.NEXO, OnlineSource.WEDOTV)
     private val accounts = setOf(OnlineSource.RAI, OnlineSource.MEDIASET)
 
     @Test fun anonymousDefaultsMatchOnPhoneAndTvAndOnlyExplicitChoicesPersist() {
@@ -37,6 +38,9 @@ class OnlineServicesTest {
         packages.setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         val tv = OnlineSettings(app)
         assertEquals(free, tv.enabled.value)
+        assertTrue(tv.provider(OnlineSource.WEDOTV) is WedoVod)
+        tv.setEnabled(OnlineSource.WEDOTV, false)
+        assertEquals(free - OnlineSource.WEDOTV, OnlineSettings(app).enabled.value)
         tv.setEnabled(OnlineSource.RAKUTEN, false)
         tv.setEnabled(OnlineSource.PLUTO, false)
         assertEquals(setOf(OnlineSource.LA7, OnlineSource.NEXO), OnlineSettings(app).enabled.value)
@@ -82,7 +86,7 @@ class OnlineServicesTest {
             }
             assertEquals(2, pauses)
             assertEquals(free, settings.enabled.value)
-            for (source in listOf(OnlineSource.LA7, OnlineSource.NEXO)) {
+            for (source in listOf(OnlineSource.LA7, OnlineSource.NEXO, OnlineSource.WEDOTV)) {
                 assertFalse(OnlineSettings.needsAccount(source))
                 menu.findViewWithTag<View>("online_source_" + source.name).performClick()
                 val sheet = ShadowDialog.getLatestDialog().window!!.decorView

@@ -168,7 +168,13 @@ internal class PlaybackTrackController(private val context: Context, private val
         }
         val height = output?.takeIf { it.measured }?.height ?: input?.height
         val format = height?.takeIf { it > 0 }?.let { "${it}p" }.orEmpty()
-        return PlaybackOptionsState(revision, options(C.TRACK_TYPE_AUDIO), options(C.TRACK_TYPE_TEXT), options(C.TRACK_TYPE_VIDEO),
+        val audio = options(C.TRACK_TYPE_AUDIO)
+        // Some Italian wedotv streams tag their sole audio track as English in MPEG-TS.
+        // Attribute the label to the catalogue and preserve the player’s actual selection.
+        val labels = if (audio.size == 1 && player.currentMediaItem?.mediaId?.startsWith("vod:WEDOTV:") == true &&
+            current.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.sumOf { it.length } == 1)
+            listOf(audio.single().copy(label = "Italiano (scheda wedotv)")) else audio
+        return PlaybackOptionsState(revision, labels, options(C.TRACK_TYPE_TEXT), options(C.TRACK_TYPE_VIDEO),
             format, preferences, C.TRACK_TYPE_AUDIO !in overrides, C.TRACK_TYPE_TEXT !in overrides,
             player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT), C.TRACK_TYPE_VIDEO !in overrides, remaining)
     }

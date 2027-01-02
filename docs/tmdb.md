@@ -1,6 +1,6 @@
 # Informazioni VOD da TMDB
 
-Lume TV può aggiungere trama, generi, anno, cast, immagini e trailer ai film e alle serie delle liste personali. La beta 0.18.0-beta.7 estende queste informazioni ai titoli dei servizi online nei profili adulti. Lume usa un token del progetto. Per usare l’app non servono un account TMDB o una chiave personale.
+Lume TV può aggiungere trama, generi, anno, cast, immagini e trailer ai film e alle serie delle liste personali. La beta 0.18.0-beta.8 estende queste informazioni ai titoli dei servizi online nei profili adulti. Lume usa un token del progetto. Per usare l’app non servono un account TMDB o una chiave personale.
 
 ## Configurazione della build
 
@@ -33,13 +33,13 @@ Con **Informazioni sui video** attive, Lume può cercare il titolo su TMDB quand
 - **Correzioni.** Usa **Correggi abbinamento** per scegliere un risultato diverso o **Non associare questo titolo** per escluderlo. Per riattivare la ricerca scegli **Associa il titolo**. Se hai selezionato un servizio, la scelta vale per i servizi riuniti in quella scheda nel profilo adulto attivo. L’abbinamento della copia personale rimane separato.
 - **Cast e suggerimenti.** Seleziona un nome in **Cast e regia** o **Cast e ideazione**. Sulla TV, per le serie, apri prima **Informazioni**. Quando disponibili, nella scheda compaiono altri titoli della persona. La filmografia personale si apre direttamente o con **Nelle mie liste**. Per i risultati dei servizi, comprese le proposte per saga, genere o somiglianza, Lume considera solo i titoli dei servizi attivi con abbinamento TMDB confermato. Le proposte usano i dati in cache e possono coprire solo una parte del catalogo.
 
-### Catalogo online nella beta 0.18.0-beta.7
+### Catalogo online nella beta 0.18.0-beta.8
 
 Il catalogo online funziona anche nelle build senza token TMDB. Ogni servizio decide quali contenuti rendere disponibili. La riproduzione avviene nel player di Lume.
 
 Lume aggiorna automaticamente l’indice sul dispositivo per tutti i servizi attivi, anche quelli esclusi dal filtro in **Video → Servizi**. Nella griglia **Cerca** consulta i dati locali delle fonti selezionate senza inviare il testo della ricerca ai servizi o a TMDB. **Dove guardare** può individuare lo stesso film o la stessa serie anche in una fonte che non hai ancora sfogliato. I suggerimenti basati su TMDB richiedono comunque un abbinamento disponibile sul dispositivo.
 
-**Pluto TV**, **La7Play**, **Nexo TV** e **Rakuten TV** sono attivi al primo avvio. Per Rakuten TV la presenza nel catalogo gratuito non garantisce il rilascio della licenza per la visione come ospite. Per attivare **RaiPlay** e **Mediaset Infinity** usa **Servizi video** [sulla TV](GUIDA-ANDROID-TV.md#catalogo-online) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online). Lume mantiene le sessioni dei servizi solo in memoria per il profilo attivo.
+**Pluto TV**, **La7Play**, **Nexo TV**, **wedotv** e **Rakuten TV** sono attivi al primo avvio. Per Rakuten TV la presenza nel catalogo gratuito non garantisce il rilascio della licenza per la visione come ospite. Per attivare **RaiPlay** e **Mediaset Infinity** usa **Servizi video** [sulla TV](GUIDA-ANDROID-TV.md#catalogo-online) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online). Lume mantiene le sessioni dei servizi solo in memoria per il profilo attivo.
 
 Nella stabile 0.17.0 l’opzione **Informazioni sui video** riguarda le liste personali. Nella beta si applica anche ai servizi online.
 

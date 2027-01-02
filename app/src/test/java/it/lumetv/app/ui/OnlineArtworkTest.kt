@@ -67,6 +67,15 @@ class OnlineArtworkTest {
         }
     }
 
+    @Test fun wedotvArtworkRequiresAnExactHttpsHost() {
+        val image = "https://cdn-images.watch4.com/600/2/5413503.webp"
+        assertEquals(image, OnlineArtwork.candidates(image, false, "").single().toString())
+        for (blocked in listOf(image.replace("https:", "http:"), image.replace("cdn-images.", ""),
+            image.replace("watch4.com", "watch4.com.invalid"), image.replace("cdn-images.", "other.cdn-images."))) {
+            assertTrue(OnlineArtwork.candidates(blocked, false, "").isEmpty())
+        }
+    }
+
     @Test fun nexoArtworkRequiresAnExactHttpsHost() {
         val root = "https://nexostudios.tv.it/nexo-app/"
         val thumbnail = OnlineArtwork.candidates(root + "public/posters/film-1_23.png", false, "").single()

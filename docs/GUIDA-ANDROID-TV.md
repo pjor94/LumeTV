@@ -1,6 +1,6 @@
 # Guida Lume TV per Android TV e Google TV
 
-Questa guida descrive l’interfaccia per telecomando di **Lume TV 0.17.0** e indica le novità della **beta 0.18.0-beta.7** del 2 gennaio 2027. Per iniziare con il **Catalogo Lume**, vai a [installazione e primo avvio](#installazione-e-primo-avvio). Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
+Questa guida descrive l’interfaccia per telecomando di **Lume TV 0.17.0** e indica le novità della **beta 0.18.0-beta.8** del 2 gennaio 2027. Per iniziare con il **Catalogo Lume**, vai a [installazione e primo avvio](#installazione-e-primo-avvio). Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
 
 [Download e installazione](../README.md#distribuzione-e-installazione) · [Tutte le guide](GUIDA-UTENTE.md) · [Torna al progetto](../README.md) · [Novità](../CHANGELOG.md)
 
@@ -194,9 +194,11 @@ Da un profilo adulto apri **Opzioni → Liste e spazio → Spazio utilizzato**. 
 
 ### Catalogo online
 
-**Beta 0.18.0-beta.7** · Seleziona **Video** tra **Canali** e **Radio** e premi **OK**. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
+**Beta 0.18.0-beta.8** · Seleziona **Video** tra **Canali** e **Radio** e premi **OK**. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
 
-**Pluto TV**, **La7Play**, **Nexo TV** e la selezione gratuita di **Rakuten TV** sono attivi dal primo avvio, senza account. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. I servizi online sono esclusi dai profili bambini. Alcuni contenuti includono pubblicità. La beta non include **Rivedi la TV**.
+**Pluto TV**, **La7Play**, **Nexo TV**, **wedotv** e la selezione gratuita di **Rakuten TV** sono attivi dal primo avvio, senza account. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. I servizi online sono esclusi dai profili bambini. Alcuni contenuti includono pubblicità. La beta non include **Rivedi la TV**.
+
+**wedotv** mostra i film e le puntate per cui il servizio indica l’audio italiano. Se hai già scelto un gruppo di fonti, aggiungi **wedotv** in **Video → Servizi** e scegli **Mostra risultati**. Per una serie apri **Stagioni ed episodi** e scegli la puntata. Alcuni film sono disponibili solo in fascia notturna.
 
 #### Trovare un video
 
@@ -236,7 +238,7 @@ Su Android TV 8 o successivo puoi attivare **Guarda successivo su Android TV** i
 
 Apri **Servizi → Gestisci servizi e accessi** nel catalogo online oppure **Opzioni → Video → Servizi video**.
 
-- Per **Pluto TV**, **La7Play**, **Nexo TV** e **Rakuten TV** scegli **Disattiva in Video** o **Attiva in Video**. La scelta vale per tutti i profili adulti del dispositivo.
+- Per **Pluto TV**, **La7Play**, **Nexo TV**, **wedotv** e **Rakuten TV** scegli **Disattiva in Video** o **Attiva in Video**. La scelta vale per tutti i profili adulti del dispositivo.
 - Per **RaiPlay** inserisci email e password del tuo account e premi **OK** su **Accedi**. Lume invia le credenziali direttamente a RaiPlay e non le salva.
 - Per **Mediaset Infinity** premi **OK** su **Genera codice**. Con un altro dispositivo inquadra il QR oppure apri `account.mediasetinfinity.mediaset.it/tv` e inserisci il codice. Conferma il collegamento. Se Lume mostra più profili Mediaset, scegli quello da usare. Sono inclusi solo i contenuti gratuiti. Infinity+ è escluso.
 
@@ -254,7 +256,7 @@ Apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Pr
 
 ### Se Video non compare
 
-Nella **beta 0.18.0-beta.7**, da un profilo adulto apri **Opzioni → Video → Servizi video** e attiva almeno una fonte. Se mancano i video di una lista personale, controlla queste impostazioni.
+Nella **beta 0.18.0-beta.8**, da un profilo adulto apri **Opzioni → Video → Servizi video** e attiva almeno una fonte. Se mancano i video di una lista personale, controlla queste impostazioni.
 
 1. Apri **Opzioni → Liste e spazio → Le mie liste**, scegli la lista e controlla che sia attiva in **Sorgente**.
 2. Apri **Lettura e contenuti → Tipo dei contenuti**. Per una lista mista scegli **Automatico**. Con **Tutte dirette** o **Tutti video on demand** forzi un solo tipo per tutta la lista, anche se hai definito regole per i gruppi.
@@ -363,7 +365,7 @@ La scelta rimane salvata sul dispositivo. Cambiare interfaccia conserva catalogo
 
 ![Catalogo Lume su TV con i canali e il palinsesto reale alla data della cattura](screenshots/catalog.png)
 
-Nel catalogo trovi numero, nome e logo dei canali. Il menu superiore contiene **Canali**, **Radio**, **Cosa guardare**, **Guida TV**, **Opzioni** ed **Esci**, e rimane disponibile nella pagina Opzioni. **Video** si aggiunge tra Canali e Radio quando almeno una lista abilitata contiene VOD o, nella [beta 0.18.0-beta.7](#catalogo-online), quando è attiva una fonte online. Nella beta i profili bambini possono aprire **Video** anche senza liste per cambiare profilo. Usa **Tutti**, **Preferiti** o **Recenti** per cambiare elenco. Nel catalogo integrato puoi anche scegliere **Rai** o **Mediaset**.
+Nel catalogo trovi numero, nome e logo dei canali. Il menu superiore contiene **Canali**, **Radio**, **Cosa guardare**, **Guida TV**, **Opzioni** ed **Esci**, e rimane disponibile nella pagina Opzioni. **Video** si aggiunge tra Canali e Radio quando almeno una lista abilitata contiene VOD o, nella [beta 0.18.0-beta.8](#catalogo-online), quando è attiva una fonte online. Nella beta i profili bambini possono aprire **Video** anche senza liste per cambiare profilo. Usa **Tutti**, **Preferiti** o **Recenti** per cambiare elenco. Nel catalogo integrato puoi anche scegliere **Rai** o **Mediaset**.
 
 - Usa le **frecce** per evidenziare la scheda del canale che vuoi aprire.
 - Premi **OK** per guardare il canale a tutto schermo.

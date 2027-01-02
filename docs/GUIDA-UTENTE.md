@@ -1,6 +1,6 @@
 # Guide utente · Lume TV
 
-Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.7** del 2 gennaio 2027 su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
+Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.8** del 2 gennaio 2027 su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
 
 | Dispositivo | Per iniziare | Canali | Film e serie |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.7** 
 
 ## Trovare un video
 
-**Anteprima 0.18.0-beta.7** · Nei profili adulti **Video** riunisce le liste personali e i servizi attivi. Puoi aprirlo anche senza liste. Esplora **Documentari** e **Aggiunti di recente** dove disponibili. In **Servizi** puoi spuntare più fonti, comprese **Le mie liste**. Scegli **Mostra risultati** per salvare il filtro nel profilo su questo dispositivo. Con **Tutti i servizi** includi anche le fonti che attiverai in seguito.
+**Anteprima 0.18.0-beta.8** · Nei profili adulti **Video** riunisce le liste personali e i servizi attivi. Puoi aprirlo anche senza liste. Esplora **Documentari** e **Aggiunti di recente** dove disponibili. In **Servizi** puoi spuntare più fonti, comprese **Le mie liste**. Scegli **Mostra risultati** per salvare il filtro nel profilo su questo dispositivo. Con **Tutti i servizi** includi anche le fonti che attiverai in seguito.
 
 Scorri con il telecomando o con il dito per caricare le righe successive. Con **Cerca** trovi anche i titoli delle fonti selezionate che non hai ancora raggiunto nella griglia. Lume aggiorna automaticamente il catalogo locale di tutti i servizi attivi, anche di quelli esclusi dal filtro.
 
@@ -27,7 +27,9 @@ In **Preferiti** ritrovi i titoli salvati nel profilo. Con **Continua a guardare
 
 Quando più fonti offrono lo stesso titolo, scegli **Fonti** sulla TV o **Cambia fonte** sul telefono per decidere dove guardarlo.
 
-Oltre a Nexo TV sono attivi **Pluto TV**, **La7Play** e il catalogo gratuito di **Rakuten TV**. La visione su Rakuten TV richiede Widevine e una licenza per il titolo scelto. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. Le guide per [TV](GUIDA-ANDROID-TV.md#catalogo-online) e [smartphone](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online) spiegano come accedere, salvare i preferiti e controllare la disponibilità di un titolo. La beta non include **Rivedi la TV**.
+**wedotv** è attivo senza account e mostra film ed episodi con audio dichiarato in italiano. Se usi un filtro personalizzato, aggiungi **wedotv** in **Video → Servizi** e scegli **Mostra risultati**.
+
+Sono attivi anche **Pluto TV**, **La7Play** e il catalogo gratuito di **Rakuten TV**. La visione su Rakuten TV richiede Widevine e una licenza per il titolo scelto. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. Le guide per [TV](GUIDA-ANDROID-TV.md#catalogo-online) e [smartphone](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online) spiegano come accedere, salvare i preferiti e controllare la disponibilità di un titolo. La beta non include **Rivedi la TV**.
 
 **Liste personali** · Nella versione stabile 0.17.0, **Video** compare tra **Canali** e **Radio** quando una lista attiva contiene video riconosciuti. Se manca, controlla il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
 

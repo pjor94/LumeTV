@@ -43,6 +43,12 @@ I test ordinari non contattano le emittenti. I file in `test-fixtures/` sono cam
 
 Esegui `./gradlew :app:testDebugUnitTest --tests '*OnlineIndex*Test' --tests '*OnlineCatalogTest' --tests '*PublicVodIndexTest' --tests '*VodTest' --tests '*UnifiedVideoScrollTest' --tests '*VideoServicePickerTest'`. Le prove usano risposte simulate e un database SQLite locale. Coprono l’aggiornamento automatico, le pagine incomplete, i cambi di profilo e lo scorrimento con telecomando e touch.
 
+### wedotv in italiano
+
+Usa `./gradlew :app:testDebugUnitTest --tests '*WedoVodTest' --tests '*OnlineServicesTest' --tests '*OnlineArtworkTest'` per verificare la selezione della lingua, la scoperta di serie e puntate, le fasce orarie, i profili e le locandine. I file `app/src/main/assets/wedotv-*.json` contengono i metadati iniziali, le identità note e il numero di episodi rilevato per serie. Non inserire URL di riproduzione o dati di sessione in questi file.
+
+Su telefono e TV controlla che **Video → Servizi** mantenga le scelte del profilo dopo un aggiornamento. Aggiungi **wedotv** al filtro, prova un film e un episodio, poi verifica un titolo condiviso con un altro servizio. Controlla la lingua parlata anche quando l’unica traccia del flusso è etichettata in modo diverso dalla scheda. Disattiva il servizio durante la visione e verifica che la riproduzione si fermi.
+
 ### Nexo TV e HLS
 
 Per verificare l’integrazione con risposte simulate esegui `./gradlew :app:testDebugUnitTest --tests '*NexoVodTest' --tests '*OnlineCatalogTest' --tests '*OnlineArtworkTest' --tests '*OnlineServicesTest'`. La ricerca avviene sull’indice locale. La sezione **Aggiunti di recente** usa la raccolta **Nuovi Arrivi** di Nexo TV.
