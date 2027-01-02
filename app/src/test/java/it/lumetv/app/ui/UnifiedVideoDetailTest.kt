@@ -190,7 +190,6 @@ class UnifiedVideoDetailTest {
         videoOption("Rakuten TV").performClick()
         awaitVideoUi { page.text("video_plot") == "Trama del servizio" }
         page.click("video_play")
-        videoOption("Continua").performClick()
         awaitVideoUi { page.selected.size == 2 }
         assertTrue(page.selected.last().first.isRakuten)
         assertEquals("orizzonte", page.selected.last().first.key)

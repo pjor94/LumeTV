@@ -89,6 +89,10 @@ internal class VideoMetadataStore(context:Context):SQLiteOpenHelper(context,"vid
         if(oldVersion<2)db.execSQL("ALTER TABLE details ADD COLUMN catalog TEXT")
     }
 
+    @Synchronized fun onlineFingerprints(): Set<String> = readableDatabase.rawQuery(
+        "SELECT DISTINCT fingerprint FROM matches WHERE source='@online-tmdb' AND tmdb_id IS NOT NULL AND excluded=0",
+        null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+
     @Synchronized fun match(input:VideoLookup):VideoStoredMatch?=readableDatabase.rawQuery(
         "SELECT tmdb_id,candidates,manual,excluded,expires FROM matches WHERE source=? AND local_key=? AND fingerprint=? AND kind=?",
         arrayOf(input.source,input.key,input.query.fingerprint,input.query.type.name)).use {c->

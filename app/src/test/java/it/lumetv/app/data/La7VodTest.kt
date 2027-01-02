@@ -84,6 +84,20 @@ class La7VodTest {
         assertFalse(page.more)
     }
 
+    @Test fun incompleteDocumentarySectionCannotWipeTheLastCollection() = runBlocking {
+        var broken = true
+        val vod = La7Vod(Fake {
+            if (broken) """{"data":{"route":{}}}"""
+            else """{"data":{"route":{"entity":{"contentSlots":[]}}}}"""
+        })
+        val missing = vod.scanPage(VodCollection.DOCUMENTARIES, 1)
+        assertFalse(missing.more)
+        assertFalse(missing.complete)
+        broken = false
+        vod.invalidateCatalog()
+        assertTrue(vod.scanPage(VodCollection.DOCUMENTARIES, 1).complete)
+    }
+
     @Test fun programArtworkLoadsOnlyOnDemandAndSharesRequestsAcrossVisibleCards() = runBlocking {
         var details = 0
         val release = CompletableDeferred<Unit>()

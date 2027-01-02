@@ -80,9 +80,12 @@ internal class RaiVod(
         }
     }
 
+    private data class Genre(val path: String, val name: String?)
+    private data class GenrePaths(val genres: List<Genre>, val complete: Boolean)
+
     // Each index owns its genre paths so concurrent browsing cannot change a collection's cursor.
     private fun index(roots: List<String>): PublicVodIndex {
-        val genres = mutableMapOf<String, List<String>>()
+        val genres = mutableMapOf<String, GenrePaths>()
         return PublicVodIndex(roots) { section, page ->
             if (page == 1) genres[section] = genrePaths(section)
             loadFeed(genres.getValue(section), page)
@@ -92,6 +95,13 @@ internal class RaiVod(
     private val catalog = index(SECTIONS)
     private val documentaries = index(listOf("documentari"))
 
+    override suspend fun invalidateCatalog() {
+        catalog.invalidate()
+        documentaries.invalidate()
+    }
+
+    override suspend fun catalogGenres() = catalog.genres()
+
     override suspend fun browse(type: VodMediaType?, query: String, page: Int): NativePage =
         catalog.browse(type, query, page)
 
@@ -100,10 +110,10 @@ internal class RaiVod(
         VodCollection.RECENT -> NativePage(emptyList())
     }
 
-    private suspend fun loadFeed(paths: List<String>, page: Int): PublicVodFeed {
+    private suspend fun loadFeed(paths: GenrePaths, page: Int): PublicVodFeed {
         // At most three feeds per page, each with one section request and up to two genres.
         val start = (page - 1) * GENRES_PER_FEED
-        val batch = paths.drop(start).take(GENRES_PER_FEED)
+        val batch = paths.genres.drop(start).take(GENRES_PER_FEED)
         val results = coroutineScope {
             batch.map { path ->
                 async {
@@ -111,7 +121,7 @@ internal class RaiVod(
                         genreTitles(path) to null
                     } catch (e: SourceException) {
                         if (e.status in setOf(401, 403, 429, 451)) throw e
-                        if (e.status == 404) emptyList<NativeTitle>() to null else null to e
+                        if (e.status == 404) PublicVodFeed(complete = false) to null else null to e
                     }
                 }
             }.awaitAll()
@@ -119,21 +129,47 @@ internal class RaiVod(
         // Keep a working sibling genre when the other is temporarily unavailable.
         val rows = results.mapNotNull { it.first }
         if (rows.isEmpty()) results.firstNotNullOfOrNull { it.second }?.let { throw it }
-        return PublicVodFeed(rows.flatten(), more = start + batch.size < paths.size)
+        return PublicVodFeed(rows.flatMap { it.titles }, more = start + batch.size < paths.genres.size,
+            complete = paths.complete && rows.size == batch.size && rows.all { it.complete })
     }
 
-    private suspend fun genrePaths(section: String): List<String> =
-        page("/tipologia/$section/index.json").rows("contents")
-            .filter { it.text("type") == "RaiPlay Slider Generi Block" }
-            .flatMap { it.rows("contents") }
-            .filterNot { it.text("name") == "Tutti" }
-            .map { it.text("path_id") }
-            .filter { it.startsWith("/genere/") && it.endsWith(".json") }
-            .distinct().take(128)
+    private suspend fun genrePaths(section: String): GenrePaths {
+        val data = page("/tipologia/$section/index.json")
+        val rows = data.rows("contents")
+        var complete = data.optJSONArray("contents")?.length() == rows.size
+        val paths = linkedMapOf<String, Genre>()
+        for (slider in rows.filter { it.text("type") == "RaiPlay Slider Generi Block" }) {
+            val entries = slider.rows("contents")
+            if (entries.size != slider.optJSONArray("contents")?.length()) complete = false
+            val listed = entries.filterNot { it.text("name") == "Tutti" }
+            var linked = false
+            for (item in listed) {
+                val path = item.text("path_id")
+                // RaiPlay also publishes disabled tiles (e.g. Bambini). Both targets
+                // are explicitly empty strings. Missing fields still signal data loss.
+                if (item.text("type") == "RaiPlay Genere Item" && item.text("name").isNotEmpty() &&
+                    item.opt("path_id") == "" && item.opt("weblink") == "") continue
+                // A carousel may also link to unrelated programmes and sections.
+                if (path.isEmpty()) complete = false
+                if (!path.startsWith("/genere/")) continue
+                if (!path.endsWith(".json")) {
+                    complete = false
+                    continue
+                }
+                linked = true
+                paths.putIfAbsent(path, Genre(path, nativeGenre(item.text("name"))))
+            }
+            if (listed.isNotEmpty() && !linked) complete = false
+        }
+        return GenrePaths(paths.values.take(128), complete && paths.size <= 128)
+    }
 
-    private suspend fun genreTitles(path: String): List<NativeTitle> {
-        val groups = page(path).optJSONObject("contents") ?: throw SourceException(SERVICE_ERROR)
-        return groups.keys().asSequence().sorted().flatMap { groups.rows(it) }.mapNotNull { item ->
+    private suspend fun genreTitles(genre: Genre): PublicVodFeed {
+        val groups = page(genre.path).optJSONObject("contents") ?: throw SourceException(SERVICE_ERROR)
+        var complete = true
+        val titles = groups.keys().asSequence().sorted().flatMap { key ->
+            groups.rows(key).also { if (it.size != groups.optJSONArray(key)?.length()) complete = false }
+        }.mapNotNull { item ->
             if (item.text("type") != "RaiPlay Programma Item") return@mapNotNull null
             val type = when (item.text("layout")) {
                 "single" -> VodMediaType.MOVIE
@@ -142,12 +178,16 @@ internal class RaiVod(
             }
             val id = item.text("path_id").substringAfterLast('/').removeSuffix(".json")
             val title = item.text("name")
-            if (!ID.matches(id) || title.isBlank()) return@mapNotNull null
+            if (!ID.matches(id) || title.isBlank()) {
+                complete = false
+                return@mapNotNull null
+            }
             val images = item.optJSONObject("images")
             fun image(key: String) = siteUrl(images?.text(key).orEmpty()).orEmpty()
             NativeTitle(id, type, title, item.optInt("year").takeIf { it in 1888..2100 },
-                item.text("vanity"), image("portrait43"), image("landscape"))
+                item.text("vanity"), image("portrait43"), image("landscape"), listOfNotNull(genre.name))
         }.toList()
+        return PublicVodFeed(titles, complete = complete)
     }
 
     override suspend fun seasons(seriesId: String): List<NativeSeason> {

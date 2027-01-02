@@ -47,7 +47,6 @@ internal sealed interface VideoEntry {
                        val source: String? = null, val genre: String? = null) : VideoEntry {
         override val key = "heading/$title"
     }
-    data class Next(val label: String) : VideoEntry { override val key = "next" }
 }
 
 /** Preserve every playback reference. Only match across sources with an exact title, year and kind. */
@@ -107,6 +106,22 @@ internal class UnifiedTitles {
         result.online?.nativeIds?.forEach { (s, id) -> native[Triple(result.online.type, s, id)] = result.key }
         result.personal.forEach { personal[it.key] = result.key }
         return result.key
+    }
+
+    /** A home shelf only needs the matching offers from the full grid. */
+    fun addPreview(card: VideoEntry.Card, grid: UnifiedTitles): String {
+        val match = grid.existing(card)
+        if (match != null && match !in cards) grid[match]?.let { add(it) }
+        return add(card)
+    }
+
+    /** Retain the reader's order across a completed background refresh. Only new titles move to the end. */
+    fun keepOrderOf(previous: UnifiedTitles) {
+        val retained = previous.cards.keys.mapNotNull { cards.remove(it) }
+        val added = cards.values.toList()
+        cards.clear()
+        for (card in retained) cards[card.key] = card
+        for (card in added) cards[card.key] = card
     }
 
     operator fun get(key: String) = cards[key]

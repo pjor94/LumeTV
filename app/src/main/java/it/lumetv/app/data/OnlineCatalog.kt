@@ -3,6 +3,8 @@ package it.lumetv.app.data
 import it.lumetv.core.VodMediaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -30,62 +32,126 @@ internal data class OnlineTitle(
 
 internal data class OnlinePage(val items: List<OnlineTitle>, val more: Boolean, val failed: Set<OnlineSource>)
 
-/** One bounded request per active service. Each completion extends the snapshot without reordering it. */
-internal class OnlineCatalog(private val provider: (OnlineSource) -> NativeVod) {
-    // Only public entries already loaded during this catalogue visit. No requests while scrolling.
-    private val seen = linkedMapOf<Pair<OnlineSource, String>, OnlineTitle>()
-    val known: List<OnlineTitle> get() = synchronized(seen) { seen.values.toList() }
-    fun clear() = synchronized(seen) { seen.clear() }
+/** Presentation queries use the device index. A provider-only constructor keeps the
+ * isolated adapter tests and standalone clients usable without an Android database. */
+internal class OnlineCatalog(
+    private val index: OnlineIndex?,
+    private val provider: (OnlineSource) -> NativeVod
+) {
+    constructor(provider: (OnlineSource) -> NativeVod) : this(null, provider)
+    constructor(settings: OnlineSettings) : this(settings.index, settings::provider)
 
-    private data class Update(val source: OnlineSource, val page: NativePage?)
+    val updates: StateFlow<Long> = index?.updates ?: MutableStateFlow(0L)
+    val indexing: StateFlow<Set<OnlineSource>> = index?.indexing ?: MutableStateFlow(emptySet())
+    fun requestRefresh(force: Boolean = false) { index?.request(force) }
+
+    private val seen = linkedMapOf<Triple<OnlineSource, VodMediaType, String>, OnlineTitle>()
+    val known: List<OnlineTitle> get() = synchronized(seen) { seen.values.toList() }
+    private data class Query(val source: OnlineSource, val kind: VodMediaType?, val text: String,
+                             val collection: VodCollection?, val genre: String?)
+    private val ends = linkedMapOf<Query, Int>()
+    fun clear() {
+        synchronized(seen) { seen.clear() }
+        synchronized(ends) { ends.clear() }
+    }
+
+    private data class Update(val source: OnlineSource, val rows: List<OnlineTitle>,
+                              val more: Boolean, val failed: Boolean)
 
     suspend fun page(sources: Set<OnlineSource>, type: VodMediaType?, page: Int,
                      onProgress: (OnlinePage) -> Unit = {}) = search(sources, type, "", page, onProgress)
 
     suspend fun search(sources: Set<OnlineSource>, type: VodMediaType?, text: String, page: Int = 1,
                        onProgress: (OnlinePage) -> Unit = {}): OnlinePage =
-        load(sources, type, text, page, null, onProgress)
+        load(sources, type, text, page, null, null, onProgress)
 
     suspend fun collection(sources: Set<OnlineSource>, collection: VodCollection, text: String, page: Int,
-                           onProgress: (OnlinePage) -> Unit = {}): OnlinePage {
-        val supported = when (collection) {
-            VodCollection.DOCUMENTARIES -> sources
-            VodCollection.RECENT -> sources.intersect(setOf(OnlineSource.RAKUTEN, OnlineSource.PLUTO, OnlineSource.NEXO))
-        }
-        return load(supported, null, text, page, collection, onProgress)
+                           onProgress: (OnlinePage) -> Unit = {}): OnlinePage =
+        load(sources.filterTo(linkedSetOf()) { it.supports(collection) }, null, text, page, collection, null, onProgress)
+
+    suspend fun genres(sources: Set<OnlineSource>): List<String> = withContext(Dispatchers.IO) {
+        if (index == null) emptyList() else index.store.genres(sources.intersect(index.active()))
+    }
+
+    suspend fun byGenre(sources: Set<OnlineSource>, genre: String, text: String, page: Int): OnlinePage =
+        if (index == null) OnlinePage(emptyList(), false, emptySet())
+        else load(sources, null, text, page, null, genre) {}
+
+    suspend fun preview(services: Set<OnlineSource>, type: VodMediaType): List<OnlineTitle> =
+        if (index == null) emptyList() else search(services, type, "").items
+
+    /** Use the lightweight local join before resolving metadata for a subset of titles. */
+    suspend fun matchedTitles(metadata: VideoMetadataRepository): List<OnlineTitle> = withContext(Dispatchers.IO) {
+        if (index == null) return@withContext known
+        index.store.references(index.active(), metadata.onlineFingerprints())
+    }
+
+    /** Expand the choices on a detail screen even if the grid was filtered to a single provider. */
+    suspend fun alternatives(title: OnlineTitle): OnlineTitle = withContext(Dispatchers.IO) {
+        val year = title.year
+        if (index == null || year == null || title.nativeIds.isEmpty()) return@withContext title
+        val active = index.active()
+        val matches = index.store.alternatives(active, title.type, title.title, year)
+        if (title.nativeIds.none { (source, id) -> matches[source] == id }) return@withContext title
+        val references = title.nativeIds + matches.filterKeys { it !in title.sources && index.allowed(it) }
+        title.copy(sources = title.sources + references.keys, nativeIds = references)
     }
 
     private suspend fun load(sources: Set<OnlineSource>, type: VodMediaType?, text: String, page: Int,
-                             collection: VodCollection?, onProgress: (OnlinePage) -> Unit): OnlinePage {
+                             collection: VodCollection?, genre: String?, onProgress: (OnlinePage) -> Unit): OnlinePage {
         require(page > 0)
         val query = text.trim().take(200)
         val items = mutableListOf<OnlineTitle>()
         val failed = linkedSetOf<OnlineSource>()
         var more = false
         fun snapshot() = OnlinePage(items.toList(), more, failed.toSet())
+        val allowed = if (index == null) sources else sources.intersect(index.active())
         channelFlow {
-            for (source in sources) launch {
-                val rows = try {
-                    val service = provider(source)
-                    if (collection == null) service.browse(type, query, page)
-                    else service.collection(collection, query, page)
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
-                send(Update(source, rows))
+            for (source in allowed) {
+                val key = Query(source, type, query, collection, genre)
+                val skip = synchronized(ends) {
+                    if (page == 1) ends.remove(key)
+                    page > (ends[key] ?: Int.MAX_VALUE)
+                }
+                if (skip) continue
+                launch {
+                    val result = try {
+                        val rows = when {
+                            index != null -> index.page(source, type, query, page, collection, genre)
+                            collection != null -> provider(source).collection(collection, query, page)
+                            else -> provider(source).browse(type, query, page)
+                        }
+                        val matches = if (index != null && allowed.size > 1)
+                            index.store.alternatives(allowed, rows.items) else emptyMap()
+                        val titles = rows.items.distinctBy { it.type to it.id }.mapNotNull { row ->
+                            if (type != null && row.type != type || row.title.isBlank() || !validVodId(row.id))
+                                return@mapNotNull null
+                            val offers = matches[row].orEmpty()
+                            // Two distinct editions on one service must not be joined through a third one.
+                            val refs = if (offers[source] == row.id) mapOf(source to row.id) + offers
+                                else mapOf(source to row.id)
+                            OnlineTitle(0, row.type, row.title.trim(), row.year, row.description, row.poster,
+                                row.backdrop, refs.keys, refs)
+                        }
+                        if (!rows.more) synchronized(ends) {
+                            ends[key] = page
+                            if (ends.size > 96) ends.remove(ends.keys.first())
+                        }
+                        Update(source, titles, rows.more, index?.hasError(source, collection) == true)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { Update(source, emptyList(), false, true) }
+                    send(result)
+                }
             }
-        }.flowOn(Dispatchers.IO).collect { (source, rows) ->
-            if (rows == null) failed.add(source)
-            else {
-                more = more || rows.more
-                for (row in rows.items.distinctBy { it.type to it.id }) {
-                    if (type != null && row.type != type || row.title.isBlank() || !validVodId(row.id)) continue
-                    val title = OnlineTitle(0, row.type, row.title.trim(), row.year, row.description, row.poster,
-                        row.backdrop, setOf(source), mapOf(source to row.id))
-                    items.add(title)
-                    synchronized(seen) {
-                        seen[source to row.id] = title
-                        if (seen.size > 400) seen.remove(seen.keys.first())
-                    }
+        }.flowOn(Dispatchers.IO).collect { result ->
+            if (result.failed) failed.add(result.source)
+            more = more || result.more
+            for (title in result.rows) {
+                if (index != null && !title.sources.all(index::allowed)) continue
+                items.add(title)
+                if (index == null) synchronized(seen) {
+                    seen[Triple(result.source, title.type, title.nativeIds.getValue(result.source))] = title
+                    if (seen.size > 400) seen.remove(seen.keys.first())
                 }
             }
             onProgress(snapshot())

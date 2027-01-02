@@ -308,6 +308,9 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
         }
     }
 
+    internal fun onlineFingerprints() = if (enabled && !profiles.active.value.kids)
+        store.onlineFingerprints() else emptySet()
+
     internal suspend fun storedMatch(title: OnlineTitle): VideoStoredMatch? = readOnline(title) { it }
 
     suspend fun cached(title: OnlineTitle): TmdbMetadata? = readOnline(title) { match ->

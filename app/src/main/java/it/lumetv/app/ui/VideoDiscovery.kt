@@ -141,7 +141,7 @@ internal class VideoDiscovery(
                 // Yield first layout and playback focus before querying optional rows.
                 delay(240)
                 if (discover) launch {
-                    combine(profiles.active, services.enabled, repository.videoMetadata.updates) { _, _, _ -> Unit }
+                    combine(profiles.active, services.enabled, repository.videoMetadata.updates, catalog.updates) { _, _, _, _ -> Unit }
                         .collectLatest {
                             removeRows(filmography)
                             removeRows(suggestions)
@@ -150,7 +150,7 @@ internal class VideoDiscovery(
                                 cast.refreshActions()
                             }
                             if (!canDiscover()) return@collectLatest
-                            val loaded = VideoDiscoveryCatalog.load(metadata, catalog.known, repository.videoMetadata, ::allowed)
+                            val loaded = VideoDiscoveryCatalog.load(metadata, catalog.matchedTitles(repository.videoMetadata), repository.videoMetadata, ::allowed)
                             if (!canDiscover()) return@collectLatest
                             known = loaded
                             cast.refreshActions()

@@ -1,7 +1,10 @@
 package it.lumetv.app.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.InsetDrawable
 import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
@@ -67,6 +70,99 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
             if(index==selected || index==0)focus=row
         }
         sheet.show(focus, (120+options.size*64+(if(description.isBlank())0 else 70)).coerceIn(220,560))
+    }
+
+    /** A null filter follows newly enabled services. An explicit selection stays with those services. */
+    fun services(
+        options: Map<String, String>,
+        selected: Set<String>?,
+        manage: () -> Unit,
+        apply: (Set<String>?) -> Unit
+    ) {
+        val sheet = Sheet("Seleziona servizi")
+        val draft = options.keys.filterTo(linkedSetOf()) { selected == null || it in selected }
+        var dynamic = selected == null
+        val rowHeight = if (mobile) 52 else 48
+        fun colors(checked: Int, normal: Int) = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(if (mobile) TvStyle.white else TvStyle.background, checked, normal)
+        )
+        fun choice(key: String, label: String) = CheckBox(activity).apply {
+            id = View.generateViewId()
+            tag = "video_service_$key"
+            text = label
+            textSize = if (mobile) 16f else 17f
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            isSaveEnabled = false
+            isFocusable = true
+            minimumHeight = activity.dp(rowHeight)
+            buttonDrawable = InsetDrawable(buttonDrawable, activity.dp(10), 0, 0, 0)
+            buttonTintList = colors(TvStyle.accent, TvStyle.muted)
+            setTextColor(colors(TvStyle.white, TvStyle.muted))
+            background = if (mobile) MobileStyle.ripple(activity) else TvStyle.focusBackground(activity)
+            setPadding(activity.dp(12), activity.dp(8), activity.dp(10), activity.dp(8))
+            sheet.items.addView(this, LinearLayout.LayoutParams(-1, -2))
+        }
+        val all = choice("all", "Tutti i servizi").apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            isEnabled = options.isNotEmpty()
+        }
+        sheet.items.addView(View(activity).apply { setBackgroundColor(TvStyle.raised) },
+            LinearLayout.LayoutParams(-1, activity.dp(1)))
+        val rows = options.mapValues { (key, label) -> choice(key, label) }
+        if (rows.isEmpty()) sheet.note("Attiva un servizio per vedere i suoi titoli.")
+
+        fun action(label: String, primary: Boolean, run: () -> Unit) =
+            (if (mobile) MobileStyle.button(activity, label, primary, run)
+             else TvVideoStyle.action(activity, label, quiet = !primary, choose = run)).apply {
+                id = View.generateViewId()
+                minimumHeight = activity.dp(48)
+            }
+        val confirm = action("Mostra risultati", true) {
+            if (draft.isNotEmpty()) {
+                sheet.dialog.dismiss()
+                apply(if (dynamic) null else draft.toSet())
+            }
+        }
+        confirm.tag = "video_services_apply"
+        val settings = action("Gestisci servizi e accessi", false) {
+            sheet.dialog.dismiss()
+            manage()
+        }
+        settings.tag = "video_services_manage"
+        // Keep confirmation within reach even when the last services require scrolling.
+        sheet.column.addView(confirm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(6) })
+        val compact = mobile && activity.resources.configuration.screenHeightDp < 320
+        (if (compact) sheet.items else sheet.column).addView(settings, LinearLayout.LayoutParams(-1, -2))
+
+        fun update() {
+            all.isChecked = draft.isNotEmpty() && draft.size == rows.size
+            rows.forEach { (key, row) -> row.isChecked = key in draft }
+            confirm.isEnabled = draft.isNotEmpty()
+            confirm.alpha = if (confirm.isEnabled) 1f else 0.45f
+            if (!mobile) {
+                val controls = listOf(all) + rows.values + listOfNotNull(confirm.takeIf { it.isEnabled }, settings)
+                controls.zipWithNext { upper, lower ->
+                    upper.nextFocusDownId = lower.id
+                    lower.nextFocusUpId = upper.id
+                }
+            }
+        }
+        all.setOnClickListener {
+            dynamic = all.isChecked
+            draft.clear()
+            if (dynamic) draft.addAll(rows.keys)
+            update()
+        }
+        rows.forEach { (key, row) ->
+            row.setOnClickListener {
+                dynamic = false
+                if (row.isChecked) draft.add(key) else draft.remove(key)
+                update()
+            }
+        }
+        update()
+        sheet.show(if (rows.isEmpty()) settings else all, 202 + (rows.size + 1) * rowHeight)
     }
 
     fun prompt(title:String,hint:String,initial:String="",confirm:String="Salva",onSave:(String)->Unit) {

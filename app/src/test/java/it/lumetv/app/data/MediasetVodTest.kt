@@ -175,9 +175,65 @@ class MediasetVodTest {
         service.link()
         service.feed = { throw SourceException("secret error", 404) }
         assertTrue(service.vod.browse(null, "", 1).items.isEmpty())
+        assertFalse(service.vod.scanPage(null, 1).complete)
         service.feed = { throw SourceException("secret error", 503) }
         failure { service.vod.browse(null, "", 1) }
         assertTrue(service.vod.signedIn)
+    }
+
+    @Test fun scanUsesRawBatchLengthsAndDoesNotRereadAnExhaustedFeed() = runBlocking {
+        val service = Service()
+        service.link()
+        val ranges = mutableListOf<String>()
+        service.feed = { url ->
+            val film = url.queryParameter("byProgramType") == "movie"
+            val range = requireNotNull(url.queryParameter("range"))
+            ranges += (if (film) "film " else "series ") + range
+            val first = range.substringBefore("-").toInt()
+            val total = if (film) 5 else 1
+            val rows = (first..minOf(first + 1, total)).joinToString(",") { n ->
+                val right = if (n == 2) "SVOD" else "MediasetPlay_AVOD"
+                """{"guid":"film$n","id":"$n","title":"Titolo $n","mediasetprogram${'$'}channelsRights":["$right"]}"""
+            }
+            """{"entries":[$rows],"totalResults":$total,"startIndex":$first}"""
+        }
+        val pages = (1..3).map { service.vod.scanPage(null, it) }
+        assertEquals(listOf(true, true, false), pages.map { it.more })
+        assertTrue(pages.all { it.complete && it.revision == pages.first().revision })
+        assertEquals(setOf("film1", "film3", "film4", "film5", "1"), pages.flatMap { it.items }.map { it.id }.toSet())
+        assertEquals(listOf("film 1-100", "series 1-100", "film 3-102", "film 5-104"), ranges)
+        val old = service.vod.scanPage(null, 1)
+        service.vod.invalidateCatalog()
+        assertTrue(service.vod.signedIn)
+        assertFalse(service.vod.scanPage(null, 2).complete)
+        assertNotEquals(old.revision, service.vod.scanPage(null, 1).revision)
+        assertEquals(0, service.checks)
+    }
+
+    @Test fun missingRowsOrChangingTotalsCannotCommitTruncatedScan() = runBlocking {
+        val service = Service()
+        service.link()
+        service.feed = { """{"entries":[],"totalResults":2}""" }
+        val missing = service.vod.scanPage(null, 1)
+        assertFalse(missing.more)
+        assertFalse(missing.complete)
+        service.feed = { url ->
+            if (url.queryParameter("byProgramType") == null) """{"entries":[],"totalResults":0}"""
+            else {
+                val n = requireNotNull(url.queryParameter("range")).substringBefore("-").toInt()
+                """{"totalResults":${n+1},"entries":[{"guid":"f$n","title":"Film $n",
+                    "mediasetprogram${'$'}channelsRights":["MediasetPlay_AVOD"]}]}"""
+            }
+        }
+        assertTrue(service.vod.scanPage(null, 1).more)
+        assertFalse(service.vod.scanPage(null, 2).complete)
+        service.feed = { url ->
+            if (url.queryParameter("byProgramType") == null) """{"entries":[],"totalResults":0}"""
+            else """{"totalResults":2,"entries":[{"guid":"same","title":"Film",
+                 "mediasetprogram${'$'}channelsRights":["MediasetPlay_AVOD"]}]}"""
+        }
+        assertTrue(service.vod.scanPage(null, 1).more)
+        assertFalse(service.vod.scanPage(null, 2).complete)
     }
 
     @Test fun pagingAccentInsensitiveSearchAndFreeRights() = runBlocking {

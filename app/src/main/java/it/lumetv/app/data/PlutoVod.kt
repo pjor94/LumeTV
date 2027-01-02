@@ -26,6 +26,13 @@ internal class PlutoVod(
     private val sessionLock = Mutex()
     private var current: Session? = null
 
+    override suspend fun invalidateCatalog() {
+        catalog.invalidate()
+        collections.values.forEach { it.invalidate() }
+    }
+
+    override suspend fun catalogGenres() = catalog.genres()
+
     private class Session(
         val servers: JSONObject, val token: String, val params: String,
         val started: Long = System.currentTimeMillis()
@@ -67,19 +74,25 @@ internal class PlutoVod(
     private suspend fun loadFeed(section: String, page: Int, collection: VodCollection?): PublicVodFeed {
         val session = session()
         if (section == "categories") {
-            val categories = JSONObject(session.get("categories?offset=1000&page=1")).getJSONArray("categories")
-            return PublicVodFeed(sections = categories.objects().filterNot { it.optBoolean("hero_carousel") }
+            val response = JSONObject(session.get("categories?offset=1000&page=1"))
+            val categories = response.getJSONArray("categories")
+            val rows = categories.objects()
+            val selected = rows.filterNot { it.optBoolean("hero_carousel") }
                 .filter { collection == null || collection.matchesCategory(it.text("name")) }
-                .mapNotNull { it.publicId() }.distinct())
+            val sections = selected.mapNotNull { it.publicId() }
+            val names = selected.mapNotNull { item ->
+                val id = item.publicId() ?: return@mapNotNull null
+                nativeGenre(item.text("name"))?.let { id to it }
+            }.toMap()
+            return PublicVodFeed(sections = sections, labels = names, complete = rows.size == categories.length() &&
+                (selected.isEmpty() || sections.isNotEmpty()) && response.optInt("totalCategoriesCount") <= rows.size)
         }
         val json = JSONObject(session.get("categories/$section/items?offset=100&page=$page"))
         val items = json.getJSONArray("items")
-        val titles = items.objects().mapNotNull { item ->
-            val type = when (item.optString("type")) {
-                "movie" -> VodMediaType.MOVIE
-                "series" -> VodMediaType.TV
-                else -> return@mapNotNull null
-            }
+        val rows = items.objects()
+        val moviesAndSeries = rows.filter { it.text("type") == "movie" || it.text("type") == "series" }
+        val titles = moviesAndSeries.mapNotNull { item ->
+            val type = if (item.text("type") == "movie") VodMediaType.MOVIE else VodMediaType.TV
             val id = item.publicId() ?: return@mapNotNull null
             val name = item.text("name").ifBlank { return@mapNotNull null }
             val covers = item.optJSONArray("covers")?.objects().orEmpty()
@@ -87,9 +100,13 @@ internal class PlutoVod(
             NativeTitle(id, type, name.take(300),
                 item.optJSONObject("clip")?.text("originalReleaseDate")?.take(4)?.toIntOrNull(),
                 item.text("description").take(1500), image(cover("347:500")),
-                image(cover("16:9") ?: item.optJSONObject("featuredImage")?.text("path")))
+                image(cover("16:9") ?: item.optJSONObject("featuredImage")?.text("path")), item.vodGenres())
         }
-        return PublicVodFeed(titles, items.length() > 0 && page * 100 < json.optInt("totalItemsCount"))
+        val total = json.optInt("totalItemsCount", -1)
+        val expected = if (total < 0) 0 else (total - (page - 1) * 100).coerceIn(0, 100)
+        return PublicVodFeed(titles, items.length() > 0 && page * 100 < total,
+            complete = rows.size == items.length() && titles.size == moviesAndSeries.size && rows.size >= expected &&
+                (total >= 0 || items.length() < 100))
     }
 
     private suspend fun Session.readSeasons(id: String): List<JSONObject> {

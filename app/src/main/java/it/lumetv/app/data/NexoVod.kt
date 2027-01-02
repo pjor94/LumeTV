@@ -28,6 +28,8 @@ internal class NexoVod(
     private val lock = Mutex()
     private var cached: Library? = null
 
+    override suspend fun invalidateCatalog() = lock.withLock { cached = null }
+
     private class Library(
         val loaded: Long,
         val day: LocalDate,
@@ -35,7 +37,8 @@ internal class NexoVod(
         documentaries: List<NativeTitle>,
         recent: List<NativeTitle>,
         val episodes: Map<String, Map<Int, List<NativeEpisode>>>,
-        val playable: Map<String, String>
+        val playable: Map<String, String>,
+        val hasEditorialIndex: Boolean
     ) {
         private fun index(rows: List<NativeTitle>) = PublicVodIndex(listOf("library")) { _, _ -> PublicVodFeed(rows) }
         val catalog = index(titles)
@@ -47,11 +50,14 @@ internal class NexoVod(
         publicVodRequest(NAME) { library().catalog.browse(type, query, page) }
 
     override suspend fun collection(collection: VodCollection, query: String, page: Int) = publicVodRequest(NAME) {
+        val library = library()
         val index = when (collection) {
-            VodCollection.DOCUMENTARIES -> library().docs
-            VodCollection.RECENT -> library().arrivals
+            VodCollection.DOCUMENTARIES -> library.docs
+            VodCollection.RECENT -> library.arrivals
         }
-        index.browse(null, query, page)
+        val result = index.browse(null, query, page)
+        if (collection == VodCollection.RECENT && !library.hasEditorialIndex) result.copy(complete = false)
+        else result
     }
 
     override suspend fun seasons(seriesId: String) = publicVodRequest(NAME) {
@@ -91,13 +97,16 @@ internal class NexoVod(
         } catch (_: Exception) {
             null
         }
-        buildLibrary(data.objects(), page, time, day).also { cached = it }
+        val rows = data.objects()
+        require(rows.size == data.length())
+        buildLibrary(rows, page, time, day).also { cached = it }
     }
 
     private data class EpisodeKey(val series: String, val season: Int, val number: Int)
     private fun buildLibrary(rows: List<JSONObject>, page: JSONObject?, time: Long, day: LocalDate): Library {
         val featured = linkedSetOf<String>()
         val arrivals = linkedSetOf<String>()
+        var hasEditorialIndex = false
         fun references(items: JSONArray?): List<String> = items?.objects().orEmpty()
             .filter { it.text("type") == "movie" || it.text("type") == "series" }
             .map { it.text("id") }
@@ -105,7 +114,10 @@ internal class NexoVod(
         for (section in page?.optJSONArray("sections")?.objects().orEmpty()) {
             val refs = references(section.optJSONArray("items"))
             featured += refs
-            if (VodTitleMatcher.fold(section.text("title")) == "nuovi arrivi") arrivals += refs
+            if (VodTitleMatcher.fold(section.text("title")) == "nuovi arrivi" && section.optJSONArray("items") != null) {
+                hasEditorialIndex = true
+                arrivals += refs
+            }
         }
 
         // Join by asset_id. The slug used for playback is not always derived from it.
@@ -152,7 +164,11 @@ internal class NexoVod(
         }
 
         val episodes = episodeIds.entries.groupBy { it.key.series }.mapValues { (series, entries) ->
-            cards[series] = eligible.getValue(series).title(VodMediaType.TV)
+            // A series remains available until its parent or its last eligible episode expires.
+            val parent = eligible.getValue(series).title(VodMediaType.TV)
+            val lastEpisode = entries.maxOf { eligible.getValue(it.value).expiry() ?: Long.MAX_VALUE }
+            val end = minOf(parent.expiresAt ?: Long.MAX_VALUE, lastEpisode)
+            cards[series] = parent.copy(expiresAt = end.takeUnless { it == Long.MAX_VALUE })
             entries.groupBy { it.key.season }.mapValues { (_, season) ->
                 season.sortedBy { it.key.number }.map { (_, slug) ->
                     val row = eligible.getValue(slug)
@@ -163,7 +179,8 @@ internal class NexoVod(
         }
         fun ordered(ids: Iterable<String>) = ids.mapNotNull { cards[parentOf[it] ?: it] }.distinctBy { it.id }
         val all = ordered(featured + cards.keys)
-        return Library(time, day, all, all.filter { it.id in docs }, ordered(arrivals), episodes, playable)
+        return Library(time, day, all, all.filter { it.id in docs }, ordered(arrivals), episodes, playable,
+            hasEditorialIndex)
     }
 
     private fun JSONObject.available(day: LocalDate): Boolean {
@@ -195,10 +212,14 @@ internal class NexoVod(
         }
     }
 
+    // The service's end_date includes that entire Italian calendar day, including DST changes.
+    private fun JSONObject.expiry(): Long? = optJSONObject("license")?.text("end_date")
+        ?.takeIf { it.isNotEmpty() }?.let { date(it).plusDays(1).atStartOfDay(ROME).toInstant().toEpochMilli() }
+
     private fun JSONObject.title(type: VodMediaType) = NativeTitle(
         text("slug"), type, text("title").take(300),
         optJSONObject("release")?.optInt("year")?.takeIf { it in 1800..2099 },
-        description(), image(text("poster_url")), image(text("backdrop_url"))
+        description(), image(text("poster_url")), image(text("backdrop_url")), vodGenres(), expiry()
     )
 
     private fun JSONObject.description(): String = text("description").ifEmpty {

@@ -1,6 +1,5 @@
 package it.lumetv.app.ui
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import it.lumetv.app.data.*
@@ -170,24 +169,8 @@ internal class OnlineVideoPlayback(
                 val key = row?.id ?: id
                 check(validVodId(key))
                 val label = if (row == null) title.title else "${title.title} · ${row.title}"
-                fun start() {
-                    if (!ready()) return
-                    val channel = settings.channel(source, key, label, title)
-                    if (settings.authorized(channel)) launchPlayer(channel, restart)
-                }
-                val prefs = activity.getSharedPreferences("online_video_sources", Context.MODE_PRIVATE)
-                val notice = "rakuten_privacy_notice_v1"
-                if (source == OnlineSource.RAKUTEN && !prefs.getBoolean(notice, false)) {
-                    menu.choices("Prima di guardare", listOf("Continua", "Annulla"),
-                        description = "I video gratuiti di Rakuten TV includono pubblicità. Lume invia le richieste di riproduzione " +
-                            "direttamente a Rakuten TV senza trasmettere il tuo ID pubblicitario. La posizione di visione resta " +
-                            "su questo dispositivo. Puoi cancellarla in Servizi → Rakuten TV.") {
-                        if (it == 0 && ready()) {
-                            prefs.edit().putBoolean(notice, true).apply()
-                            start()
-                        }
-                    }
-                } else start()
+                val channel = settings.channel(source, key, label, title)
+                if (settings.authorized(channel)) launchPlayer(channel, restart)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

@@ -40,7 +40,6 @@ internal class UnifiedVideoGrid(
 }) {
     private companion object {
         const val POSTER = 0
-        const val NEXT = 1
         const val HEADING = 2
         const val RESUME = 3
         const val HERO = 4
@@ -66,6 +65,7 @@ internal class UnifiedVideoGrid(
         state.keySet().take(12).forEach { positions[it] = state.getParcelable(it) }
     }
 
+    var filteredSource: String? = null
     var compact = false
         set(value) {
             if (field == value) return
@@ -74,7 +74,6 @@ internal class UnifiedVideoGrid(
         }
 
     override fun getItemViewType(position: Int) = when (val entry = getItem(position)) {
-        is VideoEntry.Next -> NEXT
         is VideoEntry.Heading -> HEADING
         is VideoEntry.Featured -> HERO
         is VideoEntry.Shelf -> SHELF
@@ -82,14 +81,6 @@ internal class UnifiedVideoGrid(
         is VideoEntry.Card -> if (entry.span > 1 || compact) RESUME else POSTER
     }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        if (viewType == NEXT) {
-            val button = CatalogPanelStyle.button(activity, mobile, "") {
-                currentList.lastOrNull()?.let { if (it is VideoEntry.Next) choose(it) }
-            }
-            button.tag = "online_more"
-            button.layoutParams = RecyclerView.LayoutParams(-1, activity.dp(48))
-            return object : RecyclerView.ViewHolder(button) {}
-        }
         if (viewType == HEADING) return Heading(LinearLayout(activity))
         if (viewType == HERO) return Hero(UnifiedVideoHero(activity, mobile, choose, save))
         if (viewType == SHELF) return Shelf(RecyclerView(activity))
@@ -105,7 +96,6 @@ internal class UnifiedVideoGrid(
             is Hero -> holder.bind(entry as VideoEntry.Featured)
             is Shelf -> holder.bind(entry as VideoEntry.Shelf)
             is Shortcuts -> holder.strip.bind(entry as VideoEntry.Shortcuts, choose)
-            else -> (holder.itemView as TextView).text = (entry as VideoEntry.Next).label
         }
     }
 
@@ -357,6 +347,8 @@ internal class UnifiedVideoGrid(
             job = work.launch { entry.artwork(activity, artwork, false, display = image::setImageBitmap) }
             card.setOnClickListener { if (bindingAdapterPosition != RecyclerView.NO_POSITION) choose(entry) }
             card.tag = "online_item_" + entry.key
+            // Keep the source in the spoken label even when the filter already names it.
+            provider.visibility = if (sourceCount == 1 && fullSource == filteredSource) View.GONE else View.VISIBLE
             card.contentDescription = "$name, $fullSource"
             androidx.core.view.ViewCompat.setStateDescription(card, resume)
             label.text = name

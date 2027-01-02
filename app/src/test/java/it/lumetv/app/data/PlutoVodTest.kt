@@ -83,6 +83,31 @@ class PlutoVodTest {
         assertFalse(next.more)
     }
 
+    @Test fun scanRetainsLaterCategoriesAndRefreshDoesNotRebootTheSession() = runBlocking {
+        val rows = (1..24).joinToString(",") { """{"_id":"$it","name":"Film $it","type":"movie"}""" }
+        val http = Fake { uri ->
+            when (uri.encodedPath) {
+                "/v4/vod/categories" -> """{"categories":[{"_id":"a","name":"Cinema"},{"_id":"b","name":"Avventura"}]}"""
+                "/v4/vod/categories/a/items" -> """{"items":[$rows],"totalItemsCount":24}"""
+                "/v4/vod/categories/b/items" -> """{"items":[{"_id":"1","name":"Film 1","type":"movie"}],"totalItemsCount":1}"""
+                else -> error("Unexpected category")
+            }
+        }
+        val vod = PlutoVod(http)
+        val first = vod.scanPage(null, 1)
+        assertEquals(24, first.items.size)
+        assertTrue(first.more)
+        val end = vod.scanPage(null, 2)
+        assertFalse(end.more)
+        assertTrue(end.complete)
+        assertEquals(first.revision, end.revision)
+        assertEquals(listOf("Cinema", "Avventura"), vod.catalogGenres()[VodMediaType.MOVIE to "1"])
+        vod.invalidateCatalog()
+        assertTrue(vod.catalogGenres().isEmpty())
+        assertNotEquals(first.revision, vod.scanPage(null, 1).revision)
+        assertEquals(1, http.boots)
+    }
+
     @Test fun collectionsUseOnlyExplicitCategoriesAndKeepTheirOwnPagingAndSearch() = runBlocking {
         val feeds = mutableListOf<String>()
         val vod = PlutoVod(Fake { url ->

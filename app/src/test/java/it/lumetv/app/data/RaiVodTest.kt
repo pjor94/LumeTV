@@ -68,17 +68,94 @@ class RaiVodTest {
             }
         }
         val first = rai.browse(VodMediaType.MOVIE, "", 1)
+        assertFalse(first.complete)
+        assertEquals(listOf("Dramma"), first.items.first().genres)
         assertEquals(24, first.items.size)
         assertTrue(first.more)
         assertEquals("https://www.raiplay.it/poster.jpg", first.items.first().poster)
         assertEquals("", first.items.first().backdrop)
         val second = rai.browse(VodMediaType.MOVIE, "", 2)
+        assertFalse(second.complete)
         assertEquals("film25", second.items.single().id)
         assertFalse(rai.browse(VodMediaType.MOVIE, "", 3).more)
         assertEquals("film20", rai.browse(null, "CITTA 20", 1).items.single().id)
         assertEquals("serie", rai.browse(VodMediaType.TV, "", 1).items.single().id)
         assertEquals(1, requests.count { it.url.encodedPath == "/genere/dramma.json" })
         assertFalse(requests.any { "tutti" in it.url.encodedPath || it.header("x-ua-token") != null })
+    }
+
+    @Test fun rebuildingTheIndexKeepsTheSessionAndMarksMissingGenresAsPartial() = runBlocking {
+        var missing = true
+        val rai = service { path ->
+            when (path) {
+                loginPath -> ok
+                "/tipologia/documentari/index.json" -> Reply("""{"contents":[{"type":"RaiPlay Slider Generi Block",
+                    "contents":[{"name":"Arte","path_id":"/genere/arte.json"}]}]}""")
+                "/genere/arte.json" -> if (missing) Reply("{}", 404) else Reply("""{"contents":{"A":[
+                    {"type":"RaiPlay Programma Item","layout":"single","name":"Arte","path_id":"/programmi/arte.json"}]}}""")
+                else -> error("Unexpected request")
+            }
+        }
+        rai.login("example@test.invalid", "fake")
+        assertFalse(rai.scanPage(VodCollection.DOCUMENTARIES, 1).complete)
+        missing = false
+        rai.invalidateCatalog()
+        val page = rai.scanPage(VodCollection.DOCUMENTARIES, 1)
+        assertTrue(page.complete)
+        assertEquals(listOf("Arte"), page.items.single().genres)
+        assertTrue(rai.signedIn)
+    }
+
+    @Test fun disabledGenreInBambiniDoesNotInvalidateTheOtherGenreFeeds() = runBlocking {
+        val rai = service { path ->
+            when (path) {
+                "/tipologia/bambini/index.json" -> Reply("""{"contents":[{"type":"RaiPlay Slider Generi Block","contents":[
+                    {"type":"RaiPlay Genere Item","name":"Scoprili    tutti","path_id":"/genere/tutti.json"},
+                    {"type":"RaiPlay Genere Item","name":"Per imparare","path_id":"","weblink":""},
+                    {"type":"RaiPlay Genere Item","name":"Programmi","path_id":"/genere/programmi.json"}]}]}""")
+                "/genere/tutti.json", "/genere/programmi.json" -> {
+                    val id = if (path == "/genere/tutti.json") "uno" else "due"
+                    Reply("""{"contents":{"A":[{"type":"RaiPlay Programma Item","layout":"multi",
+                        "name":"Serie $id","path_id":"/programmi/$id.json"}]}}""")
+                }
+                else -> {
+                    check(path.startsWith("/tipologia/"))
+                    Reply("""{"contents":[]}""")
+                }
+            }
+        }
+        val first = rai.scanPage(null, 1)
+        assertTrue(first.more && first.complete)
+        val last = rai.scanPage(null, 2)
+        assertTrue(last.complete)
+        assertFalse(last.more)
+        assertEquals(listOf("uno", "due"), last.items.map { it.id })
+        assertEquals(listOf("Programmi"), last.items.last().genres)
+        assertEquals(2, requests.count { it.url.encodedPath.startsWith("/genere/") })
+    }
+
+    @Test fun malformedGenreTargetsAndEntirelyDisabledSlidersRemainPartial() = runBlocking {
+        val valid = """{"name":"Storia","path_id":"/genere/storia.json"}"""
+        val tile = """"type":"RaiPlay Genere Item","name":"Arte""""
+        for (contents in listOf(
+            """{$tile,"path_id":"","weblink":""}""",
+            """$valid,{$tile,"weblink":""}""",
+            """$valid,{$tile,"path_id":null,"weblink":""}""",
+            """$valid,{$tile,"path_id":""}""",
+            """$valid,{$tile,"path_id":"","weblink":"/genere/arte.html"}""",
+            """$valid,{$tile,"path_id":"/genere/arte","weblink":""}""",
+            """$valid,null"""
+        )) {
+            val rai = service { path ->
+                when (path) {
+                    "/tipologia/documentari/index.json" -> Reply("""{"contents":[
+                        {"type":"RaiPlay Slider Generi Block","contents":[$contents]}]}""")
+                    "/genere/storia.json" -> Reply("""{"contents":{}}""")
+                    else -> error("Unexpected request")
+                }
+            }
+            assertFalse(contents, rai.scanPage(VodCollection.DOCUMENTARIES, 1).complete)
+        }
     }
 
     @Test fun documentaryCollectionReadsOnlyItsExplicitGenrePaths() = runBlocking {

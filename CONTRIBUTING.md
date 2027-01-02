@@ -39,11 +39,15 @@ python3 -m unittest discover -s tools -p 'test_*.py'
 
 I test ordinari non contattano le emittenti. I file in `test-fixtures/` sono campioni fissi. Il catalogo in `app/src/main/assets/` viene aggiornato separatamente.
 
+### Catalogo dei servizi video
+
+Esegui `./gradlew :app:testDebugUnitTest --tests '*OnlineIndex*Test' --tests '*OnlineCatalogTest' --tests '*PublicVodIndexTest' --tests '*VodTest' --tests '*UnifiedVideoScrollTest' --tests '*VideoServicePickerTest'`. Le prove usano risposte simulate e un database SQLite locale. Coprono l’aggiornamento automatico, le pagine incomplete, i cambi di profilo e lo scorrimento con telecomando e touch.
+
 ### Nexo TV e HLS
 
 Per verificare l’integrazione con risposte simulate esegui `./gradlew :app:testDebugUnitTest --tests '*NexoVodTest' --tests '*OnlineCatalogTest' --tests '*OnlineArtworkTest' --tests '*OnlineServicesTest'`. La ricerca avviene sull’indice locale. La sezione **Aggiunti di recente** usa la raccolta **Nuovi Arrivi** di Nexo TV.
 
-Su TV e smartphone usa un profilo adulto senza account collegati. Scegli **Video → Fonti → Nexo TV**, cerca un film e salva la scheda nei preferiti. Prova il film e una puntata da **Stagioni ed episodi**. Controlla il primo fotogramma, l’audio, la pausa e lo spostamento nel video. Alla riapertura di Lume verifica che il preferito sia visibile e che i video di Nexo TV non compaiano in **Continua a guardare**.
+Su TV e smartphone usa un profilo adulto senza account collegati. In **Video → Servizi** lascia selezionato solo **Nexo TV**, scegli **Mostra risultati**, cerca un film e salva la scheda nei preferiti. Prova il film e una puntata da **Stagioni ed episodi**. Controlla il primo fotogramma, l’audio, la pausa e lo spostamento nel video. Alla riapertura di Lume verifica che il preferito sia visibile e che i video di Nexo TV non compaiano in **Continua a guardare**.
 
 Media3 riproduce il flusso HLS fornito dal servizio per la sessione ospite, inclusi eventuali spot inseriti dal server. L’integrazione non usa SDK pubblicitari e non invia telemetria di visione. Nelle segnalazioni ometti gli indirizzi dei flussi e i dati di sessione.
 

@@ -664,6 +664,7 @@ class TvActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         updates.onStart()
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { OnlineIndexJob.schedule(applicationContext) }
         if (openingSavedChannels) {
             // Creating the playback service takes time on the UI thread. Let the initial
             // Canali frame through first. TvPlayer queues any early channel selection.
@@ -1227,7 +1228,7 @@ class TvActivity : ComponentActivity() {
         tabs.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val refresh = ImageView(this).apply {
             tag = "tv_refresh"
-            contentDescription = "Aggiorna canali e guida TV"
+            contentDescription = "Aggiorna canali, guida TV e catalogo video"
             setImageResource(R.drawable.ic_mobile_refresh)
             setPadding(dp(11), dp(11), dp(11), dp(11))
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -2558,6 +2559,7 @@ class TvActivity : ComponentActivity() {
     }
 
     private fun refreshCatalog(force: Boolean) {
+        OnlineIndexJob.refresh(this, force)
         if (catalogJob?.isActive == true) return
         catalogJob = lifecycleScope.launch {
             if (force) syncStatus.text = "Aggiorno il catalogo…"

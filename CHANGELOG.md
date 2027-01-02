@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0-beta.7 · Più servizi e scorrimento continuo in Video — 2027-01-02
+
+Su Android TV, Google TV e smartphone Android apri **Video → Servizi**, seleziona i cataloghi da vedere insieme e scegli **Mostra risultati**. Puoi includere anche **Le mie liste**. Lume ricorda la scelta per ciascun profilo sul dispositivo. Per collegare un account, apri **Gestisci servizi e accessi**.
+
+- **Scorrimento continuo.** Le righe successive si caricano mentre scorri con il telecomando o con il dito, anche con più servizi selezionati. Quando torni da una scheda ritrovi la posizione nella griglia.
+- **Catalogo sul dispositivo.** Lume aggiorna automaticamente tutti i servizi attivi, anche quelli esclusi dal filtro. Su reti senza limiti di consumo Android pianifica l’aggiornamento ogni sei ore. L’orario effettivo dipende dal dispositivo. Se un servizio risponde solo in parte, i titoli già noti restano consultabili.
+- **RaiPlay** può completare l’aggiornamento anche quando il menu dei generi contiene una voce disattivata, come «Per imparare» nella sezione Bambini.
+- **Rakuten TV** avvia la riproduzione senza l’avviso iniziale. I video gratuiti includono pubblicità.
+
+Puoi installare l’APK sopra la versione ufficiale precedente. Per ricevere le anteprime dall’app, attiva **Partecipa al programma beta**.
+
 ## 0.18.0-beta.6 · Film e serie in un unico catalogo — 2027-01-02
 
 Apri **Video** su smartphone, Android TV o Google TV per cercare un film o una serie nelle tue liste e nei servizi attivi. Puoi iniziare anche senza una lista personale. Questa anteprima raccoglie le novità dalla stabile **0.17.0**.

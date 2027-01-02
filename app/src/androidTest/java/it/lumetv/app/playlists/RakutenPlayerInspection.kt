@@ -32,7 +32,6 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object RakutenPlayerInspection {
     private const val ID = "lume-local-rakuten-inspection"
-    private const val NOTICE = "rakuten_privacy_notice_v1"
 
     fun run(runner: Instrumentation, args: Bundle): JSONObject {
         check(Build.HARDWARE in setOf("ranchu", "goldfish") && Build.VERSION.SDK_INT >= 29)
@@ -95,7 +94,6 @@ object RakutenPlayerInspection {
         PersonalPlaylistRepository.get(context).configureVideoMetadataForTests(TmdbClient(""))
         val prefs = context.getSharedPreferences("online_video_sources", Context.MODE_PRIVATE)
         val implicit = OnlineSource.entries.filterNot { prefs.contains(it.name) }
-        val notice = prefs.getBoolean(NOTICE, false)
         fun launch(resume: Boolean, restart: Boolean = false) {
             // Stopping the player can restore the retained detail page, including its extra actions.
             await("catalogue or details visible") {
@@ -111,10 +109,8 @@ object RakutenPlayerInspection {
                         (it as TextView).text.toString() == (if (resume) "Riprendi" else "Guarda")
                 } && (!resume || views().any { it.tag == "video_resume" && (it as TextView).text.isNotBlank() })
             }
-            val prompt = !prefs.getBoolean(NOTICE, false)
             if (restart && !mobile && !main { views().any { it.tag == "video_restart" } }) click("video_more_actions")
             click(if (restart) "video_restart" else "video_play")
-            if (prompt) click("Continua")
         }
         var activity: ComponentActivity? = null
         var player: TvPlayer? = null
@@ -225,7 +221,6 @@ object RakutenPlayerInspection {
             sources.forEach { settings.setEnabled(it, true) }
             prefs.edit().apply {
                 implicit.forEach { remove(it.name) }
-                if (!notice) remove(NOTICE)
             }.commit()
         }
     }

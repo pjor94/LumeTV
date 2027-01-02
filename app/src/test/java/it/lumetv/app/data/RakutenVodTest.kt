@@ -88,6 +88,25 @@ class RakutenVodTest {
         assertTrue(vod.browse(VodMediaType.TV, "", 1).items.isEmpty())
     }
 
+    @Test fun refreshReadsUpdatedCategoryWithoutConflatingQueriesWithFullScans() = runBlocking {
+        val http = Fixture()
+        val vod = visitor(http)
+        http.lists = """{"id":"free-film","content_type":"Movie","name":"GRATIS | Azione"}"""
+        val first = vod.scanPage(null, 1)
+        assertEquals(listOf("Azione"), first.items.single().genres)
+        repeat(5) { vod.browse(null, "titolo $it", 1) }
+        assertEquals(listOf("Azione"), vod.catalogGenres()[VodMediaType.MOVIE to "a"])
+        assertEquals(first.revision, vod.scanPage(null, 1).revision)
+        http.lists = """{"id":"free-film","content_type":"Movie","name":"Commedie"}"""
+        vod.invalidateCatalog()
+        val second = vod.scanPage(null, 1)
+        assertTrue(second.complete)
+        assertNotEquals(first.revision, second.revision)
+        assertEquals(listOf("Commedie"), second.items.single().genres)
+        assertNull(http.query)
+        assertTrue(http.posts.isEmpty())
+    }
+
     @Test fun onlyAdvertisedFreeListsAreRequestedForEachCollection() = runBlocking {
         val http = Fixture().apply {
             lists += """,{"id":"free-cgtn-docs","name":"GRATIS | Documentari","content_type":"Movie"},

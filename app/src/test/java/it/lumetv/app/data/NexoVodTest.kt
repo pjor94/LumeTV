@@ -162,6 +162,35 @@ class NexoVodTest {
         assertEquals("standalone", single.id)
         assertEquals("https://play.nexotv.it/public/posters/sample.png", single.poster)
         assertTrue(single.backdrop.isEmpty())
+        assertTrue(vod.scanPage(null, 1).complete)
+        assertFalse(vod.scanPage(VodCollection.RECENT, 1).complete)
+        http.pages = { """{"sections":[{"title":"Nuovi Arrivi","items":[]}]}""" }
+        vod.invalidateCatalog()
+        assertTrue(vod.scanPage(VodCollection.RECENT, 1).complete)
+        assertEquals(2, http.libraryReads)
+    }
+
+    @Test fun nativeGenresAndRightsSurviveIndexingAcrossAnItalianDayChange() = runBlocking {
+        val film = row("uno").apply {
+            put("genres", JSONArray("""["Arte",{"name":"Storia"},"Arte","https://example.invalid/a"]"""))
+            getJSONObject("license").put("end_date", "2027-01-02")
+        }
+        val parent = row("serie", type = "series").put("series", JSONObject(
+            """{"seasons":[{"season_number":1,"episodes":[{"asset_id":"ASSET-ep1","episode_number":1},
+               {"asset_id":"ASSET-ep2","episode_number":2}]}]}"""))
+        fun ep(id: String, end: String) = row(id).apply { getJSONObject("license").put("end_date", end) }
+        val vod = NexoVod(Fake(film, parent, ep("ep1", "2027-01-02"), ep("ep2", "07/01/2027"))) { now }
+        val current = vod.scanPage(null, 1)
+        val solo = current.items.single { it.id == "uno" }
+        assertEquals(listOf("Arte", "Storia"), solo.genres)
+        assertEquals(Instant.parse("2027-01-02T23:00:00Z").toEpochMilli(), solo.expiresAt)
+        val series = current.items.single { it.id == "serie" }
+        assertEquals(Instant.parse("2027-07-01T22:00:00Z").toEpochMilli(), series.expiresAt)
+        now += 16 * 60_000
+        val mixed = vod.scanPage(null, 2)
+        assertNotEquals(current.revision, mixed.revision)
+        assertFalse(mixed.complete)
+        assertTrue(vod.scanPage(null, 1).complete)
     }
 
     @Test fun keepsOnlyThePublicPosterPathForLegacyThumbnails() = runBlocking {

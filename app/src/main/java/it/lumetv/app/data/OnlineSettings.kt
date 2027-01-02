@@ -38,6 +38,8 @@ internal class OnlineSettings internal constructor(private val context: Context)
         !needsAccount(it) && prefs.getBoolean(it.name, true)
     })
     val enabled = choices.asStateFlow()
+    private val library = lazy { OnlineIndex(context, this) }
+    internal val index by library
     val rai by lazy { RaiVod() }
     val mediaset by lazy { MediasetVod() }
     private val supportsWidevine by lazy {
@@ -68,7 +70,12 @@ internal class OnlineSettings internal constructor(private val context: Context)
             resetVisitor()
             RakutenWatchNext.clear(context)
         }
+        val changed = enabled != (source in choices.value)
         choices.value = if (enabled) choices.value + source else choices.value - source
+        if (changed && library.isInitialized()) {
+            if (enabled) index.request(force = true, sources = setOf(source))
+            else index.disable(source)
+        }
     }
 
     // The player can save a series even when its current stream represents one episode.
@@ -87,6 +94,7 @@ internal class OnlineSettings internal constructor(private val context: Context)
 
     fun endVisit() {
         selection = null
+        if (library.isInitialized()) enabled.value.forEach(index::disable)
         resetVisitor()
         setEnabled(OnlineSource.RAI, false)
         setEnabled(OnlineSource.MEDIASET, false)

@@ -33,7 +33,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private val toggleFavorite:(Channel)->Unit,private val choose:(Channel,Boolean)->Unit,
     private val mobile:Boolean,private val host:CatalogPanelHost,saved:Bundle?=null,private val watchOnTv:((Channel)->Unit)?=null,
     private val backdrop:TvVideoBackdrop?=null,private val beforeTrailer:()->Unit={},
-    private val catalog:OnlineCatalog=OnlineCatalog(OnlineSettings.get(activity)::provider)) {
+    private val catalog:OnlineCatalog=OnlineCatalog(OnlineSettings.get(activity))) {
     private val jobs=SupervisorJob(scope.coroutineContext[Job])
     private val work=CoroutineScope(scope.coroutineContext+jobs)
     private val history=PersonalPlaybackStore.get(activity)
@@ -1443,6 +1443,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         var point:RakutenProgress.Entry?=null
         var playWhenReady=autoplay
         var copyJob:Job?=null
+        var offerJob:Job?=null
         backdrop?.artwork(null,false)
         fun syncBackdrop() {
             if(!mobile && !inlineSeries && current()) {
@@ -1985,7 +1986,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 }
             }
         }
-        screen.onHide={screen.load?.cancel();playback?.cancel();copyJob?.cancel();trailerPlayer?.dismiss();imageJob?.cancel();imageJob=null;backdropJob?.cancel();onlineJob?.cancel();onlineJob=null;episodes?.hide();credits.clear()}
+        screen.onHide={screen.load?.cancel();playback?.cancel();copyJob?.cancel();offerJob?.cancel();trailerPlayer?.dismiss();imageJob?.cancel();imageJob=null;backdropJob?.cancel();onlineJob?.cancel();onlineJob=null;episodes?.hide();credits.clear()}
         screen.onShow={syncBackdrop();episodes?.show();bind();startOnline()}
         screen.dispose={trailerPlayer?.dismiss();imageJob?.cancel();backdropJob?.cancel();onlineJob?.cancel();episodes?.close();serviceEpisodes?.close();credits.clear()}
         screen.save={out->
@@ -2005,12 +2006,24 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 bind()
                 startOnline()
                 serviceEpisodes?.bind(remote,selected)
+                if (offerJob?.isActive != true && remote.year != null) {
+                    offerJob = work.launch {
+                        catalog.updates.collectLatest {
+                            val expanded = catalog.alternatives(remote)
+                            if (current() && expanded != editions?.online && expanded.sources.all(services::active)) {
+                                editions = (editions ?: selection).copy(online = expanded)
+                                screen.selection = editions
+                                bind()
+                            }
+                        }
+                    }
+                }
                 if(editions?.personal.isNullOrEmpty() && repository.videoSources.value.isNotEmpty() && copyJob?.isActive!=true) {
                     copyJob=work.launch {
                         val found=try {repository.libraryCopy(remote)}
                             catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){null}
                         if(current() && found!=null && found.video.source in repository.videoSources.value) {
-                            editions=selection.copy(personal=listOf(found.video))
+                            editions=(editions ?: selection).copy(personal=listOf(found.video))
                             screen.selection=editions
                             bind()
                         }

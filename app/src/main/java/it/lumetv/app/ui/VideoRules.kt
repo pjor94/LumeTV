@@ -14,6 +14,17 @@ internal object VideoRules {
     private const val HISTORY="vod14.search"
     private const val BLOCKED="vod14.hidden"
     private const val LAYOUT="vod14.layout"
+    private const val SERVICES="video.catalog.sources"
+
+    // An absent preference follows all available sources, including future additions.
+    // A named subset survives temporary logouts without widening the user's filter.
+    fun services(prefs: SharedPreferences): Set<String>? =
+        prefs.getStringSet(SERVICES, null)?.toSet()
+
+    fun setServices(prefs: SharedPreferences, selection: Set<String>?) {
+        require(selection == null || selection.isNotEmpty())
+        prefs.edit().putStringSet(SERVICES, selection?.toSet()).apply()
+    }
 
     fun encode(q:VideoQuery)=JSONObject().apply {
         put("source",q.source); put("group",q.group); put("text",q.text); put("genre",q.genre)

@@ -407,6 +407,7 @@ class MobileActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         updates.onStart()
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { OnlineIndexJob.schedule(applicationContext) }
         if (openingSavedChannels) {
             // Creating the playback service takes time on the UI thread. Let the initial
             // Canali frame through first. TvPlayer queues any early channel selection.
@@ -800,6 +801,7 @@ class MobileActivity : ComponentActivity() {
     }
 
     private fun refreshCatalog(force: Boolean = false) {
+        OnlineIndexJob.refresh(this, force)
         if (!catalogLoaded || catalogJob?.isActive == true) return
         catalogJob = lifecycleScope.launch {
             try {

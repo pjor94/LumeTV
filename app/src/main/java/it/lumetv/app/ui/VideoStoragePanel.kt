@@ -9,6 +9,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
+import it.lumetv.app.data.OnlineIndexStore
+import it.lumetv.app.data.OnlineSettings
 import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.app.data.VideoArtworkRepository
 import it.lumetv.app.data.VideoProfiles
@@ -17,6 +19,7 @@ import it.lumetv.app.data.VideoStorageUsage
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.app.ui.mobile.MobileStyle
 import kotlinx.coroutines.*
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 
@@ -136,14 +139,16 @@ internal class VideoStoragePanel(
 
     private fun confirmClear() {
         dialog = navigationAlert(activity).setTitle("Svuotare la cache video?")
-            .setMessage("Rimuove immagini e schede scaricate per tutti i profili. Torneranno disponibili online. Liste, preferiti, riprese e associazioni manuali restano salvati.")
+            .setMessage("Rimuove immagini, schede e cataloghi dei servizi per tutti i profili. Lume li scaricherà di nuovo. Liste, preferiti, riprese e associazioni manuali restano salvati.")
             .setNegativeButton("Annulla", null)
             .setPositiveButton("Svuota") { _, _ ->
                 runAction("Pulizia in corso…") {
                     VideoArtworkRepository.maintain(app, clear = true)
                     val reclaimed = !app.getDatabasePath("video-metadata.sqlite").exists() ||
                         repository.videoMetadata.clearCache()
-                    if (reclaimed) "Cache video svuotata."
+                    val cleared = !File(app.noBackupFilesDir, OnlineIndexStore.FILE_NAME).exists() ||
+                        OnlineSettings.get(app).index.clearCache()
+                    if (reclaimed && cleared) "Cache video svuotata."
                     else "Cache svuotata. Serve più spazio libero per ricompattare il database."
                 }
             }.show()
@@ -241,7 +246,7 @@ internal class VideoStoragePanel(
         heading("Spazio per categoria")
         row("Liste e indici", usage.lists.sumOf { it.second })
         row("Immagini video", usage.artwork)
-        row("Schede online", usage.metadata)
+        row("Schede e cataloghi online", usage.metadata)
         row("Guide TV", usage.guides)
         row("File temporanei", usage.temporary)
         row("Loghi e riprese", usage.other)

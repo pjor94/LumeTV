@@ -15,6 +15,7 @@ import it.lumetv.app.data.NexoVod
 import it.lumetv.app.data.OnlineTitle
 import it.lumetv.app.data.OnlineSettings
 import it.lumetv.app.data.OnlineSource
+import it.lumetv.app.data.allowedOnlineArtwork
 import it.lumetv.app.data.decodeVideoArtwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,15 +36,8 @@ import okhttp3.OkHttpClient
 
 /** Public service artwork. Neither service accounts nor playlist headers belong on this client. */
 internal object OnlineArtwork {
-    private val domains = listOf("image.tmdb.org", "pluto.tv", "plutotv.net", "rakuten.tv", "wuaki.tv",
-        "la7.it", "la7play.it", "raiplay.it", "rai.it", "mediaset.it", "mediaset.net", "theplatform.eu")
-
-    private fun allowed(url: HttpUrl) = url.isHttps && url.port == 443 &&
-        url.username.isEmpty() && url.password.isEmpty() &&
-        (url.host in NexoVod.ARTWORK_HOSTS || domains.any { url.host == it || url.host.endsWith(".$it") })
-
     private val fetcher by lazy {
-        LogoFetcher(OkHttpClient(), allowed = ::allowed, redirectAllowed = { _, _ -> false })
+        LogoFetcher(OkHttpClient(), allowed = ::allowedOnlineArtwork, redirectAllowed = { _, _ -> false })
     }
     private val loader = Loader { fetcher.fetch(it).bytes }
 
@@ -51,7 +45,7 @@ internal object OnlineArtwork {
         if (path.isBlank()) return null
         val url = if (path.startsWith("https://")) path else TmdbClient.imageUrl(path, wide)
             ?.replace("/w500/", "/w342/")?.replace("/w1280/", "/w780/")
-        val result = url?.toHttpUrlOrNull()?.takeIf(::allowed)
+        val result = url?.toHttpUrlOrNull()?.takeIf(::allowedOnlineArtwork)
         if (result == null && BuildConfig.DEBUG) Log.w("LumeArtwork", "online_artwork_invalid_address")
         return result?.let(NexoVod::thumbnail)
     }

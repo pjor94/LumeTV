@@ -24,6 +24,13 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
     private val artworkCache = linkedMapOf<String, Artwork>()
     private val artworkLock = Mutex()
 
+    override suspend fun invalidateCatalog() {
+        catalog.invalidate()
+        documentaries.invalidate()
+    }
+
+    override suspend fun catalogGenres() = catalog.genres()
+
     override suspend fun browse(type: VodMediaType?, query: String, page: Int) =
         publicVodRequest("La7Play") { catalog.browse(type, query, page) }
 
@@ -33,26 +40,39 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
     }
 
     private suspend fun loadFeed(section: String, page: Int): PublicVodFeed = when (section) {
-        "film" -> PublicVodFeed(nodes(pageData("/film"))
-            .filter { it.text("__typename") == "NodeEventoSingolo" && it.optJSONObject("uploadVideo") != null }
-            .mapNotNull(::film).toList())
-        "programmi" -> PublicVodFeed(query(PROGRAMS).getJSONObject("graphqlTuttiProgrammi")
-            .getJSONArray("results").objects().mapNotNull { item ->
-                program(item, item.text("pathname"), item.text("img"))
-            })
+        "film" -> {
+            val entries = nodes(pageData("/film"))
+                .filter { it.text("__typename") == "NodeEventoSingolo" && it.optJSONObject("uploadVideo") != null }
+                .toList()
+            val titles = entries.mapNotNull(::film)
+            // Legacy and external cards can coexist with playable entries on the same page.
+            PublicVodFeed(titles, complete = titles.isNotEmpty())
+        }
+        "programmi" -> {
+            val entries = query(PROGRAMS).getJSONObject("graphqlTuttiProgrammi").getJSONArray("results")
+            val rows = entries.objects()
+            val titles = rows.mapNotNull { program(it, it.text("pathname"), it.text("img")) }
+            PublicVodFeed(titles, complete = entries.length() == rows.size && (rows.isEmpty() || titles.isNotEmpty()))
+        }
         "documentari" -> {
             val slots = entity(query(SECTION, "path" to "/documentari"))?.optJSONArray("contentSlots")
-            PublicVodFeed(sections = slots?.objects().orEmpty().map { it.text("path") }
-                .filter { it.startsWith("/raccolta/") && SLUG.matches(it.removePrefix("/raccolta/")) })
+            val rows = slots?.objects().orEmpty()
+            val sections = rows.map { it.text("path") }.filter { it.startsWith("/raccolta/") }
+            val valid = sections.filter { SLUG.matches(it.removePrefix("/raccolta/")) }
+            PublicVodFeed(sections = valid, complete = slots?.length() == rows.size && sections.size == valid.size)
         }
         else -> {
             val rows = entity(query(COLLECTION, "path" to section, "page" to page))?.optJSONObject("paginatedItems")
-            val titles = rows?.optJSONArray("items")?.objects().orEmpty().mapNotNull { item ->
+            val entries = rows?.optJSONArray("items")
+            val cards = entries?.objects().orEmpty()
+            val titles = cards.mapNotNull { item ->
                 if (item.text("__typename") == "TermProperty") {
                     program(item, item.text("path"), item.optJSONObject("coverImage")?.text("url").orEmpty())
                 } else film(item)
             }
-            PublicVodFeed(titles, page < (rows?.optInt("totalPages") ?: 0))
+            val pages = rows?.optInt("totalPages", -1) ?: -1
+            PublicVodFeed(titles, page < pages, complete = pages >= 0 && entries?.length() == cards.size &&
+                (cards.isEmpty() || titles.isNotEmpty()) && (page >= pages || cards.isNotEmpty()))
         }
     }
 
@@ -62,7 +82,7 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
         val title = item.text("titolo").ifBlank { return null }
         return NativeTitle("program~" + slug.replace('/', '~'), VodMediaType.TV, title.take(300),
             description = item.text("occhiello").take(1500), poster = image(poster),
-            backdrop = item.programBackdrop())
+            backdrop = item.programBackdrop(), genres = item.vodGenres())
     }
 
     private fun JSONObject.programBackdrop() = image(text("imgRettangolare").substringBefore("||"))
@@ -104,7 +124,7 @@ internal class La7Vod(private val http: Transport = HttpClient()) : NativeVod {
         return NativeTitle(id, VodMediaType.MOVIE, title.take(300),
             description = item.text("sinossibreve").take(1500),
             poster = image(video?.optJSONObject("cf_thumbnail_cover")?.text("url")),
-            backdrop = image(video?.optJSONObject("cf_thumbnail_scena")?.text("url")))
+            backdrop = image(video?.optJSONObject("cf_thumbnail_scena")?.text("url")), genres = item.vodGenres())
     }
 
     override suspend fun seasons(seriesId: String) = publicVodRequest("La7Play") {

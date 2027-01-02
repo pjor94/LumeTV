@@ -302,7 +302,7 @@ class MobileBrowseView(
         toolbar.addView(View(context), LayoutParams(0, 1, 1f))
         toolbar.addView(MobileStyle.icon(context,R.drawable.ic_remote_controller,"Telecomando") {openRemote()},
             LayoutParams(context.dp(48),context.dp(48)).apply {rightMargin=context.dp(8)})
-        toolbar.addView(MobileStyle.icon(context, R.drawable.ic_mobile_refresh, "Aggiorna canali e guida", refresh), LayoutParams(context.dp(48), context.dp(48)))
+        toolbar.addView(MobileStyle.icon(context, R.drawable.ic_mobile_refresh, "Aggiorna canali, guida TV e catalogo video", refresh), LayoutParams(context.dp(48), context.dp(48)))
         toolbar.addView(MobileStyle.icon(context, R.drawable.ic_mobile_more, "Opzioni", options), LayoutParams(context.dp(48), context.dp(48)))
         addView(toolbar, LayoutParams(-1, -2))
 

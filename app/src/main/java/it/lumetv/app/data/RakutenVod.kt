@@ -45,6 +45,11 @@ internal class RakutenVod(
         "Accept-Language" to "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7,de;q=0.6"
     )
     private val searches = linkedMapOf<Pair<VodCollection?, String>, PublicVodIndex>()
+    override suspend fun invalidateCatalog() = synchronized(searches) { searches.clear() }
+
+    override suspend fun catalogGenres() =
+        synchronized(searches) { searches[null to ""] }?.genres().orEmpty()
+
     private val slug = Regex("[a-zA-Z0-9_-]{1,160}")
     private val numberedTitle = Regex("""(?:ep\.?|episodio|episode)\s*0*(\d+)""", RegexOption.IGNORE_CASE)
 
@@ -84,7 +89,11 @@ internal class RakutenVod(
             val word = query.replace("'", "").trim().take(200).takeIf { it.length >= 3 }.orEmpty()
             val key = collection to word
             val index = synchronized(searches) {
-                if (searches.size >= 4 && key !in searches) searches.remove(searches.keys.first())
+                // Keep the unfiltered catalogues until refresh, even during a sequence of typed searches.
+                if (searches.size >= 4 && key !in searches) {
+                    val remove = searches.keys.firstOrNull { it.second.isNotEmpty() } ?: searches.keys.first()
+                    searches.remove(remove)
+                }
                 searches.getOrPut(key) {
                     PublicVodIndex(listOf("gardens/free")) { section, number -> feed(section, number, word, collection) }
                 }
@@ -94,36 +103,52 @@ internal class RakutenVod(
 
     private suspend fun feed(section: String, page: Int, query: String, collection: VodCollection?): PublicVodFeed {
         if (section == "gardens/free") {
-            val lists = JSONObject(http.get(visitorEndpoint(section).build().toString(), catalogHeaders)).getJSONObject("data").rows("lists")
+            val data = JSONObject(http.get(visitorEndpoint(section).build().toString(), catalogHeaders)).getJSONObject("data")
+            val lists = data.rows("lists")
             val listId = when (collection) {
                 VodCollection.DOCUMENTARIES -> "free-cgtn-docs"
                 VodCollection.RECENT -> "free-recently-added"
                 null -> null
             }
-            return PublicVodFeed(sections = lists.filter { it.text("content_type") in setOf("Movie", "TvShow") }
+            val selected = lists.filter { it.text("content_type") in setOf("Movie", "TvShow") }
                 .filter { collection == null || it.id() == listId || collection.matchesCategory(it.text("name")) }
-                .mapNotNull { it.id() })
+            val sections = selected.mapNotNull { it.id() }
+            val names = selected.mapNotNull { list ->
+                val id = list.id()?.takeUnless { it == "free-recently-added" } ?: return@mapNotNull null
+                nativeGenre(list.text("name").removePrefix("GRATIS | "))?.let { id to it }
+            }.toMap()
+            return PublicVodFeed(sections = sections, labels = names, complete =
+                lists.size == data.getJSONArray("lists").length() && sections.size == selected.size)
         }
         val url = visitorEndpoint("lists/$section/contents").addQueryParameter("page", page.toString())
             .addQueryParameter("per_page", "24").apply { if (query.isNotBlank()) addQueryParameter("query", query) }
         val response = JSONObject(http.get(url.build().toString(), catalogHeaders))
-        val items = response.rows("data").mapNotNull { row ->
+        val rows = response.rows("data")
+        var complete = rows.size == response.getJSONArray("data").length()
+        val items = rows.mapNotNull { row ->
             val kind = when (row.text("type")) {
                 "movies" -> VodMediaType.MOVIE
                 "tv_shows" -> VodMediaType.TV
                 else -> return@mapNotNull null
             }
-            if (row.optJSONObject("labels")?.rows("purchase_types")?.any { it.text("kind") == "avod" } != true)
+            // Unsupported offers can lack purchase labels. Never treat them as free.
+            val licenses = row.optJSONObject("labels")?.rows("purchase_types")
+            if (licenses?.any { it.text("kind") == "avod" } != true) return@mapNotNull null
+            val id = row.id()
+            if (id == null || row.text("title").isEmpty()) {
+                complete = false
                 return@mapNotNull null
+            }
             val images = row.optJSONObject("images")
             // Some original PNG covers exceed the capped artwork download by several MiB.
             fun image(key: String) = images?.text(key + "_webp").orEmpty().ifBlank { images?.text(key).orEmpty() }
-            NativeTitle(row.id() ?: return@mapNotNull null, kind, row.text("title").take(300),
+            NativeTitle(id, kind, row.text("title").take(300),
                 row.optInt("year").takeIf { it in 1888..2100 }, row.plot(),
-                image("artwork"), image("snapshot"))
+                image("artwork"), image("snapshot"), row.vodGenres())
         }
-        val pages = response.optJSONObject("meta")?.optJSONObject("pagination")?.optInt("total_pages") ?: 1
-        return PublicVodFeed(items, page < pages)
+        val pages = response.optJSONObject("meta")?.optJSONObject("pagination")?.optInt("total_pages", -1) ?: -1
+        return PublicVodFeed(items, page < pages, complete = complete &&
+            (pages >= 0 || rows.size < 24) && (page >= pages || rows.isNotEmpty()))
     }
 
     override suspend fun seasons(seriesId: String) = publicVodRequest("Rakuten TV") {

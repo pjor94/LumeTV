@@ -75,7 +75,8 @@ internal data class VideoStorageUsage(
                 label to ((listSizes[id] ?: 0L) + indexes)
             }
             val artwork = File(root, "video-artwork").bytes()
-            val metadata = context.getDatabasePath("video-metadata.sqlite").length()
+            val metadata = context.getDatabasePath("video-metadata.sqlite").length() +
+                listOf("", "-wal", "-shm").sumOf { File(context.noBackupFilesDir, OnlineIndexStore.FILE_NAME + it).length() }
             val guides = File(root, "personal-guides").bytes() + File(root, "guide.json").length() +
                 PublicGuideFeed.entries.sumOf { File(root, it.filename).length() }
             val temporary = drafts + cache.listFiles().orEmpty().filter {

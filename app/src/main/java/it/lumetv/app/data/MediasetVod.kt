@@ -40,6 +40,7 @@ internal class MediasetVod(
         const val FULL = "$FREE,{editorialType}{Full Episode}"
         const val INDEX_FIELDS = "id,guid,title,year,:channelsRights"
         const val FIELDS = "$INDEX_FIELDS,description,thumbnails"
+        const val SCAN_SIZE = 100
         const val UNAVAILABLE = "Mediaset Infinity non è disponibile. Riprova tra poco."
         const val EXPIRED = "Accesso Mediaset Infinity scaduto. Collega di nuovo il tuo account."
         const val DENIED = "Mediaset Infinity non autorizza la riproduzione di questo titolo."
@@ -165,7 +166,8 @@ internal class MediasetVod(
 
     private fun linked() = current() as? Linked ?: throw SourceException(EXPIRED)
 
-    private class Feed(val rows: List<JSONObject>, val total: Int)
+    private class Feed(val rows: List<JSONObject>, val total: Int, val received: Int, val complete: Boolean,
+                       val countKnown: Boolean = false, val start: Int? = null)
     private suspend fun feed(kind: String, fields: String, vararg options: Pair<String, String>): Feed {
         linked()
         val name = if (kind == "series") "series" else "programs"
@@ -178,15 +180,19 @@ internal class MediasetVod(
         val result = try {
             request { JSONObject(http.get(url.build().toString(), headers)) }
         } catch (failure: SourceException) {
-            if (failure.status == 404) return Feed(emptyList(), 0)
+            if (failure.status == 404) return Feed(emptyList(), 0, 0, complete = false)
             throw failure
         }
         val entries = result.optJSONArray("entries") ?: throw SourceException(UNAVAILABLE)
-        val rows = entries.objects().filter { item ->
+        val objects = entries.objects()
+        val rows = objects.filter { item ->
             val rights = item.optJSONArray("mediasetprogram\$channelsRights") ?: return@filter false
             (0 until rights.length()).any { rights.optString(it) == AVOD }
         }
-        return Feed(rows, result.optInt("totalResults", entries.length()))
+        return Feed(rows, result.optInt("totalResults", entries.length()), entries.length(),
+            complete = objects.size == entries.length() && objects.all { it.optJSONArray("mediasetprogram\$channelsRights") != null },
+            countKnown = result.optInt("totalResults", -1) >= 0,
+            start = result.optInt("startIndex", -1).takeIf { it >= 0 })
     }
 
     private fun JSONObject.art(key: String): String {
@@ -203,19 +209,25 @@ internal class MediasetVod(
         val id = if (type == VodMediaType.MOVIE) text("guid").takeIf { it.matches(ID) } else numberId("id")
         if (id == null || text("title").isEmpty()) return null
         return NativeTitle(id, type, text("title").take(300), optInt("year").takeIf { it in 1800..2099 }, text("description").take(1500),
-            art("image_vertical-264x396"), art("image_keyframe_poster-1280x720"))
+            art("image_vertical-264x396"), art("image_keyframe_poster-1280x720"), vodGenres())
     }
 
     // MPX search distinguishes accents. Keep a short-lived index of public IDs and names only.
-    private class Index(val expiry: Long, val rows: List<Pair<NativeTitle, String>>)
+    private class Index(val expiry: Long, val rows: List<Pair<NativeTitle, String>>, val complete: Boolean)
     private val indexes = mutableMapOf<Pair<VodMediaType, String>, Index>()
     private val indexLock = Mutex()
+    override suspend fun invalidateCatalog() {
+        indexLock.withLock { indexes.clear() }
+        scanLock.withLock { scans.clear() }
+    }
+
     private suspend fun index(type: VodMediaType, kind: String, tags: Pair<String, String>): Index = indexLock.withLock {
         val key = type to tags.second
         indexes[key]?.takeIf { now() < it.expiry } ?: run {
-            val rows = feed(kind, INDEX_FIELDS, tags, "sort" to "title|asc", "range" to "1-5000")
-                .rows.take(5000).mapNotNull { it.title(type) }.map { it to VodTitleMatcher.fold(it.title) }
-            Index(now() + 5 * 60_000L, rows).also { indexes[key] = it }
+            val result = feed(kind, INDEX_FIELDS, tags, "sort" to "title|asc", "range" to "1-5000")
+            val rows = result.rows.take(5000).mapNotNull { it.title(type) }.map { it to VodTitleMatcher.fold(it.title) }
+            Index(now() + 5 * 60_000L, rows, result.complete && result.received < 5000 &&
+                result.received == result.total && result.rows.size == rows.size).also { indexes[key] = it }
         }
     }
 
@@ -227,43 +239,95 @@ internal class MediasetVod(
         VodCollection.RECENT -> NativePage(emptyList())
     }
 
+    private fun tags(movie: Boolean, documentaries: Boolean) = "byTags" to when {
+        documentaries -> "category:Documentari"
+        movie -> "category:Film|Documentari"
+        else -> "category:Fiction|Serie TV|Microdrama|Documentari|Cartoni"
+    }
+
+    // The movie and series feeds have independent one-based ranges. Advance by the raw reply
+    // length (including excluded rows) if a server limits a request to fewer than SCAN_SIZE.
+    private data class Range(val start: Int = 1, val total: Int? = null)
+    private data class Scan(val revision: Long, val page: Int, val ranges: Map<VodMediaType, Range>,
+                            val seen: MutableSet<Pair<VodMediaType, String>> = hashSetOf())
+    private val scans = mutableMapOf<VodCollection?, Scan>()
+    private val scanLock = Mutex()
+    private var revision = 0L
+
+    override suspend fun scanPage(collection: VodCollection?, page: Int): NativePage = scanLock.withLock {
+        require(page > 0)
+        if (collection == VodCollection.RECENT) return NativePage(emptyList())
+        val account = linked()
+        val scan = if (page == 1) Scan(++revision, 1, VodMediaType.entries.associateWith { Range() })
+            else scans[collection]?.takeIf { it.page == page } ?: return NativePage(emptyList(), complete = false)
+        val next = mutableMapOf<VodMediaType, Range>()
+        val items = mutableListOf<NativeTitle>()
+        var complete = true
+        for ((type, range) in scan.ranges) {
+            val movie = type == VodMediaType.MOVIE
+            val result = feed(if (movie) "movie" else "series", FIELDS,
+                tags(movie, collection == VodCollection.DOCUMENTARIES), "sort" to "title|asc", "count" to "true",
+                "range" to "${range.start}-${range.start + SCAN_SIZE - 1}")
+            if (linked() !== account) throw SourceException(EXPIRED)
+            val found = result.rows.mapNotNull { it.title(type) }
+            val following = range.start + result.received
+            if (!result.complete || !result.countKnown || result.received > SCAN_SIZE ||
+                range.total != null && result.total != range.total || following - 1 > result.total ||
+                result.start != null && result.start != range.start && result.received != 0 ||
+                found.size != result.rows.size) complete = false
+            items += found
+            if (following <= result.total && result.received == 0) complete = false
+            if (following <= result.total && complete) next[type] = Range(following, result.total)
+        }
+        // A repeated range (or a title moving across the boundary) is unsafe for removals.
+        val unique = items.filter { scan.seen.add(it.type to it.id) }
+        complete = complete && unique.size == items.size
+        if (complete && next.isNotEmpty()) scans[collection] = scan.copy(page = page + 1, ranges = next)
+        else scans.remove(collection)
+        NativePage(unique, complete && next.isNotEmpty(), complete, scan.revision)
+    }
+
     private suspend fun browse(type: VodMediaType?, query: String, page: Int, documentaries: Boolean): NativePage {
         linked()
         require(page >= 1)
-        if (page > 500) return NativePage(emptyList())
+        if (page > 500) return NativePage(emptyList(), complete = false)
         val types = type?.let { listOf(it) } ?: VodMediaType.entries
         val size = 24 / types.size
         val start = (page - 1) * size
         val words = VodTitleMatcher.fold(query.take(200)).split(' ').filter(String::isNotBlank)
         val items = mutableListOf<NativeTitle>()
         var more = false
+        var complete = true
         for (category in types) {
             val movie = category == VodMediaType.MOVIE
             val kind = if (movie) "movie" else "series"
-            val tags = "byTags" to when {
-                documentaries -> "category:Documentari"
-                movie -> "category:Film|Documentari"
-                else -> "category:Fiction|Serie TV|Microdrama|Documentari|Cartoni"
-            }
+            val tags = tags(movie, documentaries)
             if (words.isEmpty()) {
                 val result = feed(kind, FIELDS, tags, "sort" to "title|asc", "count" to "true",
                     "range" to "${start + 1}-${start + size}")
-                items += result.rows.take(size).mapNotNull { it.title(category) }
+                val titles = result.rows.take(size).mapNotNull { it.title(category) }
+                val expected = (result.total - start).coerceIn(0, size)
+                if (!result.complete || result.received != expected || result.rows.size != titles.size) complete = false
+                items += titles
                 more = more || start + size < result.total
             } else {
-                val matches = index(category, kind, tags).rows.mapNotNull { (item, folded) ->
+                val index = index(category, kind, tags)
+                if (!index.complete) complete = false
+                val matches = index.rows.mapNotNull { (item, folded) ->
                     item.takeIf { words.all(folded::contains) }
                 }
                 val slice = matches.drop(start).take(size)
                 if (slice.isEmpty()) continue
                 val filter = if (movie) "byGuid" else "byId"
-                val details = feed(kind, FIELDS, tags, filter to slice.joinToString("|") { it.id })
-                    .rows.mapNotNull { it.title(category) }.associateBy { it.id }
+                val result = feed(kind, FIELDS, tags, filter to slice.joinToString("|") { it.id })
+                val details = result.rows.mapNotNull { it.title(category) }.associateBy { it.id }
+                if (!result.complete || slice.any { it.id !in details }) complete = false
                 items += slice.map { details[it.id] ?: it }
                 more = more || start + size < matches.size
             }
         }
-        return NativePage(items.distinctBy { it.type to it.id }, more)
+        val unique = items.distinctBy { it.type to it.id }
+        return NativePage(unique, more, complete && items.size == unique.size)
     }
 
     override suspend fun seasons(seriesId: String): List<NativeSeason> {

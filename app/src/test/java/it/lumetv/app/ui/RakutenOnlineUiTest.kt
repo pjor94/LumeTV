@@ -1,6 +1,5 @@
 package it.lumetv.app.ui
 
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Looper
 import android.view.View
@@ -57,7 +56,7 @@ class RakutenOnlineUiTest {
     private fun show(id: String, type: VodMediaType, autoplay: Boolean = false, mobile: Boolean = false) {
         val item = OnlineTitle(0, type, "Prova", 2024, "", "", "", setOf(source), mapOf(source to id))
         page = DetailPanelFixture(activity, library, catalog, mobile)
-        page.open(VideoEntry.Card(online = item), autoplay)
+        page.select(VideoEntry.Card(online = item), autoplay)
     }
 
     private fun latest() = ShadowDialog.getLatestDialog().window!!.decorView
@@ -89,6 +88,7 @@ class RakutenOnlineUiTest {
         assertEquals(id, channel.key)
         assertTrue(channel.headers.isEmpty())
         assertEquals(restart, fromStart)
+        assertFalse(ShadowDialog.getLatestDialog()?.isShowing == true)
         assertNull(shadowOf(activity).nextStartedActivity)
     }
 
@@ -110,26 +110,24 @@ class RakutenOnlineUiTest {
         }
     }
 
-    @Test fun watchMovieHandsTheGuestTitleToLumeAfterTheFirstNotice() {
+    @Test fun firstWatchHandsTheGuestMovieDirectlyToLume() {
         show("film", VodMediaType.MOVIE)
         assertEquals("Guarda", (page.action("video_play") as TextView).text.toString())
-        page.click("video_play")
-        val accept = videoOption("Continua")
         assertTrue(selected.isEmpty())
-        assertNull(shadowOf(activity).nextStartedActivity)
-        accept.performClick()
+        page.click("video_play")
         assertGuestSelection("film")
     }
 
-    @Test fun cancelFromFeaturedPlayLeavesTheMovieOpenForSavingWithoutPlaying() {
+    @Test fun featuredPlayStartsDirectlyAndReturnsToTheMovieForSaving() {
         show("film", VodMediaType.MOVIE, autoplay = true)
-        videoOption("Annulla").performClick()
+        assertGuestSelection("film")
+        page.resume()
         page.click("video_saved")
         assertTrue(page.action("video_saved").isSelected)
         assertEquals("film", OnlineFavorites.list(activity).single().nativeIds[source])
         page.click("video_saved")
         assertTrue(OnlineFavorites.list(activity).isEmpty())
-        assertTrue(selected.isEmpty())
+        assertEquals(1, selected.size)
         assertNull(shadowOf(activity).nextStartedActivity)
     }
 
@@ -141,33 +139,25 @@ class RakutenOnlineUiTest {
         val pilot = episode(0, "Pilota", "Apertura two")
         assertFalse(pilot.findViewWithTag<View>("online_episode_restart").isShown)
         pilot.findViewWithTag<View>("online_episode_play").performClick()
-        videoOption("Continua").performClick()
         assertGuestSelection("anthology~two~pilot")
     }
 
-    @Test fun disablingTheSourceWhileTheNoticeIsOpenBlocksPlayback() {
+    @Test fun disablingTheSourceInvalidatesAnAlreadyDisplayedPlayAction() {
         show("film", VodMediaType.MOVIE)
-        page.click("video_play")
-        val accept = videoOption("Continua")
+        val watch = page.action("video_play")
         OnlineSettings.get(activity).setEnabled(source, false)
-        accept.performClick()
+        watch.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(selected.isEmpty())
         assertNull(shadowOf(activity).nextStartedActivity)
-        val prefs = activity.getSharedPreferences("online_video_sources", Context.MODE_PRIVATE)
-        assertFalse(prefs.getBoolean("rakuten_privacy_notice_v1", false))
     }
 
-    @Test fun cancelKeepsTheNoticeAndContinueRemembersItWithoutForgettingTheRestartChoice() {
+    @Test fun movieRestartAndResumePassTheChosenActionDirectlyToLume() {
         save("film")
         show("film", VodMediaType.MOVIE)
         awaitVideoUi { page.text("video_play") == "Riprendi" && page.text("video_resume")?.contains("1:05") == true }
-        page.click("video_play")
-        videoOption("Annulla").performClick()
-        assertTrue(selected.isEmpty())
         page.click("video_more_actions")
         page.click("video_restart")
-        videoOption("Continua").performClick()
         assertGuestSelection("film", restart = true)
         page.resume()
         page.click("video_play")
@@ -179,7 +169,6 @@ class RakutenOnlineUiTest {
         show("film", VodMediaType.MOVIE, mobile = true)
         awaitVideoUi { page.text("video_play") == "Riprendi" && page.text("video_resume") == "Riprendi da 0:03" }
         page.click("video_restart")
-        videoOption("Continua").performClick()
         assertGuestSelection("film", restart = true)
     }
 
@@ -190,7 +179,6 @@ class RakutenOnlineUiTest {
         assertEquals("Riprendi da 1:05", last.findViewWithTag<TextView>("online_episode_position").text.toString())
         assertTrue(last.findViewWithTag<View>("online_episode_restart").isShown)
         last.findViewWithTag<View>("online_episode_play").performClick()
-        videoOption("Continua").performClick()
         assertGuestSelection("show~one~second")
         page.resume()
         episode(1, "Il ritorno").findViewWithTag<View>("online_episode_restart").performClick()
