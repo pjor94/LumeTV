@@ -21,7 +21,7 @@ import it.lumetv.app.MobileActivity
 import it.lumetv.app.TvActivity
 import it.lumetv.app.data.*
 import it.lumetv.app.playback.TvPlayer
-import it.lumetv.app.ui.VideoPosterAdapter
+import it.lumetv.app.ui.VideoEntry
 import it.lumetv.app.ui.VideoRules
 import it.lumetv.core.PlaybackMode
 import it.lumetv.core.PlaybackTarget
@@ -66,59 +66,58 @@ object VideoLibraryInspection {
         context.getSharedPreferences("lume",0).edit().putString("catalog_source",source).remove("last_channel").putStringSet("favorites",setOf(all.first {it.title=="Orizzonte 002"}.id)).commit()
         // Populate the real cache with locally authored bitmap fixtures; no external image server is contacted.
         val directory=File(context.filesDir,"video-artwork").apply {mkdirs()}
+        val artwork=mutableMapOf<Triple<Int,Boolean,Boolean>,ByteArray>()
         io {for((index,item) in all.withIndex())for(backdrop in listOf(false,true)) {
             val art=repo.videoArtwork(item,backdrop) ?: continue
-            val bitmap=Bitmap.createBitmap(if(backdrop)1024 else 512,if(backdrop)576 else 768,Bitmap.Config.ARGB_8888)
-            val canvas=Canvas(bitmap);val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-            val colors=listOf(Color.rgb(25,59,78),Color.rgb(78,45,51),Color.rgb(48,62,52),Color.rgb(47,45,75))
-            canvas.drawColor(colors[index%colors.size]);paint.color=Color.rgb(203,172,119)
-            canvas.drawCircle(bitmap.width*.68f,bitmap.height*.29f,bitmap.width*.20f,paint)
-            paint.color=Color.argb(130,9,17,27);canvas.drawRect(0f,bitmap.height*.57f,bitmap.width.toFloat(),bitmap.height.toFloat(),paint)
-            paint.color=Color.WHITE;paint.textSize=if(backdrop)55f else 44f;paint.typeface=android.graphics.Typeface.create("sans-serif-medium",0)
-            canvas.drawText(if(item.title.startsWith("Orbita"))"ORBITA" else "ORIZZONTE",32f,bitmap.height*.78f,paint)
-            paint.textSize=25f;canvas.drawText("CATALOGO DI PROVA",32f,bitmap.height*.88f,paint)
-            File(directory,"${item.source}-${art.cacheKey}-${if(backdrop)"b" else "p"}.image").outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()
+            val bytes=artwork.getOrPut(Triple(index%4,backdrop,item.title.startsWith("Orbita"))) {
+                val bitmap=Bitmap.createBitmap(if(backdrop)1024 else 512,if(backdrop)576 else 768,Bitmap.Config.ARGB_8888)
+                val canvas=Canvas(bitmap);val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+                val colors=listOf(Color.rgb(25,59,78),Color.rgb(78,45,51),Color.rgb(48,62,52),Color.rgb(47,45,75))
+                canvas.drawColor(colors[index%colors.size]);paint.color=Color.rgb(203,172,119)
+                canvas.drawCircle(bitmap.width*.68f,bitmap.height*.29f,bitmap.width*.20f,paint)
+                paint.color=Color.argb(130,9,17,27);canvas.drawRect(0f,bitmap.height*.57f,bitmap.width.toFloat(),bitmap.height.toFloat(),paint)
+                paint.color=Color.WHITE;paint.textSize=if(backdrop)55f else 44f;paint.typeface=android.graphics.Typeface.create("sans-serif-medium",0)
+                canvas.drawText(if(item.title.startsWith("Orbita"))"ORBITA" else "ORIZZONTE",32f,bitmap.height*.78f,paint)
+                paint.textSize=25f;canvas.drawText("CATALOGO DI PROVA",32f,bitmap.height*.88f,paint)
+                java.io.ByteArrayOutputStream().use {out->
+                    bitmap.compress(Bitmap.CompressFormat.PNG,100,out)
+                    bitmap.recycle()
+                    out.toByteArray()
+                }
+            }
+            File(directory,"${item.source}-${art.cacheKey}-${if(backdrop)"b" else "p"}.image").writeBytes(bytes)
         }}
         var activity=runner.startActivitySync(Intent(context,if(mobile)MobileActivity::class.java else TvActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("lumetv://catalog")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ComponentActivity
         var content=main {activity.findViewById<View>(android.R.id.content)}
         fun allViews(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap {allViews(v.getChildAt(it))} else emptyList()
         fun visible()=allViews(content).filter {it.isShown}
         diagnose={main {
-            val home=content.findViewWithTag<RecyclerView>("video_home")
+            val home=content.catalogGrid()
             val manager=home?.layoutManager as? LinearLayoutManager
             fun describe(v:View?)=JSONObject().put("class",v?.javaClass?.simpleName.orEmpty()).put("text",(v as? TextView)?.text?.toString().orEmpty()).put("description",v?.contentDescription?.toString().orEmpty()).put("shown",v?.isShown==true).put("enabled",v?.isEnabled==true).put("top",v?.top ?: -1)
             JSONObject().put("focus",describe(activity.currentFocus)).put("first",manager?.findFirstVisibleItemPosition() ?: -1)
-                .put("rows",JSONArray((home?.adapter as? it.lumetv.app.ui.VideoShelfAdapter)?.rows?.map {it.key}.orEmpty()))
-                .put("more",JSONArray(visible().filter {it.contentDescription?.toString()?.startsWith("Mostra tutto:")==true}.map(::describe)))
+                .put("rows",JSONArray(home?.videoRows()?.map {it.rowKey}.orEmpty()))
+                .put("more",JSONArray(visible().filter {it.contentDescription?.toString()?.startsWith("Vedi tutti ·")==true}.map(::describe)))
                 .put("children",JSONArray(home?.let {h->(0 until h.childCount).map {i->val child=h.getChildAt(i);describe(child).put("position",h.getChildViewHolder(child).bindingAdapterPosition)}}.orEmpty()))
         }}
         fun text(value:String)=main {visible().filterIsInstance<TextView>().any {it.text.toString().contains(value)}}
         fun matches(v:View,label:String)=v.isClickable && v !is EditText && (v is TextView && v.text.toString()==label || v.contentDescription?.toString()?.let {it==label || it.startsWith("$label:") || it.startsWith("$label,")}==true)
-        fun shelfPosition(home:RecyclerView,title:String):Int{
-            val adapter=home.adapter as it.lumetv.app.ui.VideoShelfAdapter
-            return adapter.rows.firstOrNull {it.title==title}?.let {adapter.positionOfShelf(it.key)} ?: -1
-        }
+        fun button(tag:String)=await("action $tag is reachable"){main {content.pressVideoButton(tag)}}
+        fun dialog(tag:String)=await("dialog action $tag is reachable"){main {pressVideoDialog(tag)}}
         fun click(label:String) {
             if(label.startsWith("Mostra tutto:")) {
                 val target=label.substringAfter(":").trim()
-                await("collection $target is available"){main {content.findViewWithTag<RecyclerView>("video_home")?.let {(it.adapter as? it.lumetv.app.ui.VideoShelfAdapter)?.rows?.any {row->row.title==target}}==true}}
-                main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()};val home=content.findViewWithTag<RecyclerView>("video_home");(home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(shelfPosition(home,target),0)}
-                runner.waitForIdleSync()
+                await("collection $target is available"){main {content.openVideoRow(target)}}
+                return
             }
             await("action $label is reachable"){main {
                 val views=visible()
                 val library=views.firstOrNull {it.tag=="lume_video_catalog"}
-                val actions=library?.let(::allViews) ?: views
+                val actions=library?.let(::allViews)?.takeIf {list->list.any {it.isShown && matches(it,label)}} ?: views
                 val action=actions.lastOrNull {it.isShown && matches(it,label) && it.isEnabled}
                 if(action==null) {
-                    // Progressive rows and a saved home anchor can settle after the first scroll.
-                    // Keep targeting the requested shelf until its real, enabled action is bound.
-                    if(label.startsWith("Mostra tutto:"))content.findViewWithTag<RecyclerView>("video_home")?.let {home->
-                        val index=shelfPosition(home,label.substringAfter(':').trim())
-                        if(index>=0)(home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index,0)
-                    }
-                    if(!mobile && label=="Dall’inizio" && actions.any {it.tag=="video_restart" && !it.isShown})
-                        actions.firstOrNull {it.tag=="video_more_actions" && it.isShown}?.performClick()
+                    if(!mobile && label=="Dall’inizio" && library?.let(::allViews)?.any {it.tag=="video_restart" && !it.isShown}==true)
+                        views.firstOrNull {it.tag=="video_more_actions" && !it.isSelected}?.performClick()
                     false
                 } else {action.requestRectangleOnScreen(android.graphics.Rect(0,0,action.width,action.height),true);if(!mobile)action.requestFocus();action.performClick()}
             }}
@@ -130,28 +129,32 @@ object VideoLibraryInspection {
             val catalog=activity.javaClass.getDeclaredField("showingCatalog").apply {isAccessible=true}.getBoolean(activity)
             if(transport && !catalog)activity.onBackPressedDispatcher.onBackPressed()
         }
-        fun grid()=main {visible().filterIsInstance<RecyclerView>().firstOrNull {it.tag=="video_grid_results"}}
+        fun grid()=main {visible().filterIsInstance<RecyclerView>().firstOrNull {it.tag=="video_grid_results"} ?: content.catalogGrid()}
         fun player()=main {activity.javaClass.getDeclaredField(if(mobile)"player" else "tvPlayer").apply {isAccessible=true}.get(activity) as TvPlayer}
-        fun posterAt(list:RecyclerView,position:Int)=main {(list.adapter as VideoPosterAdapter).catalog?.peek(position) ?: (list.adapter as VideoPosterAdapter).items.getOrNull(position)}
+        fun posterAt(list:RecyclerView,position:Int)=main {list.personalVideoAt(position)}
         await("source is loaded beyond the bounded live preview"){repo.videoSources.value==setOf(source,second)}
         click("Video")
-        await("home contains continue watching films series and saved collections"){text("Continua a guardare") && text("Film") && main {content.findViewWithTag<RecyclerView>("video_home")?.adapter?.itemCount?.let {it>=5}==true}}
+        await("home contains continue watching films series and saved collections"){main {
+            content.videoHome() && content.catalogGrid()?.videoRows()?.map {it.rowKey}.orEmpty()
+                .containsAll(listOf("continue","saved","movies","series"))
+        }}
         if(mobile) {
             // Compact landscape intentionally hides the brand and navigation labels.
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE}
             await("landscape keeps Film, Serie and Categorie directly accessible"){main {
                 activity.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-                    listOf("Film","Serie","Categorie").all {label->visible().filterIsInstance<TextView>().any {
-                        it.text.toString()==label && it.isClickable && it.isEnabled && it.width>0 &&
-                            android.graphics.Rect().let {rect->it.getGlobalVisibleRect(rect) && rect.width()==it.width}
-                    }}
+                    listOf("online_tab_MOVIE","online_tab_TV","online_categories").all {tag->
+                        content.findViewWithTag<View>(tag)?.let {
+                            it.isShown && it.isClickable && it.isEnabled && it.width>0 && it.height>0
+                        }==true
+                    }
             }}
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
             await("portrait restores the full navigation"){main {activity.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT}}
             await("the phone home offers a featured title and its details"){main {
                 val hero=content.findViewWithTag<View>("video_featured") ?: return@main false
                 hero.isShown && !hero.findViewWithTag<TextView>("video_featured_title")?.text.isNullOrBlank() &&
-                    allViews(hero).any {it.isShown && it.isEnabled && matches(it,"Dettagli")}
+                    allViews(hero).any {it.isShown && it.isEnabled && it.isClickable && it.tag=="video_featured_info" && it.contentDescription?.startsWith("Dettagli di ")==true}
             }}
         }
         await("app brand and original navigation remain visible around Video"){main {visible().filterIsInstance<ImageView>().any {it.contentDescription=="Lume TV"} && visible().any {matches(it,"Canali")}}}
@@ -167,7 +170,19 @@ object VideoLibraryInspection {
             val baseline=origin[1]+title.baseline
             title.getGlobalVisibleRect(bounds) && bounds.top<=baseline+glyph.top && bounds.bottom>=baseline+glyph.bottom
         }}
-        await("movie artwork is rendered above channel-logo resolution"){main {visible().filterIsInstance<ImageView>().any {(it.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.width?.let {it>256}==true}}}
+        await("movie artwork is rendered above channel-logo resolution"){main {
+            visible().any {view->
+                val bitmap=when(view) {
+                    is ImageView->(view.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    is it.lumetv.app.ui.VideoHighlightArt->{
+                        val frame=view.javaClass.getDeclaredField("current").apply {isAccessible=true}.get(view)
+                        frame?.javaClass?.getDeclaredField("image")?.apply {isAccessible=true}?.get(frame) as? Bitmap
+                    }
+                    else->null
+                }
+                bitmap!=null && !bitmap.isRecycled && bitmap.width>256 && view.getGlobalVisibleRect(android.graphics.Rect())
+            }
+        }}
         await("the spotlight and Continue show two different choices with a direct save action"){main {
             val hero=content.findViewWithTag<View>("video_featured") ?: return@main false
             val title=hero.findViewWithTag<TextView>("video_featured_title")?.text?.toString()
@@ -177,30 +192,36 @@ object VideoLibraryInspection {
         // Category identity must survive both entry points, submit, ordering and the return from a title.
         val expectedAdventure=all.filter {it.title.startsWith("Orizzonte ") && it.title.substringAfterLast(" ").toInt()%2==0}.map {it.id}.toSet()
         check(expectedAdventure.size==90)
-        fun adventureGrid(label:String,old:RecyclerView?=null) {
-            await(label) {grid()?.let {results->main {
-                val catalog=(results.adapter as VideoPosterAdapter).catalog
-                results !== old && catalog?.size==90 && catalog.cached.map {it.id}.toSet()==expectedAdventure
-            }}==true}
+        fun adventureGrid(label:String,ordered:(List<VideoItem>)->Boolean={true}) {
+            await(label) {main {
+                val results=content.catalogGrid() ?: return@main false
+                val rows=results.videoEntries()
+                if(rows.size<90) {
+                    results.showVideoAt(89)
+                    return@main false
+                }
+                val titles=rows.indices.mapNotNull {results.personalVideoAt(it)}
+                titles.size==90 && titles.map {it.id}.toSet()==expectedAdventure &&
+                    ordered(titles) && results.showVideoAt(0)
+            }}
         }
         fun searchFor(text:String)=main {
-            val field=visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}
+            val field=visible().filterIsInstance<EditText>().single {it.tag=="online_search"}
             field.requestFocus()
             field.setText(text)
             field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
         }
         click("Mostra tutto: Avventura")
         adventureGrid("the Avventura home collection contains the expected 90 distinct IDs")
-        click("Cerca")
-        val beforeSearch=grid()
+        button("online_find")
         searchFor("Orizzonte")
-        adventureGrid("searching from Mostra tutto preserves all 90 category IDs",beforeSearch)
+        // Observe the search submission before moving the viewport through the rest of the pages.
         if(!mobile)await("submitting a title search focuses the first TV poster") {
             grid()?.let {results->main {results.findContainingViewHolder(activity.currentFocus ?: results)?.bindingAdapterPosition==0}}==true
         }
+        adventureGrid("searching from Mostra tutto preserves all 90 category IDs")
         capture("07-category-search")
-        back()
-        click("Ordina")
+        button("online_sort")
         // The native TV dialog and phone sheet are separate windows. A nested picker can
         // have the same labels as controls that remain visible behind it.
         fun dialogViews()=WindowInspector.getGlobalWindowViews()
@@ -208,7 +229,7 @@ object VideoLibraryInspection {
             .flatMap(::allViews).filter {it.isShown}
         fun menu(label:String) {
             await("dialog action $label is reachable"){main {
-                val control=dialogViews().singleOrNull {it.isEnabled && matches(it,label)} ?: return@main false
+                val control=dialogViews().singleOrNull {it.isEnabled && (matches(it,label) || label=="2018" && matches(it,"2018 · 2 titoli"))} ?: return@main false
                 if(control.width<=0 || control.height<=0)return@main false
                 control.requestRectangleOnScreen(android.graphics.Rect(0,0,control.width,control.height),true)
                 if(!mobile)control.requestFocus()
@@ -216,28 +237,21 @@ object VideoLibraryInspection {
             }}
         }
         await("the order dialog identifies relevance as the active search order"){main {
-            dialogViews().any {it.isClickable && it.contentDescription?.toString()=="Pertinenza: Selezionato"}
+            dialogViews().any {it.isClickable && it.contentDescription?.toString()=="Predefinito · Pertinenza: Selezionato"}
         }}
-        val beforeSorting=grid()
         menu("Titolo A–Z")
-        adventureGrid("reordering a scoped search keeps the same 90 IDs",beforeSorting)
-        val ordered=grid()!!
-        verify("title order sorts all ninety category results"){main {
-            val catalog=(ordered.adapter as VideoPosterAdapter).catalog!!
-            (0 until 90).map {catalog.peek(it)?.title}==all.filter {it.id in expectedAdventure}.map {it.title}.sorted()
-        }}
+        val titleOrder=all.filter {it.id in expectedAdventure}.map {it.title}.sorted()
+        adventureGrid("title order sorts all ninety category results and preserves their IDs") {rows->
+            rows.map {it.title}==titleOrder
+        }
         fun byYear(descending:Boolean) {
             val label=if(descending)"Anno · più recenti" else "Anno · meno recenti"
-            val before=grid()
-            click("Ordina")
+            button("online_sort")
             menu(label)
-            adventureGrid("$label retains all 90 scoped IDs",before)
-            val results=grid()!!
             val years=all.filter {it.id in expectedAdventure}.map {it.year!!}.sorted()
-            verify("$label orders the dates across all loaded rows"){main {
-                val catalog=(results.adapter as VideoPosterAdapter).catalog!!
-                (0 until 90).map {catalog.peek(it)?.year}==(if(descending)years.reversed() else years)
-            }}
+            adventureGrid("$label retains all 90 scoped IDs in year order") {rows->
+                rows.map {it.year}==(if(descending)years.reversed() else years)
+            }
         }
         byYear(true)
         byYear(false)
@@ -246,13 +260,12 @@ object VideoLibraryInspection {
         check(selectedIds.size==2)
         fun exactYear(label:String) {
             await(label) {grid()?.let {results->main {
-                val catalog=(results.adapter as VideoPosterAdapter).catalog!!
-                catalog.size==2 && (0..1).map {catalog.peek(it)?.id}.toSet()==selectedIds &&
-                    visible().any {it.contentDescription=="Rimuovi 2018"}
+                results.videoEntries().size==2 && (0..1).map {results.personalVideoAt(it)?.id}.toSet()==selectedIds &&
+                    visible().any {it.tag=="online_filters" && it.contentDescription?.contains("2018")==true}
             }}==true}
         }
-        click("Filtri");click("Anno e altri filtri")
-        menu("Anno di uscita");menu("Anno preciso");menu("2018 · 2 titoli")
+        button("online_filters")
+        menu("Anno di uscita");menu("Anni disponibili");menu("2018")
         await("the draft updates the preview before applying the year"){main {
             dialogViews().any {it.tag=="video_filters_apply" && matches(it,"Mostra 2 titoli")}
         }}
@@ -262,7 +275,7 @@ object VideoLibraryInspection {
         exactYear("the chosen year keeps exactly the matching films")
         val ruleName="Avventura 2018 "+source.takeLast(5)
         fun rule()=VideoRules.collections(VideoProfiles.get(context).prefs).singleOrNull {it.name==ruleName}
-        click("Filtri");click("Salva raccolta")
+        button("online_collections");menu("Salva raccolta")
         await("the collection name can be entered in the dialog"){main {
             val field=dialogViews().filterIsInstance<EditText>().singleOrNull {it.contentDescription=="Nome della raccolta"} ?: return@main false
             field.setText(ruleName)
@@ -273,21 +286,28 @@ object VideoLibraryInspection {
             rule()?.query?.let {it.group=="Avventura" && it.text=="Orizzonte" && it.yearFrom==2018 &&
                 it.yearTo==2018 && it.order==VideoOrder.YEAR_ASC}==true
         }
-        click("Filtri");click("Anno e altri filtri")
-        menu("Anno di uscita");menu("Tutti gli anni");menu("Mostra 90 titoli")
+        button("online_filters")
+        menu("Anno di uscita");menu("Tutti gli anni");dialog("video_filters_apply")
         adventureGrid("clearing just the year restores the 90 scoped films")
-        click("Ordina");menu("Titolo A–Z")
-        adventureGrid("the restored result can be reordered")
+        button("online_sort");menu("Titolo A–Z")
+        adventureGrid("the restored result can be reordered"){rows->rows.map {it.title}==titleOrder}
         await("a scoped title opens from the reordered results"){grid()?.let {main {it.findViewHolderForAdapterPosition(0)?.itemView?.performClick()}}==true}
         await("the category result opens its own details"){main {visible().any {it.tag=="video_detail"}}}
         back();adventureGrid("Back restores the scoped results and title IDs");back()
-        click(if(grid()==null)"Altro" else "Filtri");click("Raccolte");menu(ruleName)
+        button("online_collections");menu(ruleName)
         exactYear("reopening a collection reconstructs the exact two IDs")
         capture("13-collection")
-        click("Filtri");click("Anno e altri filtri");menu("Azzera filtri");menu("Mostra 180 titoli")
+        button("online_filters");menu("Azzera filtri");dialog("video_filters_apply")
         await("resetting all filters keeps the search and restores all matching films"){
-            grid()?.let {results->results.adapter?.itemCount==180 && posterAt(results,0)?.title=="Orizzonte 001"}==true &&
-                main {visible().none {it.contentDescription=="Rimuovi 2018" || it.contentDescription=="Rimuovi categoria Avventura"}}
+            main {
+                val results=content.catalogGrid() ?: return@main false
+                results.showVideoAt(179) && results.videoEntries().size==180 &&
+                    results.videoEntries().indices.map {results.personalVideoAt(it)?.id}.toSet()==
+                        all.filter {it.title.startsWith("Orizzonte ")}.map {it.id}.toSet() &&
+                    results.personalVideoAt(0)?.year==2018 && results.personalVideoAt(179)?.year==2025 &&
+                    visible().none {it.tag=="online_filters" && (it.contentDescription?.contains("2018")==true ||
+                        it.contentDescription?.contains("Avventura")==true)}
+            }
         }
         back()
         // Change profiles through the native picker with an active collection and progress.
@@ -295,8 +315,7 @@ object VideoLibraryInspection {
         val original=profileStore.active.value
         val guest=io {profileStore.save("Ospite "+source.takeLast(5),false)}
         fun switchProfile(target:String) {
-            click(if(grid()==null)"Altro" else "Filtri");click("Raccolte")
-            menu("Profili · "+profileStore.active.value.name)
+            button("online_profiles")
             await("the native profile picker opens"){main {
                 dialogViews().filterIsInstance<android.widget.ListView>().any {it.childCount>0}
             }}
@@ -310,8 +329,8 @@ object VideoLibraryInspection {
             }}
         }
         fun profileRows()=main {
-            val home=content.findViewWithTag<RecyclerView>("video_home")
-            (home?.adapter as? it.lumetv.app.ui.VideoShelfAdapter)?.rows?.map {it.key}.orEmpty()
+            val home=content.catalogGrid()
+            home?.videoRows()?.map {it.rowKey}.orEmpty()
         }
         switchProfile(guest.name)
         await("a new profile has no saved rule, progress or favorites and can browse the same films"){
@@ -324,9 +343,9 @@ object VideoLibraryInspection {
             profileStore.active.value.id==original.id && rule()!=null && profileRows().containsAll(listOf("continue","saved","rule:$ruleName"))
         }
         io {profileStore.delete(guest.id)}
-        click(if(grid()==null)"Altro" else "Filtri");click("Raccolte");menu("Gestisci raccolte");menu(ruleName);menu("Elimina raccolta")
+        button("online_collections");menu("Gestisci raccolte");menu(ruleName);menu("Elimina raccolta");menu("Elimina")
         await("removing the collection deletes its saved rule"){rule()==null}
-        click("Tutte le categorie")
+        button("online_categories")
         await("the category selector excludes the reset action from its count"){main {
             visible().filterIsInstance<RecyclerView>().any {it.tag=="video_categories" && it.adapter?.itemCount==4} &&
                 visible().filterIsInstance<TextView>().any {it.text.toString()=="4 categorie"}
@@ -334,30 +353,49 @@ object VideoLibraryInspection {
         capture("08-categories")
         click("Avventura")
         adventureGrid("one tap in the category picker returns the same 90 distinct IDs")
-        click("Cerca")
+        button("online_find")
         await("empty search offers voice and profile history"){main {
             visible().any {it.tag=="video_voice_search"} && visible().any {it.tag=="video_recent_search"}
         }}
         if(!mobile) {
-            runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
-            await("Down in an empty search reaches Voice"){main {activity.currentFocus?.tag=="video_voice_search"}}
+            // Software keyboards own the D-pad until dismissed. Keep the edit field focused.
+            runner.waitForIdleSync()
+            var dispatched=false
+            await("Down in an empty search reaches Voice"){
+                val ready=main {
+                    val field=content.findViewWithTag<EditText>("online_search")
+                    val ime=androidx.core.view.WindowInsetsCompat.Type.ime()
+                    val shown=androidx.core.view.ViewCompat.getRootWindowInsets(field)?.isVisible(ime)==true
+                    if(shown) {
+                        // The IME can finish opening after the initial idle event and consume Down.
+                        dispatched=false
+                        activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                            ?.hideSoftInputFromWindow(field.windowToken,0)
+                    }
+                    !shown && field.hasFocus()
+                }
+                if(ready && !dispatched) {
+                    runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+                    dispatched=true
+                }
+                main {activity.currentFocus?.tag=="video_voice_search"}
+            }
             repeat(2){runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)}
             await("recent searches are reachable without a keyboard"){main {activity.currentFocus?.tag=="video_recent_search"}}
         }
-        val beforeMenuSearch=grid()
         searchFor("Orizzonte")
-        adventureGrid("search from the category picker returns the same IDs as Mostra tutto",beforeMenuSearch)
+        adventureGrid("search from the category picker returns the same IDs as Mostra tutto")
         searchFor("Alfa")
-        await("zero results offer an action to edit the current query"){main {visible().any {it.tag=="video_search_recovery"}}}
+        await("zero results offer an action to edit the current query"){main {content.catalogGrid()?.videoEntries()?.isEmpty()==true && visible().any {it.tag=="online_search" && it.isFocusable}}}
         capture("09-empty-search")
-        main {visible().single {it.tag=="video_global_search"}.performClick()}
+        button("video_search_all")
         await("global search removes category constraints without losing the text"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Alfa"}==true}
-        main {visible().single {it.tag=="video_restore_scope"}.performClick()}
+        button("video_search_return")
         await("the scoped query can be restored after searching everywhere"){main {
-            visible().any {it.tag=="video_global_search"} && visible().any {it.tag=="video_search_recovery"} &&
+            visible().any {it.tag=="video_search_all"} && content.catalogGrid()?.videoEntries()?.isEmpty()==true && visible().any {it.tag=="online_search" && it.isFocusable} &&
                 visible().filterIsInstance<EditText>().any {it.text.toString()=="Alfa"}
         }}
-        main {visible().single {it.tag=="video_global_search"}.performClick()}
+        button("video_search_all")
         searchFor("Xlfa")
         await("an error at the beginning still offers the intended title"){main {
             visible().any {it.tag=="video_spelling_suggestion" && matches(it,"Intendevi Alfa?")}
@@ -367,7 +405,7 @@ object VideoLibraryInspection {
             it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Alfa"
         }==true}
         await("editing and correcting the global search retains the original scope"){main {
-            visible().any {it.tag=="video_restore_scope"}
+            visible().any {it.tag=="video_search_return"}
         }}
         val requestedEpisode=all.single {it.title=="Orbita S02E01"}
         searchFor("orbita 2x1")
@@ -401,16 +439,25 @@ object VideoLibraryInspection {
         await("Back from episode details restores its one search result"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.id==requestedEpisode.id}==true}
         back()
         await("Back after editing a global search restores the original scoped search"){main {
-            visible().any {it.tag=="video_global_search"} && visible().any {it.tag=="video_search_recovery"} &&
-                visible().filterIsInstance<TextView>().any {it.text.toString()=="Ricerca: Alfa"}
+            visible().any {it.tag=="video_search_all"} && content.catalogGrid()?.videoEntries()?.isEmpty()==true && visible().any {it.tag=="online_search" && it.isFocusable} &&
+                visible().filterIsInstance<EditText>().any {it.tag=="online_search" && it.text.toString()=="Alfa"}
         }}
         back()
+        back()
+        await("leaving the category restores the home"){main {content.videoHome()}}
         click("Mostra tutto: Film")
-        await("film collection exposes every result with poster cards"){grid()?.adapter?.itemCount==181}
-        if(!mobile)await("opening a collection puts remote focus on its posters"){grid()?.let {main {it.findContainingViewHolder(activity.currentFocus ?: it)!=null}}==true}
-        var list=grid()!!;main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()}else visible().filterIsInstance<TextView>().first {it.text.toString()=="Cerca"}.requestFocus();(list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(155,0)}
+        await("film collection exposes every result with poster cards"){main {
+            val results=content.catalogGrid() ?: return@main false
+            results.showVideoAt(180) && results.videoEntries().size==181 &&
+                results.videoEntries().indices.mapNotNull {results.personalVideoAt(it)?.id}.distinct().size==181
+        }}
+        var list=grid()!!
+        if(!mobile)await("the last poster is reachable with remote focus"){main {
+            list.findViewHolderForAdapterPosition(180)?.itemView?.requestFocus()==true
+        }}
+        main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()}else content.findViewWithTag<View>("online_find").requestFocus();(list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(155,0)}
         await("poster grid crosses three blocks without pagination"){posterAt(list,155)!=null && main {list.findViewHolderForAdapterPosition(155)!=null}}
-        verify("poster grid keeps its display cache bounded"){main {(list.adapter as VideoPosterAdapter).catalog!!.cachedRows<=150}}
+        verify("poster grid keeps its display cache bounded"){main {list.childCount<150 && repo.videoReadCacheState().getValue("rows")<=600}}
         if(!mobile) {
             val navigationPosition=main {if(155%(list.layoutManager as androidx.recyclerview.widget.GridLayoutManager).spanCount==0)156 else 155}
             await("deep poster is ready for directional navigation"){main {list.findViewHolderForAdapterPosition(navigationPosition)!=null}}
@@ -441,7 +488,7 @@ object VideoLibraryInspection {
         if(!mobile)await("Back restores D-pad focus to the same poster"){main {list.findContainingViewHolder(activity.currentFocus ?: list)?.bindingAdapterPosition==155}}
         val monitor=runner.addMonitor(activity.javaClass.name,null,false);main {activity.recreate()}
         activity=monitor.waitForActivityWithTimeout(20_000) as? ComponentActivity ?: error("Activity recreation timed out");runner.removeMonitor(monitor);content=main {activity.findViewById(android.R.id.content)}
-        await("recreation restores the Video route and its poster-grid anchor"){grid()?.let {main {it.adapter?.itemCount==181 && it.findViewHolderForAdapterPosition(155)!=null}}==true}
+        await("recreation restores the Video route and its poster-grid anchor"){grid()?.let {main {it.personalVideoAt(155)?.key==selected.key && it.findViewHolderForAdapterPosition(155)!=null}}==true}
         list=grid()!!
         if(mobile) {
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE}
@@ -450,7 +497,7 @@ object VideoLibraryInspection {
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}
             await("portrait returns to the selected title in a usable poster grid"){main {activity.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT && list.findViewHolderForAdapterPosition(155)?.itemView?.isShown==true}}
         }
-        back();click("Serie")
+        back();button("online_tab_TV")
         await("series appear as one title rather than separate channel rows"){grid()?.adapter?.itemCount==1}
         list=grid()!!;await("series poster is loaded"){posterAt(list,0)?.displayTitle=="Orbita" && main {list.findViewHolderForAdapterPosition(0)!=null}}
         main {list.findViewHolderForAdapterPosition(0)!!.itemView.performClick()}
@@ -521,54 +568,56 @@ object VideoLibraryInspection {
                 main {list.findViewHolderForAdapterPosition(0)?.itemView?.let {it.isShown && (mobile || it.hasFocus())}==true}
         }
         repeat(2){back()}
-        await("return from episodes restores the Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
+        await("return from episodes restores the Video home"){main {content.videoHome()}}
+        fun movieIndex(list:RecyclerView)=list.videoEntries().indices.firstOrNull {
+            list.personalVideoAt(it)?.key==movie.key
+        }
+        click("Mostra tutto: Continua a guardare")
+        await("continue watching includes the previously saved progress"){main {
+            val grid=content.catalogGrid() ?: return@main false
+            val index=movieIndex(grid) ?: return@main false
+            grid.personalVideoAt(index)?.resume==21_000L && grid.showVideoAt(index)
+        }}
+        list=grid()!!
         if(mobile){
-            click("Mostra tutto: Continua a guardare")
-            await("continue watching includes the previously saved progress"){grid()?.let {list->main {(list.adapter as VideoPosterAdapter).catalog?.cached?.any {it.id==movie.id && it.resume==21_000L}==true}}==true}
-            list=grid()!!
-            val resumeIndex=main {(list.adapter as VideoPosterAdapter).catalog!!.indexOf {it.id==movie.id}!!}
             await("the phone has a separate accessible play button for Continue"){main {
-                val play=list.findViewHolderForAdapterPosition(resumeIndex)?.itemView?.findViewWithTag<View>("video_card_play")
+                val index=movieIndex(list) ?: return@main false
+                val play=list.findViewHolderForAdapterPosition(index)?.itemView?.findViewWithTag<View>("video_card_play")
                 play?.isShown==true && play.height>=48*context.resources.displayMetrics.density &&
                     play.contentDescription?.startsWith("Riprendi")==true && play.performClick()
             }}
             await("a single tap on Continue resumes the movie"){player().snapshot.let {it.channel?.id==movie.id && it.playing && it.position>=21_000}}
             back()
             await("the phone can still open details by tapping the same cover"){main {
-                val index=(list.adapter as VideoPosterAdapter).catalog!!.indexOf {it.id==movie.id} ?: return@main false
+                val index=movieIndex(list) ?: return@main false
                 list.isShown && list.findViewHolderForAdapterPosition(index)?.itemView?.performClick()==true
             }}
         }else{
-            val home=main {content.findViewWithTag<RecyclerView>("video_home")}
-            fun resumeShelf()=home.findViewHolderForAdapterPosition(shelfPosition(home,"Continua a guardare")) as? it.lumetv.app.ui.VideoShelfAdapter.Holder
-            await("continue watching includes the previously saved progress"){main {
-                val index=shelfPosition(home,"Continua a guardare")
-                if(index<0)false else {
-                    if(resumeShelf()==null)(home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0,0)
-                    resumeShelf()?.posters?.items?.any {it.id==movie.id && it.resume==21_000L}==true
-                }
-            }}
             await("the continue watching movie card receives focus"){main {
-                val shelf=resumeShelf() ?: return@main false
-                val position=shelf.posters!!.items.indexOfFirst {it.id==movie.id}
-                shelf.list.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()==true
+                val index=movieIndex(list) ?: return@main false
+                list.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()==true
             }}
             runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
             await("one OK on Continue resumes the movie"){player().snapshot.let {it.channel?.id==movie.id && it.playing && it.position>=21_000}}
             back()
             await("Back from direct resume restores the same card"){main {
-                val shelf=resumeShelf()
-                val index=shelf?.list?.findContainingViewHolder(activity.currentFocus ?: home)?.bindingAdapterPosition ?: -1
-                shelf?.posters?.items?.getOrNull(index)?.id==movie.id
+                val index=list.findContainingViewHolder(activity.currentFocus ?: list)?.bindingAdapterPosition ?: -1
+                list.personalVideoAt(index)?.key==movie.key
             }}
-            main {(home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0,0)}
-            click("Dettagli")
+            button("online_tab_MOVIE")
+            await("a movie can still be opened from Film"){main {
+                val index=movieIndex(list) ?: return@main false
+                list.videoEntries().size>3 && list.showVideoAt(index) &&
+                    list.findViewHolderForAdapterPosition(index)?.itemView?.performClick()==true
+            }}
         }
         click("Dall’inizio")
         await("starting a different video from the beginning clears its stored position"){player().snapshot.let {it.channel?.id==movie.id && it.playing && it.position<10_000}}
         val activePlayer=player();main {activePlayer.seek(17_000)}
         await("the shared VOD player can seek before restarting the same title"){player().snapshot.position>=16_000}
-        back();await("return to the playing title offers its actual resume position"){text("Dall’inizio")}
+        back();await("return to the playing title offers its actual resume position"){
+            if(mobile)text("Dall’inizio") else text("Riprendi")
+        }
         main {activePlayer.pauseForCatalog();activePlayer.seek(42_000)}
         await("paused video reaches the passive progress fixture"){player().snapshot.position>=41_000}
         val playBeforeProgress=main {visible().first {it.tag=="video_play"}}
@@ -580,33 +629,48 @@ object VideoLibraryInspection {
         verify("passive detail progress keeps the existing action views"){main {visible().first {it.tag=="video_play"}===playBeforeProgress}}
         click("Dall’inizio")
         await("restarting the current video begins from zero without a second selection"){player().snapshot.let {it.channel?.id==movie.id && it.playing && it.position<10_000}}
-        back();back()
+        back()
+        if(!mobile && main {visible().any {it.tag=="video_more_actions" && it.isSelected}})back()
+        back()
         back()
         if(!mobile) {
             io {history.write(source,PlaybackTarget(selected.id,PlaybackMode.VOD),40_000,180_000)}
-            val home=main {content.findViewWithTag<RecyclerView>("video_home")}
-            fun continued()=main {(home.adapter as it.lumetv.app.ui.VideoShelfAdapter).rows.firstOrNull {it.key=="continue"}}
-            await("continue shelf receives a passive progress update"){continued()?.page?.rows?.any {it.id==selected.id && it.position==40_000L}==true}
-            val shelfIndex=main {(home.adapter as it.lumetv.app.ui.VideoShelfAdapter).positionOfShelf("continue")}
-            main {(home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(shelfIndex,0)}
-            await("continue posters are ready for remote focus"){main {(home.findViewHolderForAdapterPosition(shelfIndex) as? it.lumetv.app.ui.VideoShelfAdapter.Holder)?.list?.findViewHolderForAdapterPosition(0)!=null}}
-            val shelf=main {home.findViewHolderForAdapterPosition(shelfIndex) as it.lumetv.app.ui.VideoShelfAdapter.Holder}
-            val index=main {shelf.posters!!.items.indexOfFirst {it.id==selected.id}}
-            await("updated title can receive focus"){main {shelf.list.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()==true}}
+            await("the home reopens after leaving movie details"){main {content.videoHome()}}
+            val home=main {checkNotNull(content.catalogGrid())}
+            fun continued()=home.videoEntries().filterIsInstance<VideoEntry.Shelf>().firstOrNull {it.id=="CONTINUE"}
+            fun updated(position:Long)=main {
+                continued()?.items?.any {card->card.personal.any {it.key==selected.key && it.position==position}}==true
+            }
+            await("continue shelf receives a passive progress update"){updated(40_000L)}
+            fun posters()=home.findViewWithTag<RecyclerView>("online_shelf_CONTINUE")
+            await("updated title can receive focus"){main {
+                val row=continued() ?: return@main false
+                val index=row.items.indexOfFirst {card->card.personal.any {it.key==selected.key}}
+                if(index<0)return@main false
+                val shelf=posters()
+                if(shelf==null || !shelf.getGlobalVisibleRect(android.graphics.Rect())) {
+                    (home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(home.videoEntries().indexOf(row),0)
+                    return@main false
+                }
+                val poster=shelf.findViewHolderForAdapterPosition(index)
+                if(poster==null)shelf.scrollToPosition(index)
+                poster?.itemView?.requestFocus()==true
+            }}
             io {history.write(source,PlaybackTarget(selected.id,PlaybackMode.VOD),41_000,180_000)}
-            await("continue shelf refreshes the changed progress"){continued()?.page?.rows?.any {it.id==selected.id && it.position==41_000L}==true}
+            await("continue shelf refreshes the changed progress"){updated(41_000L)}
             runner.waitForIdleSync()
             verify("a passive progress update preserves the focused continue poster"){main {
-                val position=shelf.list.findContainingViewHolder(activity.currentFocus ?: shelf.list)?.bindingAdapterPosition ?: -1
-                shelf.posters?.items?.getOrNull(position)?.id==selected.id
+                val shelf=posters() ?: return@main false
+                val position=shelf.findContainingViewHolder(activity.currentFocus ?: shelf)?.bindingAdapterPosition ?: -1
+                continued()?.items?.getOrNull(position)?.personal?.any {it.key==selected.key}==true
             }}
         }
-        click("Cerca")
-        main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("Concerto senza copertina")}
+        button("online_find")
+        searchFor("Concerto senza copertina")
         await("search finds generic VOD without artwork or movie metadata"){grid()?.adapter?.itemCount==1 && grid()?.let {posterAt(it,0)?.title=="Concerto senza copertina"}==true}
         capture("06-no-cover")
-        if(mobile)verify("a phone search leaves a touch target above any mini player"){main {
-            val poster=visible().filterIsInstance<RecyclerView>().firstOrNull {it.tag=="video_grid_results"}
+        if(mobile)await("a submitted search leaves a touch target above any mini player"){main {
+            val poster=content.catalogGrid()
                 ?.findViewHolderForAdapterPosition(0)?.itemView ?: return@main false
             val rect=android.graphics.Rect()
             val playerTop=visible().filterIsInstance<it.lumetv.app.ui.mobile.MobileMiniPlayer>().firstOrNull()
@@ -614,9 +678,21 @@ object VideoLibraryInspection {
             poster.isClickable && poster.getGlobalVisibleRect(rect) &&
                 minOf(rect.bottom,playerTop)-rect.top>=48*activity.resources.displayMetrics.density
         }}
-        main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("")};await("clearing search restores the Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}};back();click("Altro");click("Tutte le liste");click("Seconda lista")
-        await("source filter scopes the home collections"){text("Seconda lista") && main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
-        click(if(mobile)"Mostra tutto: Film" else "Film");await("source filter applies to the full catalog"){grid()?.adapter?.itemCount==1 && grid()?.let {posterAt(it,0)?.title=="Alfa"}==true}
+        main {visible().filterIsInstance<EditText>().single {it.tag=="online_search"}.setText("")}
+        await("clearing search restores the Video home"){main {content.videoHome()}}
+        back()
+        button("online_settings")
+        dialog("video_service_lists")
+        dialog("video_service_personal:$source")
+        dialog("video_lists_apply")
+        dialog("video_services_apply")
+        await("source filter scopes the home collections"){main {
+            val cards=content.catalogGrid()?.videoEntries()?.filterIsInstance<VideoEntry.Shelf>().orEmpty()
+                .flatMap {it.items}.flatMap {it.personal}
+            content.videoHome() && cards.isNotEmpty() && cards.all {it.source==second && it.title=="Alfa"}
+        }}
+        button("online_tab_MOVIE")
+        await("source filter applies to the full catalog"){grid()?.let {it.adapter?.itemCount==1 && posterAt(it,0)?.title=="Alfa"}==true}
         io {repo.setEnabled(second,false);repo.setEnabled(source,false)}
         await("disabling all VOD sources restores the live catalog shell"){main {content.findViewWithTag<View>("lume_video_catalog")==null && visible().none {matches(it,"Video")}}}
         verify("navigation remains available after the last Video source disappears"){main {visible().any {matches(it,"Canali")}}}

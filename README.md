@@ -17,7 +17,7 @@
 
 L’interfaccia è disponibile solo in italiano. La guida TV integrata mostra il palinsesto dei canali italiani, quando disponibile.
 
-Con **[Lume TV 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12)** puoi anche [cercare film e serie in un unico catalogo](#film-serie-e-profili-video). Sei servizi gratuiti sono attivi dal primo avvio, senza account e senza lista personale.
+Con **[Lume TV 0.18.0-beta.14](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.14)** puoi anche [cercare film e serie in un unico catalogo](#film-serie-e-profili-video). Sei servizi gratuiti sono attivi dal primo avvio, senza account e senza lista personale.
 
 Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Con il telefono puoi controllare Lume sulla TV, inviare una lista e riprendere un film della tua libreria.
 
@@ -32,7 +32,7 @@ Hai una lista IPTV? Aggiungila da file o da un indirizzo M3U o M3U8. Con il tele
 > [Note di rilascio](https://github.com/pjor94/LumeTV/releases/tag/v0.17.0) · [Checksum SHA-256](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/SHA256SUMS) · [Sorgenti ZIP](https://github.com/pjor94/LumeTV/releases/download/v0.17.0/LumeTV-0.17.0-source.zip)
 <!-- lume:release:end -->
 
-**Vuoi provare il catalogo VOD unificato?** [Scarica l’APK beta 12](https://github.com/pjor94/LumeTV/releases/download/v0.18.0-beta.12/LumeTV-0.18.0-beta.12.apk) oppure attiva [Partecipa al programma beta](#programma-beta) sul dispositivo. [Note e checksum della beta](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12).
+**Vuoi provare il catalogo VOD unificato?** [Scarica l’APK beta 14](https://github.com/pjor94/LumeTV/releases/download/v0.18.0-beta.14/LumeTV-0.18.0-beta.14.apk) oppure attiva [Partecipa al programma beta](#programma-beta) sul dispositivo. [Note e checksum della beta](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.14).
 
 [Come installare l’APK](#distribuzione-e-installazione) · [Versioni precedenti e beta](https://pjor94.github.io/LumeTV/versioni.html) · [Cerca nella guida](https://pjor94.github.io/LumeTV/guida.html) · [Manuali](docs/GUIDA-UTENTE.md)
 
@@ -85,7 +85,17 @@ Apri **Guida TV** sul televisore o **Guida** sul telefono per confrontare gli or
 
 ## Film, serie e profili Video
 
-### Catalogo VOD unificato nella beta 12
+### Video nella beta 14
+
+In **Video** usi la stessa schermata con le sole liste personali, con i servizi online o con entrambi. Da **Servizi → Scegli liste** seleziona le singole liste, conferma con **Usa selezione** e poi **Mostra risultati**. Per importare o modificare una lista continua a usare [Le mie liste nelle Opzioni](#importare-una-lista-iptv).
+
+- In **Tutti** il carosello propone titoli delle fonti selezionate. Le liste grandi possono contribuire con più proposte.
+- **Ordina** e **Filtri** sono accessibili anche in **Continua a guardare**. **Categorie** apre i gruppi delle liste selezionate.
+- Da **Raccolte** puoi salvare una ricerca, personalizzare le righe della pagina iniziale e recuperare i titoli personali nascosti. **Profili** è sempre nella testata di Video.
+
+[Guida alla beta 14](docs/GUIDA-UTENTE.md#video-nella-beta-14) · [Comandi TV](docs/GUIDA-ANDROID-TV.md#video-nella-beta-14) · [Comandi touch](docs/GUIDA-SMARTPHONE-ANDROID.md#video-nella-beta-14)
+
+### Catalogo VOD unificato nella beta 14
 
 Apri **Video** da un profilo adulto. Puoi scegliere un film o una serie anche senza importare una lista. Se ne hai già una, vedrai i suoi titoli accanto a quelli dei servizi selezionati. Scorri con il telecomando o con il dito per caricare le righe successive.
 
@@ -99,11 +109,11 @@ Apri **Video** da un profilo adulto. Puoi scegliere un film o una serie anche se
 | **Pluto TV**, **La7Play**, **Nexo TV** e la selezione gratuita di **Rakuten TV** | Sono già attivi senza account. Su Rakuten TV il lettore usa una sessione ospite. |
 | **wedotv** e **JustWatch TV Free** | Sono già attivi senza account. Lume seleziona i film e le puntate per cui il servizio indica l’audio italiano. Alcuni film di wedotv sono disponibili solo di notte. |
 | **RaiPlay** e **Mediaset Infinity** | In **Video → Servizi → Gestisci servizi e accessi** collega il tuo account gratuito. |
-| **Le mie liste** | In **Video → Servizi** aggiungile alla selezione oppure scegli solo questa voce per ritrovare la libreria personale. |
+| **Le mie liste** | In **Video → Servizi** aggiungile alla selezione oppure scegli solo questa voce per limitare il catalogo ai tuoi video. |
 
 **Hai 90 minuti per un film?**
 
-1. Apri **Video → Servizi**, spunta le fonti che ti interessano e scegli **Mostra risultati**. Con **Tutti i servizi** includi anche quelli che attiverai in seguito. Se avevi disattivato JustWatch, puoi riattivarlo da **Gestisci servizi e accessi**.
+1. Apri **Video → Servizi**, spunta le fonti che ti interessano e scegli **Mostra risultati**. Con **Tutte le fonti disponibili** includi anche quelli che attiverai in seguito. Se avevi disattivato JustWatch, puoi riattivarlo da **Gestisci servizi e accessi**.
 2. In **Film → Filtri** scegli **Durata → Entro 90 minuti** e aggiungi un genere. Premi **Mostra risultati**. Puoi anche combinare anno, intervallo o decennio con **Cast e regia**.
 3. Scegli **Ordina → Anno · più recenti**. Puoi ordinare per titolo, anno o durata in entrambe le direzioni. Lume considera l’intera selezione e ricorda l’ordine per sezione e profilo. Con **Senza anno** e **Senza durata** trovi i titoli privi di quei dati.
 4. Apri una scheda e scegli **Guarda**. Se Lume riconosce più edizioni dello stesso titolo, puoi scegliere dove guardarlo con **Fonti** su TV o **Cambia fonte** sul telefono. Per una serie apri **Stagioni ed episodi** e seleziona la puntata.
@@ -118,7 +128,7 @@ I filtri usano le informazioni delle fonti e le schede TMDB già associate. Se a
 
 In **Video** trovi anche **Documentari** e **Aggiunti di recente** dove disponibili. Ogni profilo adulto conserva i propri **Preferiti** e la selezione dei servizi. **Continua a guardare** riprende i titoli delle tue liste e di Rakuten TV. Attivare o disattivare un servizio senza account vale per tutti i profili adulti del dispositivo. I profili bambini accedono solo alle categorie consentite delle liste personali.
 
-Per creare fino a dieci profili, incluso **Principale**, apri **Video → Profili**. Se hai video personali, scegli **Video → Altro → Profili**. La beta non include **Rivedi la TV**.
+Puoi creare fino a dieci profili, incluso **Principale**. Nella beta 14 apri **Video → Profili**. La beta non include **Rivedi la TV**.
 
 ### Liste personali nella stabile 0.17.0
 
@@ -144,7 +154,7 @@ Nella versione stabile **Video** compare quando Lume riconosce film o episodi in
 | --- | --- |
 | [Inviare una lista](docs/GUIDA-SMARTPHONE-ANDROID.md#inviare-una-lista-alla-tv) | Apri **Telecomando → Invia lista alla TV**. Verifica la destinazione e conferma **Importa sulla TV**. La TV riceve una copia con le impostazioni di accesso e della guida. Le liste già presenti restano separate. |
 | [Passare dal telefono alla TV](docs/GUIDA-SMARTPHONE-ANDROID.md#guardare-sulla-tv) | Tocca **Guarda sulla TV**. Il televisore cerca lo stesso contenuto nel proprio catalogo e, per un video, riprende dalla posizione inviata. Per i contenuti personali attiva la stessa lista sui due dispositivi. Per i servizi online della beta apri il titolo direttamente sulla TV. |
-| [Sincronizzare due profili adulti](docs/PROFILI-VIDEO.md) | Sulla TV apri **Video → Altro → Profili → Sincronizza con il telefono**. Autorizza lo scambio e avvialo dal telefono entro cinque minuti. L’operazione è manuale e riguarda i profili attivi. |
+| [Sincronizzare due profili adulti](docs/PROFILI-VIDEO.md) | Sulla TV apri [Profili](docs/PROFILI-VIDEO.md) in **Video** e seleziona **Sincronizza con il telefono**. Autorizza lo scambio e avvialo dal telefono entro cinque minuti. L’operazione è manuale e riguarda i profili attivi. |
 
 [Abbinamento e revoca](docs/GUIDA-ANDROID-TV.md#collega-telefono) · [Comandi fisici su TV](docs/GUIDA-ANDROID-TV.md#telecomando-riferimento-rapido) · [Telecomando sul telefono](docs/GUIDA-SMARTPHONE-ANDROID.md#telecomando-e-collegamento-tv)
 
@@ -179,7 +189,7 @@ Attiva **Partecipa al programma beta** in **Aggiornamenti** sul dispositivo inte
 
 ### Novità e versioni precedenti
 
-Consulta il [changelog delle versioni stabili](CHANGELOG.md) e le [novità della beta 12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12). Per recuperare un’APK precedente apri [tutte le release](https://github.com/pjor94/LumeTV/releases) e scegli il numero che ti serve. Le versioni di prova sono contrassegnate come *Pre-release*. Android può impedire il ritorno a una versione con codice inferiore.
+Consulta il [changelog delle versioni stabili](CHANGELOG.md) e le [novità della beta 14](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.14). Per recuperare un’APK precedente apri [tutte le release](https://github.com/pjor94/LumeTV/releases) e scegli il numero che ti serve. Le versioni di prova sono contrassegnate come *Pre-release*. Android può impedire il ritorno a una versione con codice inferiore.
 
 <details>
 <summary>Installazione con ADB, firme e dispositivi con vecchie versioni</summary>
@@ -235,7 +245,7 @@ Per installare la build su un dispositivo collegato e autorizzato con ADB esegui
 Lume TV non richiede un account e non contiene telemetria. Il dispositivo conserva catalogo, guida, liste, preferiti, cronologia e impostazioni. Le sessioni anonime delle dirette Mediaset restano in memoria.
 
 - **Catalogo e dirette.** L’app contatta i servizi di WLTV, EPG-Guide, EPGShare01, delle emittenti e delle sorgenti che configuri. Il controllo aggiornamenti e il download delle APK contattano GitHub. Puoi disattivare il controllo automatico in **Aggiornamenti**.
-- **Informazioni sui video.** Se la funzione è disponibile e attiva, Lume può inviare a TMDB titolo, tipo, anno, identificativi pubblici o il testo della ricerca manuale. Vale per le liste personali e, nella beta 0.18.0-beta.12, anche per i servizi online. Lume contatta YouTube per riprodurre un trailer quando lo scegli. Le richieste escludono URL dei flussi, credenziali e cookie delle fonti. Gestisci le [informazioni online](docs/tmdb.md) da **Opzioni → Video → Informazioni sui video** sulla TV o **Opzioni → Informazioni sui video** sul telefono.
+- **Informazioni sui video.** Se la funzione è disponibile e attiva, Lume può inviare a TMDB titolo, tipo, anno, identificativi pubblici o il testo della ricerca manuale. Vale per le liste personali e, nella beta 0.18.0-beta.14, anche per i servizi online. Lume contatta YouTube per riprodurre un trailer quando lo scegli. Le richieste escludono URL dei flussi, credenziali e cookie delle fonti. Gestisci le [informazioni online](docs/tmdb.md) da **Opzioni → Video → Informazioni sui video** sulla TV o **Opzioni → Informazioni sui video** sul telefono.
 - **Catalogo online nella beta.** Lume richiede il catalogo a tutti i servizi attivi e li contatta per le immagini e la riproduzione. Il filtro del profilo, le impostazioni delle fonti senza account e i preferiti online restano sul dispositivo.
 - **Catalogo locale.** Lume salva sul dispositivo titoli, descrizioni, generi, identificativi pubblici, riferimenti alle immagini e scadenze disponibili. Nella griglia **Cerca** consulta questo indice senza inviare il testo della ricerca ai servizi. L’indice è escluso dai backup e non contiene credenziali, sessioni o indirizzi di riproduzione.
 - **JustWatch TV Free nella beta.** Il servizio è attivo per impostazione predefinita. Finché resta attivo, Lume richiede le schede e le immagini del catalogo. La ricerca rimane sul dispositivo. Quando chiedi di guardare un titolo, Lume comunica al servizio l’offerta scelta e il tipo di dispositivo. Gli indirizzi temporanei del video e della licenza non vengono salvati nell’indice.

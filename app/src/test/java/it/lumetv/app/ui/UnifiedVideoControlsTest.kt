@@ -5,12 +5,11 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.descendants
 import androidx.lifecycle.lifecycleScope
-import it.lumetv.app.data.VideoOrder
-import it.lumetv.app.data.VideoProfiles
-import it.lumetv.app.data.VideoQuery
+import it.lumetv.app.data.*
 import it.lumetv.core.VodKind
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -105,6 +104,110 @@ class UnifiedVideoControlsTest {
         }
         assertFalse(chosen.last().hasUnifiedFilters)
         assertEquals(VideoQuery(order = VideoOrder.YEAR_DESC, details = false), chosen.last())
+    }
+
+    @Test fun tvExtendedFiltersRetainSourceBoundsAndRespectContextualOrders() {
+        val scope = VideoQuery(unified = true, details = false, sources = setOf("one", "two"),
+            services = setOf("personal:one", "personal:two", "NEXO"), text = "Onda")
+        filters(scope).run {
+            field("Tipo di video")
+            choose("Film")
+            field("Anno di uscita")
+            choose("Dal 2020")
+            field("Visione")
+            choose("Da iniziare")
+            field("Preferiti")
+            field("Valutazione minima")
+            choose("Almeno 7,5 / 10")
+            confirm()
+        }
+        val q = chosen.single()
+        assertEquals(scope.copy(kind = VodKind.MOVIE, yearFrom = 2020, minRating = 7.5,
+            watchState = VideoWatchState.UNWATCHED, savedOnly = true), q)
+        assertTrue(q.hasUnifiedFilters)
+        assertTrue(q.unifiedSummary.contains("Voto da 7,5"))
+        VideoMenu(activity, false, activity.lifecycleScope).unifiedOrder(q) { chosen += it }
+        choose("Ordine personale")
+        assertEquals(VideoOrder.CUSTOM, chosen.last().order)
+        filters(chosen.last()).run {
+            field("Preferiti")
+            confirm()
+        }
+        assertFalse(chosen.last().savedOnly)
+        assertEquals(VideoOrder.PLAYLIST, chosen.last().order)
+        filters(chosen.last().copy(group = "Cinema", groupAliases = listOf("Cinéma"), personId = 123)).run {
+            field("Azzera filtri")
+            confirm()
+        }
+        assertEquals(scope, chosen.last())
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-port")
+    fun phoneRemainingTimeCoexistsWithRuntimeWithoutChangingTheShelf() {
+        val initial = VideoQuery(shelf = VideoShelf.CONTINUE, collapseSeries = false, details = false)
+        filters(initial, true).run {
+            field("Tempo residuo")
+            choose("Entro 30 minuti")
+            field("Durata")
+            choose("Entro 90 minuti")
+            confirm()
+        }
+        assertEquals(initial.copy(maxRemainingMinutes = 30, maxMinutes = 90), chosen.single())
+        filters(chosen.single(), true).run {
+            field("Azzera filtri")
+            confirm()
+        }
+        assertEquals(initial, chosen.last())
+    }
+
+    @Test fun tvCountAndFacetsMatchOnlyTheRequestedCopyInsideSelectedLists() {
+        val repo = PersonalPlaylistRepository(activity)
+        repo.configureVideoMetadataForTests(TmdbClient(""))
+        val catalog = OnlineCatalog { error("Unexpected connection") }
+        val menu = VideoMenu(activity, false, activity.lifecycleScope)
+        try {
+            val source = runBlocking {
+                val text = """#EXTM3U
+                    |#EXTINF:-1 type="movie" tmdb-id="12" year="1995" language="it" quality="HD",Onda
+                    |https://example.invalid/a.mp4
+                    |#EXTINF:-1 type="movie" tmdb-id="12" year="1995" language="en" quality="4K",Onda UHD
+                    |https://example.invalid/b.mp4""".trimMargin()
+                repo.prepareFile(text.toByteArray()).use { repo.save("Prima", it) }
+                val id = repo.videoSources.value.single()
+                val other = """#EXTM3U
+                    |#EXTINF:-1 type="movie" year="2012" language="fr" quality="FHD",Nebbia
+                    |https://example.invalid/c.mp4""".trimMargin()
+                repo.prepareFile(other.toByteArray()).use { repo.save("Seconda", it) }
+                id
+            }
+            val scope = VideoQuery(unified = true, sources = setOf(source), details = false,
+                services = setOf(VideoRules.personalKey(source)))
+            val facets = UnifiedVideoFacets(activity, repo, emptySet(), catalog)
+            runBlocking {
+                assertEquals(listOf("en", "it"), facets.versions(scope, true))
+                assertEquals(listOf("en", "it"), facets.versions(scope.copy(sources = null), true))
+                assertEquals(emptyList<String>(), facets.versions(scope.copy(services = setOf("PLUTO")), true))
+                assertEquals(listOf("HD"), facets.versions(scope.copy(language = "it"), false))
+                assertEquals(listOf(1995), facets.years(scope).map { it.year })
+                assertEquals(0, facets.count(scope.copy(language = "it", quality = "4K")))
+                assertEquals(0, facets.count(scope.copy(sources = emptySet())))
+            }
+            menu.unifiedFilters(scope, { emptyList() }, repo, emptySet(), catalog) { chosen += it }
+            val dialog = ShadowDialog.getLatestDialog()
+            dialog.field("Lingua")
+            choose("IT")
+            dialog.field("Qualità")
+            choose("HD")
+            dialog.field("Anno di uscita")
+            choose("Anni disponibili", "1995 · 1 titolo")
+            val confirm = dialog.window!!.decorView.findViewWithTag<TextView>("video_filters_apply")
+            awaitVideoUi { confirm.text.toString() == "Mostra 1 titolo" }
+            dialog.confirm()
+            assertEquals(scope.copy(language = "it", quality = "HD", yearFrom = 1995, yearTo = 1995), chosen.single())
+        } finally {
+            menu.close()
+            repo.videoMetadata.close()
+        }
     }
 
     @Test fun genresAreLoadedOnlyOnRequestAndCancelledOnDismiss() {

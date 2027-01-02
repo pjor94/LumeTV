@@ -17,6 +17,16 @@ internal class VideoSearch private constructor(
     val specificEpisode get() = episode != null
     private val tokens = text.split(' ').filter(String::isNotBlank).distinct()
 
+    /** Apply the same title/year and episode syntax to an indexed service offer. A series
+     * name alone does not establish that a specific episode is available. */
+    fun matchesOnline(title: String, release: Int?, native: String, extra: String,
+                      point: RakutenProgress.Entry?): Boolean {
+        if (specificEpisode && (point?.seasonNumber != season || point?.episodeNumber != episode)) return false
+        if (year != null && release != year && fold(title) != fold(raw)) return false
+        if (tokens.isEmpty() && !specificEpisode && year == null) return raw in title
+        return tokens.all { it in native || it in extra }
+    }
+
     fun conditions(yearColumn: String, bind: (String) -> String): List<String> = buildList {
         if (specificEpisode) {
             add("m.kind='EPISODE'")
@@ -227,13 +237,17 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
         q.id?.let { add("m.id=${bind(it)}") }
         q.versionKey?.let { add("m.version_key=${bind(it)}") }
         q.group?.let {
-            val names = (listOf(it) + q.groupAliases).distinct().joinToString(",") { name -> bind(name) }
-            add("$position IN (SELECT position FROM $schema.record_groups WHERE group_name IN ($names))")
+            val names = (listOf(it) + q.groupAliases).distinct()
+                .filter { name -> source.allowedGroups == null || name in source.allowedGroups }
+                .joinToString(",") { name -> bind(name) }
+            add(if (names.isEmpty()) "0" else "$position IN (SELECT position FROM $schema.record_groups WHERE group_name IN ($names))")
         }
         if (q.documentaries) {
             // Use categories and genres, never guess from a title containing the word "doc".
             val genres = "$position IN (SELECT position FROM $schema.video_genre_items WHERE genre LIKE 'documentar%')"
-            val groups = "$position IN (SELECT position FROM $schema.record_groups WHERE group_name LIKE '%documentar%')"
+            val permitted = if (source.allowedGroups == null) "" else
+                " AND group_name IN (SELECT name FROM permitted WHERE source='${source.id}')"
+            val groups = "$position IN (SELECT position FROM $schema.record_groups WHERE group_name LIKE '%documentar%'$permitted)"
             val metadata = if (online) " OR f.genres LIKE '%|documentar%'" else ""
             add("($genres OR $groups$metadata)")
         }

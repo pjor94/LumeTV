@@ -3,6 +3,8 @@ package it.lumetv.app.ui
 import it.lumetv.app.data.*
 import it.lumetv.core.VodKind
 
+internal data class VideoShelfRow(val key:String,val title:String,val query:VideoQuery,val page:VideoPage,val wide:Boolean=false,val loading:Boolean=false,val shortcuts:List<VideoCategory> = emptyList())
+
 internal fun VideoItem.previewIdentity() = when {
     seriesId.isNotBlank() -> "$source:s:$seriesId"
     versionKey.isNotBlank() -> "v:$versionKey"

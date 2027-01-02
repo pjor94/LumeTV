@@ -12,10 +12,10 @@ import java.util.Locale
 /** Local, bounded catalogue reads only. Even a confirmed copy opens its detail before playback. */
 internal data class LibraryCopy(val video: VideoItem, val matchedById: Boolean)
 
-internal suspend fun PersonalPlaylistRepository.libraryCopy(item: OnlineTitle): LibraryCopy? = withContext(Dispatchers.IO) {
+internal suspend fun PersonalPlaylistRepository.libraryCopy(item: OnlineTitle, sources: Set<String>? = null): LibraryCopy? = withContext(Dispatchers.IO) {
     if (videoSources.value.isEmpty()) return@withContext null
     val kind = if (item.type == VodMediaType.MOVIE) VodKind.MOVIE else VodKind.EPISODE
-    val query = VideoQuery(kind = kind, details = false)
+    val query = VideoQuery(kind = kind, details = false, sources = sources)
     val byId = if (item.id > 0) query.copy(tmdbIds = listOf(item.id)) else null
     val byTitle = item.year?.let { query.copy(text = item.title, yearFrom = it, yearTo = it) }
     var possible: LibraryCopy? = null

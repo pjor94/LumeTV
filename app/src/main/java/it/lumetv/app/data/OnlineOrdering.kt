@@ -52,7 +52,7 @@ internal fun compareCatalogTitles(a: String, b: String): Int {
 }
 
 private class OnlineFilter(private val query: VideoQuery) {
-    private val words = VodTitleMatcher.fold(query.text.take(200)).split(' ').filter(String::isNotEmpty)
+    private val search = VideoSearch.parse(query.text)
     private val genre = query.genre?.trim()?.takeIf(String::isNotBlank)
     private val person = query.person?.let(VodTitleMatcher::fold)?.takeIf(String::isNotBlank)
 
@@ -65,9 +65,23 @@ private class OnlineFilter(private val query: VideoQuery) {
             if (query.yearFrom != null && (year == null || year < query.yearFrom)) return null
             if (query.yearTo != null && (year == null || year > query.yearTo)) return null
         }
+        val rating = title.facts.score?.takeIf { it in 0.0..10.0 } ?: extra?.rating
+        val popularity = extra?.popularity
+        if (query.minRating != null && (rating == null || rating < query.minRating)) return null
+        if (query.language != null && title.facts.languages.none { it.equals(query.language, true) }) return null
+        if (query.collectionId != null && extra?.collectionId != query.collectionId) return null
+        if (query.tmdbIds.isNotEmpty() && extra?.tmdbId !in query.tmdbIds) return null
+        val point = title.catalogProgress
+        if (query.watchState == VideoWatchState.IN_PROGRESS && (point == null || point.positionMs <= 0)) return null
         // TMDB's series runtime describes an episode, not the complete programme.
-        val duration = title.facts.seconds?.takeIf { it > 0 }?.times(1_000L)
+        val duration = point?.durationMs?.takeIf { it > 0 && query.shelf == VideoShelf.CONTINUE }
+            ?: title.facts.seconds?.takeIf { it > 0 }?.times(1_000L)
             ?: extra?.duration?.takeIf { title.type == VodMediaType.MOVIE } ?: 0L
+        if (query.maxRemainingMinutes != null) {
+            if (point == null || point.positionMs <= 0) return null
+            val remaining = (point.durationMs.takeIf { it > 0 } ?: duration) - point.positionMs
+            if (remaining !in 1L..query.maxRemainingMinutes * 60_000L) return null
+        }
         if (query.unknownDuration) {
             if (duration > 0) return null
         } else {
@@ -76,15 +90,26 @@ private class OnlineFilter(private val query: VideoQuery) {
         }
         if (genre != null && title.genres.none { it.equals(genre, true) } &&
             extra?.genres.orEmpty().none { it.equals(genre, true) }) return null
-        if (person != null || words.isNotEmpty()) {
+        // An explicit identity takes precedence over an ambiguous name. A provider with
+        // no credit IDs can still match the original name if that was also supplied.
+        val filterName = if (query.personId != null && !extra?.peopleIds.isNullOrEmpty()) {
+            if (query.personId !in extra.peopleIds) return null
+            null
+        } else {
+            if (query.personId != null && person == null) return null
+            person
+        }
+        if (filterName != null || search != null) {
             val native = row.searchKey ?: onlineSearchKey(title.title, title.facts.people)
             val more = extra?.let { onlineSearchKey(it.genres.joinToString(" "), it.people) }.orEmpty()
-            if (person != null && person !in native.substringAfter(CREDIT_SEPARATOR, "") &&
-                person !in more.substringAfter(CREDIT_SEPARATOR, "")) return null
-            if (words.any { it !in native && it !in more }) return null
+            if (filterName != null && filterName !in native.substringAfter(CREDIT_SEPARATOR, "") &&
+                filterName !in more.substringAfter(CREDIT_SEPARATOR, "")) return null
+            if (search?.matchesOnline(title.title, year, native, more, point) == false) return null
         }
-        return if (title.catalogYear == year && title.catalogDuration == duration) title
-            else title.copy(catalogYear = year, catalogDuration = duration)
+        return if (title.catalogYear == year && title.catalogDuration == duration &&
+            title.catalogRating == rating && title.catalogPopularity == popularity) title
+            else title.copy(catalogYear = year, catalogDuration = duration, catalogRating = rating,
+                catalogPopularity = popularity)
     }
 }
 
@@ -107,14 +132,35 @@ internal fun List<OnlineEdition>.savedEditions(saved: List<OnlineTitle>, sources
             for (source in allowed) {
                 val id = item.nativeIds[source] ?: continue
                 val row = byId[Triple(item.type, source, id)] ?: continue
-                if (row.title.year == item.year && row.title.title.equals(item.title, true)) add(row)
+                if (row.title.year == item.year && row.title.title.equals(item.title, true))
+                    add(row.copy(title = row.title.copy(catalogSavedAt = item.catalogSavedAt)))
             }
         }
     }.distinctBy { Triple(it.title.type, it.title.nativeIds, it.title.key) }
 }
 
+/** Never carry a point over to another service or to a recycled Rakuten identifier. */
+internal fun List<OnlineEdition>.withProgress(
+    progress: List<Pair<OnlineTitle, RakutenProgress.Entry>>, required: Boolean
+): List<OnlineEdition> {
+    val service = OnlineSource.RAKUTEN
+    val known = progress.mapNotNull { (item, point) ->
+        val id = item.nativeIds[service] ?: return@mapNotNull null
+        if (id != point.id.substringBefore('~')) return@mapNotNull null
+        (item.type to id) to (item to point)
+    }.toMap()
+    return mapNotNull { edition ->
+        val item = edition.title
+        val record = item.nativeIds[service]?.let { known[item.type to it] }
+        if (record != null && item.year == record.first.year && item.title.equals(record.first.title, true))
+            edition.copy(title = item.copy(catalogProgress = record.second))
+        else edition.takeUnless { required }
+    }
+}
+
 /** Apply every predicate to a single edition before collapsing compatible offers. */
 internal fun List<OnlineEdition>.orderedTitles(query: VideoQuery, cache: OnlineCatalogFacts,
+                                              languages: MutableSet<String>? = null,
                                               checkActive: () -> Unit): List<OnlineTitle> {
     val filter = OnlineFilter(query)
     val result = ArrayList<OnlineTitle>(size)
@@ -133,9 +179,11 @@ internal fun List<OnlineEdition>.orderedTitles(query: VideoQuery, cache: OnlineC
         }
     }
 
-    fun single(row: OnlineEdition) {
-        filter.apply(row, cache.get(row.title, row.fingerprint))?.let(result::add)
+    fun match(row: OnlineEdition) = filter.apply(row, cache.get(row.title, row.fingerprint))?.also { item ->
+        if (languages != null) item.facts.languages.mapNotNullTo(languages, ::nativeLanguage)
     }
+
+    fun single(row: OnlineEdition) { match(row)?.let(result::add) }
 
     forEachIndexed { index, row ->
         if (index % 128 == 0) checkActive()
@@ -149,12 +197,15 @@ internal fun List<OnlineEdition>.orderedTitles(query: VideoQuery, cache: OnlineC
             val (unique, ambiguous) = group.partition { counts[it.title.sources.single()] == 1 }
             ambiguous.forEach(::single)
             if (unique.isEmpty()) return@forEachIndexed
-            val refs = unique.flatMap { it.title.nativeIds.toList() }.toMap()
-            val combined = unique.first().title.copy(sources = refs.keys, nativeIds = refs)
-            val extra = cache.get(combined, unique.first().fingerprint)
-            val matches = unique.mapNotNull { filter.apply(it, extra) }
+            val matches = unique.mapNotNull(::match)
             if (matches.isEmpty()) return@forEachIndexed
-            val best = matches.firstOrNull { it.catalogDuration > 0 } ?: matches.first()
+            val best = when (query.order) {
+                VideoOrder.RATING -> matches.maxByOrNull { it.catalogRating ?: -1.0 }
+                VideoOrder.POPULARITY -> matches.maxByOrNull { it.catalogPopularity ?: -1.0 }
+                VideoOrder.SAVED_AT -> matches.maxByOrNull { it.catalogSavedAt ?: 0L }
+                VideoOrder.LAST_WATCHED -> matches.maxByOrNull { it.catalogProgress?.timestamp ?: 0L }
+                else -> matches.firstOrNull { it.catalogDuration > 0 }
+            } ?: matches.first()
             val offers = best.nativeIds + matches.flatMap { it.nativeIds.toList() }
             result.add(best.copy(sources = offers.keys, nativeIds = offers))
         }
@@ -167,6 +218,11 @@ internal fun List<OnlineEdition>.orderedTitles(query: VideoQuery, cache: OnlineC
         VideoOrder.YEAR_DESC -> result.sortByDescending { it.catalogYear }
         VideoOrder.DURATION_ASC -> result.sortBy { it.catalogDuration.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
         VideoOrder.DURATION_DESC -> result.sortByDescending { it.catalogDuration }
+        VideoOrder.RATING -> result.sortByDescending { it.catalogRating }
+        VideoOrder.POPULARITY -> result.sortByDescending { it.catalogPopularity }
+        VideoOrder.SAVED_AT -> result.sortByDescending { it.catalogSavedAt }
+        VideoOrder.LAST_WATCHED -> result.sortByDescending { it.catalogProgress?.timestamp }
+        VideoOrder.PLAYLIST -> if (query.shelf == VideoShelf.CONTINUE) result.sortByDescending { it.catalogProgress?.timestamp }
         else -> Unit
     }
     return result

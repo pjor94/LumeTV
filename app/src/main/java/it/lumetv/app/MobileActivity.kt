@@ -589,7 +589,8 @@ class MobileActivity : ComponentActivity() {
     private fun otherVideoVersion() {
         val failed=player.snapshot
         val video=failed.channel?.takeIf {it.isVod && failed.error!=null} ?: return
-        it.lumetv.app.ui.VideoVersions(this,lifecycleScope,repository.personal,true) {alternative->
+        it.lumetv.app.ui.VideoVersions(this,lifecycleScope,repository.personal,true,
+            catalogPanels.videoSourcesForRetry(video.sourceId)) {alternative->
             lifecycleScope.launch {
                 val channel=repository.personal.channel(alternative.id,alternative.source)
                 if(channel!=null && player.snapshot.channel?.id==video.id && player.snapshot.error!=null)
@@ -654,9 +655,9 @@ class MobileActivity : ComponentActivity() {
             if (activeSessionSeen) {
                 activeSessionSeen = false
                 if (!showingOptions) {
-                    val online = current?.isOnlineVod == true
+                    val videoWasPlaying = current?.isVod == true
                     showCatalog()
-                    if (online) catalogPanels.resume()
+                    if (videoWasPlaying) catalogPanels.resume()
                 }
             }
             if (state.error != null && !showingCatalog) playback.showError(state.error)

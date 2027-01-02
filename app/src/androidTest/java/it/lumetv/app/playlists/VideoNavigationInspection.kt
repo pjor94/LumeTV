@@ -20,6 +20,7 @@ import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.app.data.PlaylistSettings
 import it.lumetv.app.data.VIDEO_ARRIVALS_GROUP
 import it.lumetv.app.ui.VideoCatalogPanel
+import it.lumetv.app.ui.VideoEntry
 import it.lumetv.core.PlaylistContentKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -60,7 +61,7 @@ object VideoNavigationInspection {
         fun tab(label:String)=bar()?.findViewWithTag<View>(label)
         fun selected()=bar()?.let {v->(0 until v.childCount).map {v.getChildAt(it)}.filter {it.isSelected}.map {it.tag?.toString()}}.orEmpty()
         fun video()=content.findViewWithTag<View>(VideoCatalogPanel.TAG)?.isShown==true
-        fun grid()=content.findViewWithTag<RecyclerView>("video_grid_results")?.takeIf {it.isShown}
+        fun grid()=content.catalogGrid()
         fun clickTab(label:String){await("navigation $label is reachable"){main {tab(label)?.takeIf {it.isShown && it.isEnabled}?.let {if(!mobile)it.requestFocus();it.performClick()}==true}}}
         fun click(label:String) {
             await("action $label is reachable") { main {
@@ -129,15 +130,19 @@ object VideoNavigationInspection {
         clickTab("Video")
         await("Video is the sole selected navigation destination"){main {video() && selected()==listOf("Video")}}
         verify("the main Video destination has no header Back control"){main {content.findViewWithTag<View>("video_back")?.isShown!=true}}
-        fun arrivalsVisible() = visible().filterIsInstance<TextView>().any { it.isClickable && it.text.toString() == "Nuovi arrivi" }
-        fun homeVisible() = content.findViewWithTag<RecyclerView>("video_home")?.let { it.isShown && (it.adapter?.itemCount ?: 0) > 0 } == true
-        await("lists without arrivals load the Video library without the arrivals action"){main {homeVisible() && !arrivalsVisible()}}
+        fun arrivalsVisible() = grid()?.videoEntries()?.filterIsInstance<VideoEntry.Shelf>()?.any {
+            it.id == "arrivals" && it.items.any { card -> card.personal.isNotEmpty() }
+        } == true
+        fun homeVisible() = content.videoHome()
+        await("lists without arrivals load the unified home without the arrivals shelf"){main {
+            homeVisible() && !arrivalsVisible() && visible().any { it.tag=="online_profiles" }
+        }}
         capture("02-video-active")
         settings.setEnabled(OnlineSource.LA7,true)
-        click("Tutti i video")
-        await("the unified grid contains both a personal movie and a programme"){main {
-            val descriptions=visible().mapNotNull {it.contentDescription?.toString()}
-            descriptions.any {it.startsWith("Pellicola")} && descriptions.any {it.endsWith("La7Play")}
+        await("the unified home contains both a personal movie and a programme"){main {
+            val shelves=grid()?.videoEntries()?.filterIsInstance<VideoEntry.Shelf>().orEmpty()
+            val cards=shelves.flatMap { it.items }
+            cards.any { it.name.startsWith("Pellicola") } && cards.any { it.online?.sources?.contains(OnlineSource.LA7)==true }
         }}
         click("Cerca")
         main {
@@ -165,26 +170,47 @@ object VideoNavigationInspection {
             val list = "#EXTM3U\n#EXTINF:-1 type=\"movie\" group-title=\"$VIDEO_ARRIVALS_GROUP\",Film appena arrivato\n$fixture/video.mp4?arrival=1\n"
             repo.prepareFile(list.toByteArray(), allowHttp = true).use { repo.save("Cinema con arrivi", it) }
         }
-        await("adding an arrivals film reveals the action"){main {arrivalsVisible()}}
-        click("Nuovi arrivi")
-        await("the arrivals action opens the matching film"){main {grid()?.adapter?.itemCount==1}}
+        fun openArrivals() {
+            await("the arrivals shelf opens from its own heading"){main {content.openVideoRow("Nuovi arrivi")}}
+            await("the arrivals action opens the matching film"){main {
+                grid()?.let { it.adapter?.itemCount==1 && it.personalVideoAt(0)?.source==arrivals }==true
+            }}
+        }
+        fun sheet(tag:String)=await("source selector action $tag"){main {pressVideoDialog(tag)}}
+        openArrivals()
         capture("06-arrivals-visible")
-        click("Filtri");click("Tutte le liste");click("Cinema")
-        await("a list without arrivals returns to its library and hides the arrivals action"){main {homeVisible() && !arrivalsVisible()}}
-        click("Altro");click("Cinema");click("Tutte le liste")
-        await("all lists reveal arrivals again"){main {arrivalsVisible()}}
-        click("Nuovi arrivi")
-        await("the arrivals collection is open before removing its last film"){main {grid()?.adapter?.itemCount==1}}
+        back()
+        await("return to all playlists"){main {homeVisible()}}
+        await("pick a subset of playlists"){main {content.pressVideoButton("online_settings")}}
+        sheet("video_service_lists")
+        sheet("video_service_personal:$arrivals")
+        sheet("video_lists_apply")
+        sheet("video_services_apply")
+        await("a list without arrivals retains the same home and only its own movies"){main {
+            val cards=grid()?.videoEntries()?.filterIsInstance<VideoEntry.Shelf>()?.flatMap {it.items}.orEmpty()
+            val ids=cards.flatMap { it.personal }.map { it.source }.toSet()
+            homeVisible() && ids==setOf(source) && !arrivalsVisible()
+        }}
+        await("reopen the source selector"){main {content.pressVideoButton("online_settings")}}
+        sheet("video_service_all")
+        sheet("video_services_apply")
+        openArrivals()
         io {repo.delete(arrivals)}
-        await("removing the last arrivals film returns to the library and hides the action"){main {homeVisible() && !arrivalsVisible()}}
+        await("removing the last arrivals film removes it from the open result"){main {
+            homeVisible() || grid()?.adapter?.itemCount==0
+        }}
+        if(!main {homeVisible()})back()
+        await("the remaining personal library has no arrivals"){main {homeVisible() && !arrivalsVisible()}}
         click("Cerca")
-        main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("Pellicola 2")}
+        main {content.findViewWithTag<EditText>("online_search").setText("Pellicola 2")}
         await("Video search shows its matching title"){main {grid()?.adapter?.itemCount==1}}
-        if(mobile)verify("a Video collection keeps its header Back control"){main {content.findViewWithTag<View>("video_back")?.isShown==true}}
+        if(mobile)verify("a Video search keeps a reachable close control"){main {
+            content.findViewWithTag<View>("online_find")?.let { it.isShown && it.isClickable }==true
+        }}
         clickTab("Radio")
         await("Radio replaces Video and is selected"){main {!video() && selected()==listOf("Radio")}}
         clickTab("Video")
-        await("returning to Video restores search and its collection"){main {video() && selected()==listOf("Video") && grid()?.adapter?.itemCount==1 && visible().filterIsInstance<TextView>().any {it.text.toString()=="Ricerca: Pellicola 2"}}}
+        await("returning to Video restores search and its collection"){main {video() && selected()==listOf("Video") && grid()?.adapter?.itemCount==1 && content.findViewWithTag<EditText>("online_search")?.text?.toString()=="Pellicola 2"}}
         val monitor=runner.addMonitor(activity.javaClass.name,null,false);main {activity.recreate()}
         activity=monitor.waitForActivityWithTimeout(15_000) as? ComponentActivity ?: error("Recreation timed out");runner.removeMonitor(monitor)
         content=main {activity.findViewById(android.R.id.content)}
@@ -197,11 +223,11 @@ object VideoNavigationInspection {
             verify("title details keep a reachable header Back control"){main {content.findViewWithTag<View>("video_back")?.let {it.isShown && it.performClick()}==true}}
         } else back()
         await("Back from details restores the searched collection"){main {grid()?.adapter?.itemCount==1}}
-        click("Cerca")
-        verify("the reopened search field retains its query"){main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.text.toString()=="Pellicola 2"}}
+        if(!main {content.findViewWithTag<EditText>("online_search")?.isShown==true}) click("Cerca")
+        verify("the reopened search field retains its query"){main {content.findViewWithTag<EditText>("online_search").text.toString()=="Pellicola 2"}}
         // Clear the query, return through the ordinary Back path, and retain the originating bar control.
-        main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("")}
-        await("clearing the query restores the Video home"){main {content.findViewWithTag<View>("video_home")?.isShown==true}}
+        main {content.findViewWithTag<EditText>("online_search").setText("")}
+        await("clearing the query restores the Video home"){main {homeVisible()}}
         verify("returning to the Video home removes the header Back control"){main {content.findViewWithTag<View>("video_back")?.isShown!=true}}
         repeat(2){if(main {video()}){back();runner.waitForIdleSync()}}
         await("Back from Video returns to the previous Radio destination"){main {!video() && selected()==listOf("Radio")}}

@@ -89,14 +89,20 @@ object VideoContinuityInspection {
         await("Video is available"){content.findViewWithTag<View>("Video")?.isShown==true}
         main {content.findViewWithTag<View>("Video")!!.performClick()}
         await("video library opens inside the app shell"){content.findViewWithTag<View>(VideoCatalogPanel.TAG)?.isShown==true}
-        if(!mobile)await("unavailable title in Continue receives focus"){
-            visible().firstOrNull {it.isClickable && it.contentDescription?.toString()?.startsWith("Film non disponibile,")==true}
-                ?.requestFocus()==true
+        // A TV Continue card now resumes directly. Use Film to test detail actions for
+        // both platforms without invoking playback before the explicit restart.
+        await("Film is available in the unified catalog") {content.pressVideoButton("online_tab_MOVIE")}
+        fun openMovie(id:String) {
+            await("the movie opens its details from Film") {
+                val grid=content.catalogGrid() ?: return@await false
+                val position=grid.videoEntries().indices.firstOrNull {grid.personalVideoAt(it)?.id==id} ?: return@await false
+                if(!grid.showVideoAt(position))return@await false
+                val poster=grid.findViewHolderForAdapterPosition(position)?.itemView ?: return@await false
+                if(!mobile)poster.requestFocus()
+                poster.performClick()
+            }
         }
-        await("the failed-start fixture opens its details"){visible().lastOrNull {
-            val name=it.contentDescription?.toString().orEmpty()
-            it.isClickable && if(mobile)name.startsWith("Film non disponibile,") else name=="Dettagli di Film non disponibile"
-        }?.let {if(!mobile)it.requestFocus();it.performClick()}==true}
+        openMovie(unavailable.id)
         if(mobile){
             await("the play button is visible above a collapsed long plot"){
                 val play=content.findViewWithTag<View>("video_play")
@@ -134,16 +140,9 @@ object VideoContinuityInspection {
         main {player.stop()}
         if(!mobile && main {content.findViewWithTag<View>("video_restart")?.isShown==true})back()
         back()
-        await("the library reappears after the failed restart"){content.findViewWithTag<View>("video_home")?.isShown==true}
+        await("the Film grid reappears after the failed restart"){content.catalogGrid()?.personalVideoAt(0)!=null}
         verify("leaving the failed video preserves the saved point"){watch(unavailable).resume==42_000L}
-        if(!mobile)await("the movie in Continue receives focus"){
-            visible().firstOrNull {it.isClickable && it.contentDescription?.toString()?.startsWith("Film di prova,")==true}
-                ?.requestFocus()==true
-        }
-        await("the Continue movie details can be opened"){visible().lastOrNull {
-            val name=it.contentDescription?.toString().orEmpty()
-            it.isClickable && if(mobile)name.startsWith("Film di prova,") else name=="Dettagli di Film di prova"
-        }?.let {if(!mobile)it.requestFocus();it.performClick()}==true}
+        openMovie(movie.id)
         clickTag("video_more_actions")
         await("movie details offer resume and manual watched state"){content.findViewWithTag<View>("video_watched")?.isShown==true && (content.findViewWithTag<TextView>("video_play")?.text?.toString()=="Riprendi")}
         capture("01-watched")

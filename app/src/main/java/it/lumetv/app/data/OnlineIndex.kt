@@ -70,6 +70,7 @@ internal class OnlineIndex(
         changed()
     }
 
+    val visit get() = profiles.selection
     fun active() = settings.enabled.value.filterTo(linkedSetOf(), settings::active)
     fun allowed(source: OnlineSource) = settings.active(source)
     fun hasError(source: OnlineSource, collection: VodCollection?) = Shelf(source, collection) in failed
@@ -270,9 +271,9 @@ internal class OnlineIndex(
     }
 
     fun editions(sources: Set<OnlineSource>, type: VodMediaType?, collection: VodCollection?,
-                 query: VideoQuery, checkActive: () -> Unit): List<OnlineEdition> {
+                 query: VideoQuery, withLanguages: Boolean = false, checkActive: () -> Unit): List<OnlineEdition> {
         val pending = sources.mapNotNull { source -> partial[Shelf(source, collection)]?.let { source to it } }
-        val saved = store.editions(sources, type, collection, query, checkActive)
+        val saved = store.editions(sources, type, collection, query, withLanguages, checkActive)
         if (pending.isEmpty()) return saved
         val time = now()
         return buildList {

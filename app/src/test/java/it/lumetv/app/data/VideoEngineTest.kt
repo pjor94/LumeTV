@@ -40,6 +40,58 @@ class VideoEngineTest {
         return repo.save(name,repo.prepareFile(bytes))
     }
 
+    @Test fun listSelectionIntersectsSingleSourceAndSurvivesCacheHitsAndUnavailableSources()=runTest {
+        val first=save("uno","""-1 type="movie" year="1995" group-title="A" language="it" quality="HD",Uno""")
+        val second=save("due","""-1 type="movie" year="2020" group-title="B" language="de" quality="UHD",Due""")
+        val third=save("tre","""-1 type="movie" year="2010" group-title="C" language="en" quality="FHD",Tre""")
+        val q=VideoQuery(sources=setOf(first,third),unified=true,details=false,order=VideoOrder.YEAR_DESC)
+        assertEquals(3,repo.videos().total)
+        repeat(2) {
+            assertEquals(listOf(third,first),repo.videos(q).rows.map { it.source })
+            assertEquals(setOf(first,third),repo.videoPreview(q).rows.map { it.source }.toSet())
+            assertEquals(listOf("A","C"),repo.videoCategories(q).map { it.name })
+            assertEquals(listOf("en","it"),repo.videoLanguages(q))
+            assertEquals(listOf("FHD","HD"),repo.videoQualities(q))
+            assertEquals(listOf(2010,1995),repo.videoYears(q).map { it.year })
+            assertEquals(1,repo.videos(q.copy(source=third)).total)
+            assertEquals(0,repo.videos(q.copy(source=second)).total)
+            assertEquals(0,repo.videos(q.copy(sources=emptySet())).total)
+            assertTrue(repo.videoCategories(q.copy(sources=emptySet())).isEmpty())
+            assertTrue(repo.videoPreview(q.copy(sources=emptySet())).rows.isEmpty())
+        }
+        repo.setEnabled(first,false)
+        assertEquals(third,repo.videos(q).rows.single().source)
+        repo.setEnabled(third,false)
+        assertEquals(0,repo.videos(q).total)
+        assertEquals(1,repo.videos().total)
+        repo.setEnabled(first,true)
+        assertEquals(first,repo.videos(q).rows.single().source)
+    }
+
+    @Test fun mixedFiltersAndGroupedSortValuesAreSpecificToTheMatchingCopies()=runTest {
+        val owner=save("varianti",
+            """-1 type="movie" tmdb-id="12" language="it" rating="6.2" quality="HD",Onda""",
+            """-1 type="movie" tmdb-id="12" language="en" rating="8.7" quality="4K",Onda UHD""",
+            """-1 type="movie" language="es" rating="7",Brezza""")
+        val q=VideoQuery(sources=setOf(owner),unified=true,details=false,order=VideoOrder.RATING)
+        assertEquals(listOf(8.7,7.0),repo.videos(q).rows.map { it.rating })
+        assertEquals(listOf(6.2),repo.videos(q.copy(language="it")).rows.map { it.rating })
+        assertEquals(0,repo.videos(q.copy(language="it",quality="4K")).total)
+        assertEquals(0,repo.videos(q.copy(language="it",minRating=7.0)).total)
+        assertEquals("en",repo.videos(q.copy(language="en",quality="4K")).rows.single().language)
+    }
+
+    @Test fun unifiedEpisodeSearchKeepsOnlyTheRequestedEpisodeInTheChosenList()=runTest {
+        val first=save("uno","""-1 type="series",Onda S02E03""","""-1 type="series",Onda S02E04""")
+        save("due","""-1 type="series",Onda S02E03""")
+        for(text in listOf("Onda S02E03","Onda 2x03")) {
+            val item=repo.videos(VideoQuery(sources=setOf(first),unified=true,text=text)).rows.single()
+            assertFalse(item.isSeries)
+            assertEquals(first,item.source)
+            assertEquals(3,item.episode)
+        }
+    }
+
     @Test fun yearWindowsIncludeTheUndatedTailAndSeparateSeriesFromEpisodeDates()=runTest {
         val source=save("uno",
             """-1 type="movie" group-title="A",1917""",
@@ -138,6 +190,9 @@ class VideoEngineTest {
         val q=VideoQuery(shelf=VideoShelf.SAVED,order=VideoOrder.CUSTOM)
         assertEquals(listOf(series.key,first.key,second.key),repo.videos(q).rows.map {it.key})
         assertEquals(first.key,repo.videos(q.copy(limit=1,offset=1)).rows.single().key)
+        val ranked=repo.videos(q.copy(unified=true)).rows.map { it.catalogRank }
+        assertTrue(ranked[0]>ranked[1] && ranked[1]>ranked[2])
+        assertEquals(listOf(50L,40L,0L),repo.videos(q.copy(unified=true,order=VideoOrder.SAVED_AT)).rows.map { it.catalogRank })
         assertEquals(listOf(second.key,series.key,first.key),repo.videos(q.copy(order=VideoOrder.SAVED_AT)).rows.map {it.key})
     }
 

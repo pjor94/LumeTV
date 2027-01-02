@@ -34,7 +34,8 @@ internal sealed interface VideoEntry {
         }
     }
 
-    data class Featured(val card: Card, val saved: Boolean, val extra: TmdbMetadata? = null) : VideoEntry {
+    data class Featured(val card: Card, val saved: Boolean, val extra: TmdbMetadata? = null)
+    data class Carousel(val slides: List<Featured>) : VideoEntry {
         override val key = "featured"
     }
     data class Shelf(val id: String, val items: List<Card>, val wide: Boolean = false) : VideoEntry {
@@ -44,8 +45,9 @@ internal sealed interface VideoEntry {
         override val key = "browse/$title"
     }
     data class Heading(val title: String, val destination: String? = null,
-                       val source: String? = null, val genre: String? = null) : VideoEntry {
-        override val key = "heading/$title"
+                       val source: String? = null, val genre: String? = null,
+                       val query: VideoQuery? = null, val rowKey: String? = null) : VideoEntry {
+        override val key = "heading/" + (rowKey ?: title)
     }
 }
 

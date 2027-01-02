@@ -83,7 +83,7 @@ object VideoMetadataInspection {
                 (it is TextView && it.text.toString()==label || it.contentDescription?.toString()?.let {d->d==label || d.startsWith("$label,") || d.startsWith("$label:")}==true)}
             if(target==null)false else {target.requestRectangleOnScreen(android.graphics.Rect(0,0,target.width,target.height),true);if(!mobile)target.requestFocus();target.performClick()}
         }}
-        click("Video");await("movie is available"){text("Orizzonte (2023)")}
+        click("Video");click("Film");await("movie is available"){text("Orizzonte (2023)")}
         verify("browsing does not start metadata requests"){searches.get()==0}
         click("Orizzonte (2023)")
         await("Italian synopsis and cast are rendered"){text("Trama italiana sintetica") && text("Anna Rossi") && text("Ada Bianchi")}

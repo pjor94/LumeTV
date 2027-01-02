@@ -22,8 +22,8 @@ android {
         applicationId = "it.lumetv.app"
         minSdk = 23
         targetSdk = 36
-        versionCode = 51
-        versionName = "0.18.0-beta.12"
+        versionCode = 53
+        versionName = "0.18.0-beta.14"
         testInstrumentationRunner = "it.lumetv.app.home.HomeInspection"
         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", "\"" + tmdbToken.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }

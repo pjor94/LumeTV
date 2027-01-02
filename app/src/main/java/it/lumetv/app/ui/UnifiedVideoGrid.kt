@@ -1,5 +1,6 @@
 package it.lumetv.app.ui
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
@@ -20,11 +21,13 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import it.lumetv.app.R
 import it.lumetv.app.data.*
 import it.lumetv.app.ui.TvStyle.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 internal class UnifiedVideoGrid(
     private val activity: ComponentActivity,
@@ -33,7 +36,9 @@ internal class UnifiedVideoGrid(
     private val artwork: VideoArtworkRepository,
     private val choose: (VideoEntry) -> Unit,
     private val save: (VideoEntry.Card) -> Unit,
-    private val need: (VideoEntry.Heading) -> Unit
+    private val need: (VideoEntry.Heading) -> Unit,
+    private val quick: (VideoEntry.Card) -> Unit = {},
+    private val play: (VideoEntry.Card) -> Unit
 ) : ListAdapter<VideoEntry, RecyclerView.ViewHolder>(object : DiffUtil.ItemCallback<VideoEntry>() {
     override fun areItemsTheSame(old: VideoEntry, new: VideoEntry) = old.key == new.key
     override fun areContentsTheSame(old: VideoEntry, new: VideoEntry) = old == new
@@ -47,6 +52,39 @@ internal class UnifiedVideoGrid(
         const val SHORTCUTS = 6
     }
 
+    private var attached: Hero? = null
+    var focusPreview: (suspend (VideoEntry.Card) -> VideoEntry.Featured?)? = null
+    private var previewJob: Job? = null
+    private val lastFocused = mutableMapOf<String, String>()
+    private fun preview(view: View, entry: VideoEntry.Card) {
+        if (mobile || !carouselActive) return
+        val hero = attached ?: return
+        val reader = focusPreview ?: return
+        previewJob?.cancel()
+        previewJob = work.launch {
+            delay(185)
+            if (hero !== attached || !view.hasFocus() || !hero.carousel.onScreen()) return@launch
+            val slide = reader(entry) ?: return@launch
+            if (hero === attached && view.hasFocus() && view.tag == "online_item_" + entry.key)
+                hero.carousel.preview(slide)
+        }
+    }
+    private var selectedKey: String? = null
+    var carouselActive = false
+        set(value) {
+            field = value
+            if (!value) previewJob?.cancel()
+            attached?.carousel?.enable(value)
+        }
+
+    fun updateCarousel() = attached?.carousel?.update()
+    fun resetCarousel() {
+        previewJob?.cancel()
+        selectedKey = null
+        lastFocused.clear()
+        positions.clear()
+    }
+
     var showYear = false
     var showDuration = false
     private val pool = RecyclerView.RecycledViewPool()
@@ -56,6 +94,10 @@ internal class UnifiedVideoGrid(
         for (i in 0 until grid.childCount) {
             (grid.getChildViewHolder(grid.getChildAt(i)) as? Shelf)?.remember()
         }
+        out.putString("carousel_key", selectedKey)
+        out.putBundle("online_focused_cards", Bundle().apply {
+            lastFocused.forEach { (key, card) -> putString(key, card) }
+        })
         out.putBundle("online_shelves", Bundle().apply {
             positions.forEach { (key, state) -> putParcelable(key, state) }
         })
@@ -63,8 +105,14 @@ internal class UnifiedVideoGrid(
 
     @Suppress("DEPRECATION")
     fun restore(saved: Bundle?) {
+        selectedKey = saved?.getString("carousel_key")
+        lastFocused.clear()
+        positions.clear()
+        saved?.getBundle("online_focused_cards")?.let { cards ->
+            cards.keySet().take(64).forEach { key -> cards.getString(key)?.let { lastFocused[key] = it } }
+        }
         val state = saved?.getBundle("online_shelves") ?: return
-        state.keySet().take(12).forEach { positions[it] = state.getParcelable(it) }
+        state.keySet().take(64).forEach { positions[it] = state.getParcelable(it) }
     }
 
     var filteredSource: String? = null
@@ -77,15 +125,26 @@ internal class UnifiedVideoGrid(
 
     override fun getItemViewType(position: Int) = when (val entry = getItem(position)) {
         is VideoEntry.Heading -> HEADING
-        is VideoEntry.Featured -> HERO
+        is VideoEntry.Carousel -> HERO
         is VideoEntry.Shelf -> SHELF
         is VideoEntry.Shortcuts -> SHORTCUTS
         is VideoEntry.Card -> if (entry.span > 1 || compact) RESUME else POSTER
     }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         if (viewType == HEADING) return Heading(LinearLayout(activity))
-        if (viewType == HERO) return Hero(UnifiedVideoHero(activity, mobile, choose, save))
-        if (viewType == SHELF) return Shelf(RecyclerView(activity))
+        if (viewType == HERO) return Hero(UnifiedVideoHero(activity, mobile, { card, autoplay ->
+            if (autoplay) play(card) else choose(card)
+        }, save))
+        if (viewType == SHELF) return Shelf(object : RecyclerView(activity) {
+            override fun onRequestFocusInDescendants(direction: Int, previouslyFocusedRect: android.graphics.Rect?): Boolean {
+                val id = (tag as? String)?.removePrefix("online_shelf_")
+                val key = lastFocused[id]
+                if (key != null && !isComputingLayout &&
+                    findViewWithTag<View>("online_item_" + key)?.requestFocus(direction, previouslyFocusedRect) == true)
+                    return true
+                return super.onRequestFocusInDescendants(direction, previouslyFocusedRect)
+            }
+        })
         if (viewType == SHORTCUTS) return Shortcuts(UnifiedVideoShortcuts(activity, mobile))
         return Poster(LinearLayout(activity), wide = viewType == RESUME)
     }
@@ -94,47 +153,58 @@ internal class UnifiedVideoGrid(
         val entry = getItem(position)
         when (holder) {
             is Poster -> holder.bind(entry as VideoEntry.Card)
-            is Heading -> holder.bind(entry as VideoEntry.Heading)
-            is Hero -> holder.bind(entry as VideoEntry.Featured)
+            is Heading -> {
+                holder.bind(entry as VideoEntry.Heading)
+                if (holder.itemView.isAttachedToWindow) notifyVisibleHeading(holder)
+            }
+            is Hero -> holder.carousel.bind((entry as VideoEntry.Carousel).slides, selectedKey)
             is Shelf -> holder.bind(entry as VideoEntry.Shelf)
             is Shortcuts -> holder.strip.bind(entry as VideoEntry.Shortcuts, choose)
         }
     }
 
     override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
-        if (holder is Heading) holder.itemView.post {
+        if (holder is Hero) {
+            attached = holder
+            holder.carousel.enable(carouselActive)
+            holder.itemView.post { holder.carousel.update() }
+        }
+        if (holder is Heading) notifyVisibleHeading(holder)
+    }
+
+    private fun notifyVisibleHeading(holder: Heading) {
+        holder.itemView.post {
             if (holder.itemView.isShown) (currentList.getOrNull(holder.bindingAdapterPosition) as? VideoEntry.Heading)?.let(need)
+        }
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        if (holder is Hero) {
+            if (attached === holder) {
+                previewJob?.cancel()
+                attached = null
+            }
+            holder.carousel.enable(false)
+            holder.carousel.preview(null)
         }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         when (holder) {
             is Poster -> holder.release()
-            is Hero -> holder.release()
+            is Hero -> holder.carousel.release()
             is Shelf -> holder.release()
         }
     }
 
     private class Shortcuts(val strip: UnifiedVideoShortcuts) : RecyclerView.ViewHolder(strip)
 
-    private inner class Hero(private val hero: UnifiedVideoHero) : RecyclerView.ViewHolder(hero) {
-        private var job: Job? = null
-        private var previous: VideoEntry.Featured? = null
-        fun bind(entry: VideoEntry.Featured) {
-            hero.bind(entry)
-            val old = previous
-            previous = entry
-            if (old != null && old.card.key == entry.card.key && old.card.online == entry.card.online &&
-                old.extra == entry.extra) return
-            job?.cancel()
-            hero.clearImage()
-            job = work.launch { entry.card.artwork(activity, artwork, true, entry.extra, hero::display) }
-        }
-        fun release() {
-            previous = null
-            job?.cancel()
-            hero.clearImage()
-        }
+    private inner class Hero(hero: UnifiedVideoHero) : RecyclerView.ViewHolder(hero) {
+        val carousel = VideoCarousel(hero, work, load = { slide ->
+            var ready: Bitmap? = null
+            slide.card.artwork(activity, artwork, true, slide.extra) { ready = it }
+            ready
+        }, selected = { selectedKey = it })
     }
 
     /** Each shelf binds only its visible covers. Preserve horizontal position as rows are recycled. */
@@ -147,6 +217,7 @@ internal class UnifiedVideoGrid(
             row.itemAnimator = null
             row.clipToPadding = false
             row.setRecycledViewPool(pool)
+            row.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             row.setPadding(0, activity.dp(3), activity.dp(8), activity.dp(4))
         }
         fun bind(entry: VideoEntry.Shelf) {
@@ -155,7 +226,7 @@ internal class UnifiedVideoGrid(
                 release()
                 key = entry.key
                 row.tag = "online_shelf_" + entry.id
-                val posters = Posters(wide)
+                val posters = Posters(wide, entry.id)
                 posters.submitList(entry.items)
                 row.adapter = posters
                 val position = positions[entry.key]
@@ -164,7 +235,10 @@ internal class UnifiedVideoGrid(
             } else (row.adapter as Posters).submitList(entry.items)
         }
         fun remember() {
-            key?.let { positions[it] = manager.onSaveInstanceState() }
+            key?.let {
+                positions[it] = manager.onSaveInstanceState()
+                if (positions.size > 64) positions.remove(positions.keys.first())
+            }
         }
         fun release() {
             remember()
@@ -173,7 +247,7 @@ internal class UnifiedVideoGrid(
         }
     }
 
-    private inner class Posters(val wide: Boolean) :
+    private inner class Posters(val wide: Boolean, val shelfId: String) :
         ListAdapter<VideoEntry.Card, Poster>(object : DiffUtil.ItemCallback<VideoEntry.Card>() {
             override fun areItemsTheSame(old: VideoEntry.Card, new: VideoEntry.Card) = old.key == new.key
             override fun areContentsTheSame(old: VideoEntry.Card, new: VideoEntry.Card) = old == new
@@ -188,13 +262,23 @@ internal class UnifiedVideoGrid(
                 mobile -> (width / 3).coerceIn(116, 144)
                 else -> (width / 7).coerceIn(130, 180)
             })
-            holder.bind(getItem(position))
+            holder.bind(getItem(position), shelfId)
         }
         override fun onViewRecycled(holder: Poster) = holder.release()
     }
 
     private inner class Heading(private val row: LinearLayout) : RecyclerView.ViewHolder(row) {
         private val name = TvStyle.text(activity, "", if (mobile) 18f else 20f, bold = true)
+        private fun cards(): VideoEntry.Shelf? {
+            val position = bindingAdapterPosition
+            if (position == RecyclerView.NO_POSITION) return null
+            return currentList.getOrNull(position + 1) as? VideoEntry.Shelf
+        }
+        private val actions = CatalogPanelStyle.button(activity, mobile, "Opzioni") {
+            val shelf = cards()
+            val selected = shelf?.let { row -> row.items.find { it.key == lastFocused[row.id] } ?: row.items.firstOrNull() }
+            if (selected != null) quick(selected)
+        }
         private val more = CatalogPanelStyle.button(activity, mobile, "Vedi tutti  ›") {
             currentList.getOrNull(bindingAdapterPosition)?.let(choose)
         }
@@ -206,13 +290,20 @@ internal class UnifiedVideoGrid(
             name.ellipsize = TextUtils.TruncateAt.END
             androidx.core.view.ViewCompat.setAccessibilityHeading(name, true)
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(actions, LinearLayout.LayoutParams(-2, -1))
             row.addView(more, LinearLayout.LayoutParams(-2, -1))
         }
         fun bind(entry: VideoEntry.Heading) {
             name.text = entry.title
-            more.visibility = if (entry.destination != null) View.VISIBLE else View.GONE
+            val id = entry.destination ?: entry.rowKey
+            actions.visibility = if (!mobile && (entry.destination == "CONTINUE" ||
+                entry.query?.shelf in listOf(VideoShelf.NEXT, VideoShelf.CONTINUE)) && cards()?.wide == true)
+                View.VISIBLE else View.GONE
+            actions.tag = "video_options_" + id
+            actions.contentDescription = "Opzioni · " + entry.title
+            more.visibility = if (entry.destination != null || entry.query != null) View.VISIBLE else View.GONE
             more.contentDescription = "Vedi tutti · " + entry.title
-            more.tag = "video_more_" + entry.destination
+            more.tag = "video_more_" + id
         }
     }
 
@@ -238,6 +329,22 @@ internal class UnifiedVideoGrid(
         private val track = View(activity).apply {
             background = TvStyle.rounded(if (wide) 0xff434b58.toInt() else 0xB9000000.toInt(), activity.dp(2).toFloat())
             foreground = bar
+        }
+        private var item: VideoEntry.Card? = null
+        private var shelf: String? = null
+        private val options = if (!mobile) null else TvVideoStyle.action(activity, "", R.drawable.ic_mobile_more) {
+            item?.takeIf { bindingAdapterPosition != RecyclerView.NO_POSITION }?.let(quick)
+        }.apply {
+            tag = "video_card_options"
+            isFocusable = false
+            background = TvStyle.rounded(0xBE111923.toInt(), activity.dp(20).toFloat())
+        }
+        private val direct = if (!mobile) null else TvVideoStyle.action(activity, "", R.drawable.ic_tv_video_play, primary = true) {
+            item?.takeIf { bindingAdapterPosition != RecyclerView.NO_POSITION }?.let(play)
+        }.apply {
+            tag = "video_card_play"
+            isFocusable = false
+            setPadding(0, 0, 0, 0)
         }
         private var job: Job? = null
         private var fullSource = ""
@@ -269,11 +376,25 @@ internal class UnifiedVideoGrid(
                 if (r - l != oldR - oldL) showSource()
             }
             if (time != null) resumeLayout(gap, time) else posterLayout(gap)
+            if (options != null) {
+                if (wide) card.addView(options, LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)))
+                else cover.addView(options, FrameLayout.LayoutParams(activity.dp(44), activity.dp(44), Gravity.TOP or Gravity.END))
+            }
+            if (direct != null) cover.addView(direct, FrameLayout.LayoutParams(activity.dp(48), activity.dp(48), Gravity.CENTER))
+            card.setOnLongClickListener {
+                val entry = item
+                if (entry == null || bindingAdapterPosition == RecyclerView.NO_POSITION) false
+                else { quick(entry); true }
+            }
             card.setOnFocusChangeListener { _, focused ->
                 if (!wide) cover.foreground = if (focused)
                     TvStyle.rounded(Color.TRANSPARENT, radius, TvStyle.white, activity.dp(3)) else null
                 label.setTextColor(if (focused) TvStyle.accent else TvStyle.white)
                 TvStyle.focusMotion(card, focused, if (wide) 1.015f else 1.035f)
+                if (focused) item?.let { entry ->
+                    shelf?.let { lastFocused[it] = entry.key }
+                    preview(card, entry)
+                }
             }
         }
 
@@ -327,51 +448,71 @@ internal class UnifiedVideoGrid(
 
         private fun resumeLabel(entry: VideoEntry.Card): String {
             val point = entry.point
-            val local = if (point == null) entry.personal.firstOrNull { it.resume > 0 } else null
+            val local = if (point == null) entry.personal.firstOrNull() else null
             val season = point?.seasonNumber ?: local?.season
             val episode = point?.episodeNumber ?: local?.episode
             val elapsed = point?.positionMs ?: local?.resume ?: 0L
             val number = if (season != null && episode != null) "S$season E$episode" else null
+            val duration = point?.durationMs ?: local?.watchedDuration?.takeIf { it > 0 } ?: local?.duration ?: 0L
+            val remaining = videoRemaining(elapsed, duration)
             return when {
                 elapsed <= 0 -> number ?: "Continua la serie"
-                number != null -> "$number · ${videoTime(elapsed)}"
-                else -> "Riprendi da ${videoTime(elapsed)}"
+                number != null -> "$number · " + (remaining ?: videoTime(elapsed))
+                else -> remaining ?: "Riprendi da ${videoTime(elapsed)}"
             }
         }
 
         fun release() {
+            item = null
             job?.cancel()
             job = null
             image.setImageDrawable(null)
         }
 
-        fun bind(entry: VideoEntry.Card) {
+        fun bind(entry: VideoEntry.Card, shelfId: String? = null) {
             release()
-            val name = entry.name
+            item = entry
+            shelf = shelfId
+            val local = entry.personal.firstOrNull()
+            val name = if (entry.online == null && local != null) local.episodeHeading() else entry.name
             fullSource = entry.sources
             sourceCount = entry.online?.sources.orEmpty().size + entry.personal.distinctBy { it.source }.size
-            val resume = if ((wide || entry.continuing) && (entry.point != null || entry.personal.any { it.resume > 0 }))
-                resumeLabel(entry) else null
-            track.visibility = if (entry.progress > 0) View.VISIBLE else View.GONE
-            bar.level = (entry.progress * 10_000).toInt()
+            val playable = entry.continuing || entry.point != null || local?.resume?.let { it > 0 } == true
+            val resume = if (playable) resumeLabel(entry) else null
+            val completed = local?.completed == true && !local.isSeries && entry.online == null
+            track.visibility = if (entry.progress > 0 || completed) View.VISIBLE else View.GONE
+            bar.level = if (completed) 10_000 else (entry.progress * 10_000).toInt()
             job = work.launch { entry.artwork(activity, artwork, false, display = image::setImageBitmap) }
-            card.setOnClickListener { if (bindingAdapterPosition != RecyclerView.NO_POSITION) choose(entry) }
+            val directPlay = !mobile && entry.continuing && (entry.point != null ||
+                entry.online == null && entry.personal.size == 1 && local?.isSeries == false)
+            card.setOnClickListener {
+                if (bindingAdapterPosition != RecyclerView.NO_POSITION) {
+                    if (directPlay) play(entry) else choose(entry)
+                }
+            }
+            val verb = if (entry.point != null || (local?.resume ?: 0) > 0) "Riprendi" else "Guarda"
+            options?.contentDescription = "Opzioni, $name"
+            direct?.visibility = if (playable) View.VISIBLE else View.GONE
+            direct?.contentDescription = "$verb, $name"
             card.tag = "online_item_" + entry.key
             // Keep the source in the spoken label even when the filter already names it.
             provider.visibility = if (sourceCount == 1 && fullSource == filteredSource) View.GONE else View.VISIBLE
-            card.contentDescription = "$name, $fullSource"
+            card.contentDescription = if (directPlay) "$verb, $name, $fullSource" else "$name, $fullSource"
             val year = entry.online?.catalogYear ?: entry.personal.firstOrNull()?.year
             val duration = entry.online?.catalogDuration?.takeIf { it > 0 }
                 ?: entry.personal.firstOrNull { it.duration > 0 }?.duration
             val detail = if (wide) "" else listOfNotNull(year?.takeIf { showYear },
-                duration?.takeIf { showDuration }?.let { if (it < 60_000L) "<1 min" else "${it / 60_000} min" }).joinToString(" · ")
+                duration?.takeIf { showDuration }?.let { if (it < 60_000L) "<1 min" else "${it / 60_000} min" },
+                if (completed) "Visto" else null, local?.posterBadge() ?: entry.online?.facts?.score?.let {
+                    if (it > 0) "★ " + it.videoScore() else null
+                }).joinToString(" · ")
             facts.visibility = if (detail.isEmpty()) View.GONE else View.VISIBLE
             facts.text = detail
             androidx.core.view.ViewCompat.setStateDescription(card, resume ?: detail.takeIf { it.isNotEmpty() })
             label.text = name
             showSource()
             time?.apply {
-                text = resume ?: year?.toString()
+                text = resume ?: if (completed) "Visto" else year?.toString()
                 visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
             }
             lettering.text = if (wide) name.take(1).uppercase() else name

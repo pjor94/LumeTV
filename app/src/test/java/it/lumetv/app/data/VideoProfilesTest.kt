@@ -206,6 +206,45 @@ class VideoProfilesTest {
         assertEquals(setOf("legacy"),prefs.getStringSet("favorites",null))
     }
 
+    @Test fun `selected sources never expand a child profile into a namesake category`()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val first=repo.prepareFile(input).use {repo.save("Prima",it)}
+        val other=repo.prepareFile(input).use {repo.save("Seconda",it)}
+        val q=VideoQuery(unified=true, sources=setOf(first,other))
+        assertEquals(4,repo.videos(q).total)
+        profiles.setPin("4981")
+        val restricted=profiles.save("Piccoli",true,mapOf(other to setOf("Famiglia")))
+        assertTrue(profiles.select(restricted.id))
+        assertEquals(other,repo.videos(q).rows.single().source)
+        assertTrue(repo.videoPreview(q.copy(sources=setOf(first))).rows.isEmpty())
+        assertTrue(repo.videoCategories(q.copy(sources=setOf(first))).isEmpty())
+        assertEquals(listOf("Famiglia"),repo.videoCategories(q).map { it.name })
+        assertTrue(profiles.select(VideoProfiles.DEFAULT,"4981"))
+        assertEquals(4,repo.videos(q).total)
+    }
+
+    @Test fun `v1 sync sends only rules that can be represented without widening the source scope`()=runBlocking {
+        val repo=PersonalPlaylistRepository(app)
+        val first=repo.prepareFile(input).use {repo.save("Telefono",it)}
+        val other=repo.prepareFile(input).use {repo.save("Seconda",it)}
+        val chosen=VideoQuery(unified=true,sources=setOf(first),services=setOf(VideoRules.personalKey(first)))
+        VideoRules.save(profiles.prefs,listOf(
+            VideoRule("Una",chosen),
+            VideoRule("Due",chosen.copy(sources=setOf(first,other),services=setOf(VideoRules.personalKey(first),VideoRules.personalKey(other)))),
+            VideoRule("Tutto",VideoQuery(unified=true)),
+            VideoRule("Mista",chosen.copy(services=setOf(VideoRules.personalKey(first),"PLUTO"))),
+            VideoRule("Tutte le liste",VideoQuery(unified=true,services=setOf(VideoRules.PERSONAL)))))
+        val bytes=VideoSyncData(app,profiles.active.value,repo).export()
+        val packet=bytes.toString(Charsets.UTF_8)
+        assertFalse(first in packet || other in packet)
+        val rules=org.json.JSONObject(packet).getJSONArray("collections")
+        assertEquals(2,rules.length())
+        assertEquals("Una",rules.getJSONObject(0).getString("name"))
+        assertTrue(rules.getJSONObject(0).has("source"))
+        assertEquals("Tutte le liste",rules.getJSONObject(1).getString("name"))
+        assertFalse(rules.getJSONObject(1).has("source"))
+    }
+
     @Test fun `sync maps exact matching copies and excludes credentials PIN searches and live favorites`()=runBlocking {
         val repo=PersonalPlaylistRepository(app)
         val origin=repo.prepareFile(input).use {repo.save("Telefono",it)}

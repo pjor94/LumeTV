@@ -37,6 +37,27 @@ class OrderedVideoPagesTest {
         assertEquals((1..199).filter { it <= 140 || it % 2 == 1 }, cards.map { it.name.drop(1).toInt() })
     }
 
+    @Test fun extendedOrderingKeepsDatesAndRatingsComparableAcrossPageBoundaries() = runBlocking {
+        for (order in listOf(VideoOrder.RATING, VideoOrder.POPULARITY, VideoOrder.LAST_WATCHED, VideoOrder.SAVED_AT)) {
+            val point = RakutenProgress.Entry("film",8_000L,20_000L,60L)
+            val remote = listOf(service("Online").copy(catalogRating=6.0,catalogPopularity=60.0,
+                catalogSavedAt=60L,catalogProgress=point),service("Senza dati"))
+            val local = listOf(local("Alto").copy(rating=7.0,popularity=70.0,catalogRank=70L),
+                local("Basso").copy(rating=5.0,popularity=50.0,catalogRank=50L))
+            var cursor = OrderedVideoPages(order, remote, { offset, size ->
+                VideoPage(local.drop(offset).take(size),local.size)
+            })
+            val cards = mutableListOf<VideoEntry.Card>()
+            while (cursor.moreLocal || cursor.moreRemote) {
+                val next = cursor.next(1)
+                cards += next.cards
+                cursor = next.cursor
+            }
+            assertEquals(order.name,listOf("Alto","Online","Basso","Senza dati"),cards.map { it.name })
+            assertEquals(point,cards[1].point)
+        }
+    }
+
     @Test fun knownValuesFromBothSourcesPrecedeMissingValuesInBothDirections() = runBlocking {
         for (order in listOf(VideoOrder.YEAR_ASC, VideoOrder.YEAR_DESC, VideoOrder.DURATION_ASC, VideoOrder.DURATION_DESC)) {
             val online = listOf(service("S", 2005, 550), service("X"))

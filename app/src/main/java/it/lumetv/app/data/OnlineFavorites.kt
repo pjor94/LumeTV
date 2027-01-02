@@ -41,9 +41,11 @@ internal object OnlineFavorites {
         }
     }
 
-    fun list(context: Context): List<OnlineTitle> {
+    fun list(context: Context, services: Set<OnlineSource>? = null): List<OnlineTitle> {
         val profiles = VideoProfiles.get(context)
-        val enabled = OnlineSettings.get(context).enabled.value
+        val settings = OnlineSettings.get(context)
+        val enabled = settings.enabled.value.filter { (services == null || it in services) && settings.active(it) }
+        val visit = profiles.selection
         val stored = synchronized(profiles) {
             if (profiles.active.value.kids) return emptyList()
             profiles.prefs.all
@@ -64,13 +66,15 @@ internal object OnlineFavorites {
                         nativeIds = sources.mapNotNull { source ->
                             json.optJSONObject("refs")?.optString(source.name)?.takeIf(::validVodId)?.let { source to it }
                         }.toMap(),
-                        officialUrl = json.optString("page").takeIf { it.isNotBlank() }
+                        officialUrl = json.optString("page").takeIf { it.isNotBlank() },
+                        catalogSavedAt = if (services == null) null else json.optLong("savedAt").takeIf { it > 0 }
                     )
                     require(item.validEntry() && key == PREFIX + item.key)
                     json.getLong("order") to item
                 }.getOrNull()
             }
         }.sortedByDescending { it.first }.map { it.second }
+            .takeIf { visit == profiles.selection && enabled.all(settings::active) }.orEmpty()
     }
 
     fun contains(context: Context, item: OnlineTitle): Boolean {
@@ -94,7 +98,7 @@ internal object OnlineFavorites {
             val editor = prefs.edit()
             val updated = if (existing.isEmpty()) {
                 val order = prefs.getLong(SEQUENCE, 0) + 1
-                val value = JSONObject().put("order", order).put("id", item.id).put("type", item.type.name)
+                val value = JSONObject().put("order", order).put("savedAt", System.currentTimeMillis()).put("id", item.id).put("type", item.type.name)
                     .put("title", item.title).put("year", item.year).put("page", item.officialUrl)
                     .put("refs", JSONObject(item.nativeIds.mapKeys { it.key.name }))
                     .put("poster", item.posterPath.substringBefore('?')).put("backdrop", item.backdropPath.substringBefore('?'))

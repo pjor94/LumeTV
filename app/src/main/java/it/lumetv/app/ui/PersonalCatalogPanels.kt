@@ -29,6 +29,8 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
         })
     }
     private var video:VideoCatalogPanel?=null
+    fun videoSourcesForRetry(source: String): Set<String> =
+        video?.allowedLists()?.takeIf {source in it} ?: setOf(source)
     private var pendingVideo:android.os.Bundle?=null
     private var lastVideo:android.os.Bundle?=null
     fun library(repository:PersonalPlaylistRepository,logos:it.lumetv.app.data.ChannelLogoRepository,

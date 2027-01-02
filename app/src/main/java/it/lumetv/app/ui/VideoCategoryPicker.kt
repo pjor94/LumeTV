@@ -37,7 +37,7 @@ internal class VideoCategoryPicker(
 ) {
     private val title = if (genres) "Generi" else "Categorie della lista"
     private val current = if (genres) query.genre else query.group
-    private val sources = repository.state.value.filter { it.id in repository.videoSources.value }
+    private val sources = repository.state.value.filter { it.id in repository.videoSources.value && query.sources?.contains(it.id)!=false }
     private val panel = CatalogPanelStyle.column(activity, mobile, title) { host.back() }
     private val results = TvStyle.text(activity, "Carico…", 14f, TvStyle.muted).apply {
         minimumHeight = activity.dp(32)

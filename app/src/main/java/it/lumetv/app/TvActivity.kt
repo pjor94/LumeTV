@@ -2123,7 +2123,8 @@ class TvActivity : ComponentActivity() {
     private fun otherVideoVersion() {
         val failed=tvPlayer.snapshot
         val video=failed.channel?.takeIf {it.isVod && failed.error!=null} ?: return
-        it.lumetv.app.ui.VideoVersions(this,lifecycleScope,repository.personal,false) {alternative->
+        it.lumetv.app.ui.VideoVersions(this,lifecycleScope,repository.personal,false,
+            catalogPanels.videoSourcesForRetry(video.sourceId)) {alternative->
             lifecycleScope.launch {
                 val channel=repository.personal.channel(alternative.id,alternative.source)
                 if(channel!=null && tvPlayer.snapshot.channel?.id==video.id && tvPlayer.snapshot.error!=null)
@@ -2287,9 +2288,9 @@ class TvActivity : ComponentActivity() {
             if (activeSessionSeen) {
                 activeSessionSeen = false
                 if (showingOptions) { updatePreview(); focusOptions() } else {
-                    val online = current?.isOnlineVod == true
+                    val videoWasPlaying = current?.isVod == true
                     showCatalog()
-                    if (online) catalogPanels.resume()
+                    if (videoWasPlaying) catalogPanels.resume()
                 }
             }
             else if (::previewColumn.isInitialized) updatePreview()

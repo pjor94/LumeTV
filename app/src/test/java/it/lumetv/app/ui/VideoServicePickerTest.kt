@@ -4,6 +4,8 @@ import android.app.Dialog
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.descendants
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
@@ -161,6 +163,62 @@ class VideoServicePickerTest {
         menu.close()
     }
 
+    @Test fun tvSelectsSpecificListsAcrossPagesWithoutLosingUnavailableOnes() {
+        val menu = VideoMenu(activity, false, activity.lifecycleScope)
+        val options = linkedMapOf("PLUTO" to "Pluto TV", VideoRules.PERSONAL to "Le mie liste")
+        val names = (1..52).associate { "id$it" to if (it <= 2) "Cinema" else "Lista $it" }
+        val applied = mutableListOf<Set<String>?>()
+        fun open(current: Set<String>?): Dialog {
+            menu.services(options, current, lists = names, manage = {}) { applied += it }
+            return latest()
+        }
+        fun Dialog.children(): Dialog {
+            assertTrue(window!!.decorView.findViewWithTag<View>("video_service_lists").performClick())
+            return latest()
+        }
+        fun Dialog.accept() {
+            assertTrue(window!!.decorView.findViewWithTag<View>("video_lists_apply").performClick())
+        }
+        val selected = setOf("PLUTO", "personal:id1", "personal:missing")
+        open(selected).run {
+            assertFalse(box("all").isChecked)
+            assertFalse(box("personal").isChecked)
+            children().run {
+                assertEquals("Cinema · 1", box("personal:id1").text.toString())
+                assertEquals("Cinema · 2", box("personal:id2").text.toString())
+                assertTrue(box("personal:id1").isChecked)
+                toggle("personal:id2")
+                val next = (window!!.decorView as ViewGroup).descendants.filterIsInstance<TextView>()
+                    .single { it.text.toString() == "Altre liste · 50 di 53" }
+                assertTrue(next.performClick())
+                assertTrue(box("personal:missing").isChecked)
+                toggle("personal:id52")
+                val query = window!!.decorView.findViewWithTag<EditText>("video_lists_search")
+                query.setText("cinema")
+                assertTrue(box("personal:id2").isChecked)
+                accept()
+            }
+            assertTrue(applied.isEmpty())
+            applySelection()
+        }
+        assertEquals(selected + setOf("personal:id2", "personal:id52"), applied.single())
+        open(applied.single()).run {
+            children().run {
+                toggle("personal:id1")
+                cancel()
+            }
+            applySelection()
+        }
+        assertEquals(applied.first(), applied.last())
+        open(applied.last()).run {
+            toggle("personal")
+            assertFalse(box("all").isChecked)
+            applySelection()
+        }
+        assertEquals(options.keys, applied.last())
+        menu.close()
+    }
+
     @Test fun tvSearchAndInfiniteScrollUseOnlyTheAppliedServices() {
         val settings = OnlineSettings.get(activity)
         val enabled = settings.enabled.value
@@ -201,6 +259,9 @@ class VideoServicePickerTest {
         assertTrue(cards.none { it.personal.isNotEmpty() })
         panel.close()
         mount(mobile = true)
+        // A persistent source filter still lands on the unified home. Use Film for exact page counts.
+        awaitVideoUi { adapter.currentList.firstOrNull() is VideoEntry.Carousel }
+        panel.view.findViewWithTag<View>("online_tab_MOVIE").performClick()
         awaitVideoUi { button.text.toString() == "Servizi (2)" && cards.size == 48 }
         picker().run {
             assertTrue(pair.all { box(it.name).isChecked })
@@ -219,6 +280,7 @@ class VideoServicePickerTest {
         val next = profiles.save("Ospite", kids = false)
         runBlocking { assertTrue(profiles.select(next.id)) }
         mount(mobile = true)
+        panel.view.findViewWithTag<View>("online_tab_MOVIE").performClick()
         picker().run {
             assertTrue(box("all").isChecked)
             toggle("all")
@@ -229,17 +291,59 @@ class VideoServicePickerTest {
         // Even a saved screen from another profile must not override this profile's preferences.
         panel.close()
         mount(mobile = true, saved = state)
+        panel.view.findViewWithTag<View>("online_tab_MOVIE").performClick()
         awaitVideoUi { cards.singleOrNull()?.online?.sources == setOf(OnlineSource.RAKUTEN) }
         val draft = picker()
         draft.toggle("NEXO")
         runBlocking { assertTrue(profiles.select(VideoProfiles.DEFAULT)) }
-        awaitVideoUi { !draft.isShowing && cards.size == 49 && cards.any { it.personal.isNotEmpty() } }
+        awaitVideoUi { !draft.isShowing }
+        panel.view.findViewWithTag<View>("online_tab_MOVIE").performClick()
+        awaitVideoUi { cards.size == 49 && cards.any { it.personal.isNotEmpty() } }
         picker().run {
             assertTrue(box("personal").isChecked)
             assertTrue(pair.all { box(it.name).isChecked })
             assertFalse(box("RAKUTEN").isChecked)
             cancel()
         }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h720dp-port")
+    fun phoneManualListSelectionSurvivesRenameTemporaryDisableAndANewImport() {
+        val prefs = VideoProfiles.get(activity).prefs
+        fun save(id: Int) = runBlocking {
+            val text = "#EXTM3U\n#EXTINF:-1 type=\"movie\" year=\"2024\",Film $id\nhttps://example.invalid/$id.mp4"
+            library.prepareFile(text.toByteArray()).use { library.save("Cinema $id", it) }
+        }
+        val a = save(1)
+        val b = save(2)
+        val c = save(3)
+        VideoRules.setServices(prefs, setOf(VideoRules.PERSONAL))
+        mount(mobile = true, saved = Bundle().apply { putString("online_tab", "MOVIE") })
+        awaitVideoUi { cards.size == 3 }
+        picker().run {
+            assertTrue(box("personal").isChecked)
+            window!!.decorView.findViewWithTag<View>("video_service_lists").performClick()
+            latest().run {
+                toggle(VideoRules.personalKey(b))
+                window!!.decorView.findViewWithTag<View>("video_lists_apply").performClick()
+            }
+            applySelection()
+        }
+        fun visible() = cards.flatMap { it.personal }.mapTo(hashSetOf()) { it.source }
+        val scoped = setOf(VideoRules.personalKey(a), VideoRules.personalKey(c))
+        awaitVideoUi { visible() == setOf(a, c) }
+        assertEquals(scoped, VideoRules.services(prefs))
+        runBlocking {
+            library.rename(a, "Rinominata")
+            library.setEnabled(c, false)
+        }
+        save(4)
+        awaitVideoUi { visible() == setOf(a) }
+        assertTrue(button.contentDescription.toString().contains("Rinominata"))
+        assertEquals(scoped, VideoRules.services(prefs))
+        runBlocking { library.setEnabled(c, true) }
+        awaitVideoUi { visible() == setOf(a, c) }
+        assertTrue(reads.isEmpty())
     }
 
     @Test fun anUnavailableSelectionNeverSilentlyExpandsToAllServices() {

@@ -49,7 +49,10 @@ internal class OrderedVideoPages(
                 else -> compare(local, service).let { it < 0 || it == 0 && personalFirst }
             }
             if (takeLocal) cards.add(VideoEntry.Card(personal = listOf(rows[at++])))
-            else cards.add(VideoEntry.Card(online = online[remote++]))
+            else {
+                val item = online[remote++]
+                cards.add(VideoEntry.Card(online = item, point = item.catalogProgress))
+            }
             personalFirst = !takeLocal
         }
         return Batch(cards, OrderedVideoPages(order, online, reader, remote, offset, rows.drop(at), personalFirst), failed)
@@ -63,7 +66,13 @@ internal class OrderedVideoPages(
         VideoOrder.DURATION_ASC, VideoOrder.DURATION_DESC ->
             knownFirst(local.duration.takeIf { it > 0 }, service.catalogDuration.takeIf { it > 0 },
                 order == VideoOrder.DURATION_DESC)
-        else -> 0 // Retain provider ranking and alternate sources for a filter without an explicit order.
+        VideoOrder.RATING -> knownFirst(local.rating, service.catalogRating, true)
+        VideoOrder.POPULARITY -> knownFirst(local.popularity, service.catalogPopularity, true)
+        VideoOrder.SAVED_AT -> knownFirst(local.catalogRank.takeIf { it > 0 }, service.catalogSavedAt, true)
+        VideoOrder.LAST_WATCHED -> knownFirst(local.catalogRank.takeIf { it > 0 }, service.catalogProgress?.timestamp, true)
+        // The service index has neither a genuine date of import nor a personal playlist rank.
+        VideoOrder.ADDED, VideoOrder.CUSTOM -> knownFirst(local.catalogRank.takeIf { it > 0 }, null, true)
+        VideoOrder.PLAYLIST -> 0
     }
 
     private fun <T : Comparable<T>> knownFirst(a: T?, b: T?, descending: Boolean): Int = when {

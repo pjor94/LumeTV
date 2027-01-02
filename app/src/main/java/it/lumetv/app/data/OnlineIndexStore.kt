@@ -274,24 +274,51 @@ internal class OnlineIndexStore(context: Context, private val now: () -> Long = 
         }
     }
 
+    /** Sample the entire shelf, not just its first page. Each small block contributes one
+     * position, cycling daily even in a catalogue whose rows alternate films and series. */
+    fun highlightCandidates(source: OnlineSource, rotation: Long, checkActive: () -> Unit): List<NativeTitle> =
+        cached(emptyList()) {
+            val count = stamp(source)?.count ?: return@cached emptyList()
+            val limit = 192
+            val step = maxOf(1, (count + limit - 1) / limit)
+            val offset = rotation.mod(step.toLong())
+            val sample = if (step == 1) "" else
+                " AND position % $step = (position / $step + $offset) % $step"
+            val sql = "SELECT $NATIVE_COLUMNS FROM titles WHERE source=? AND shelf='' AND expires>?$sample " +
+                "ORDER BY position LIMIT $limit"
+            val rows = readableDatabase.rawQuery(sql, arrayOf(source.name, now().toString())).use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        checkActive()
+                        add(c.native())
+                    }
+                }
+            }
+            // All sampled positions may have expired while other titles are still valid.
+            if (rows.isEmpty() && step > 1) page(source, null, "", 1)?.items.orEmpty() else rows
+        }
+
     /** One narrow read per explicit filter/order, independent of the number of grid pages. */
     fun editions(sources: Set<OnlineSource>, type: VodMediaType?, collection: VodCollection?,
-                 query: VideoQuery, checkActive: () -> Unit): List<OnlineEdition> = cached(emptyList()) {
+                 query: VideoQuery, withLanguages: Boolean = false, checkActive: () -> Unit): List<OnlineEdition> = cached(emptyList()) {
         if (sources.isEmpty()) return emptyList()
         val args = mutableListOf(collection?.name.orEmpty(), now().toString())
         val kind = if (type == null) "" else " AND kind=?".also { args.add(type.name) }
         sources.forEach { args.add(it.name) }
         val search = if (query.text.isBlank() && query.person.isNullOrBlank()) "NULL" else "search_key"
+        // Keep ordinary reads on the small projection. Extended attributes already exist in
+        // the v2 cache, so upgrading an offline installation requires no index rebuild.
+        val extra = if (withLanguages || query.language != null || query.minRating != null ||
+            query.order == VideoOrder.RATING) "facts" else "NULL"
         readableDatabase.rawQuery("""SELECT source,native_id,kind,title,year,poster,seconds,start_year,
-            genres,fingerprint,$search FROM titles
+            genres,fingerprint,$search,$extra FROM titles
             WHERE shelf=? AND expires>?$kind AND source IN (${placeholders(sources.size)})
             ORDER BY position,source""", args.toTypedArray()).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     if (size % 128 == 0) checkActive()
                     val source = OnlineSource.valueOf(c.getString(0))
-                    val facts = NativeFacts(seconds = c.getInt(6).takeIf { it > 0 },
-                        startYear = c.getInt(7).takeIf { it > 0 })
+                    val facts = decode(c.getString(11), c.getInt(6).takeIf { it > 0 }, c.getInt(7).takeIf { it > 0 })
                     val labels = c.getString(8)
                     val genres = if (labels.isEmpty()) emptyList() else labels.split(SEPARATOR)
                     val title = OnlineTitle(0, VodMediaType.valueOf(c.getString(2)), c.getString(3),

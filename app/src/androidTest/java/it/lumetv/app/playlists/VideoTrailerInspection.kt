@@ -22,7 +22,6 @@ import it.lumetv.app.TvActivity
 import it.lumetv.app.data.*
 import it.lumetv.app.ui.OnDemandControls
 import it.lumetv.app.ui.TrailerPlayerDialog
-import it.lumetv.app.ui.VideoPosterAdapter
 import it.lumetv.core.*
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -124,10 +123,9 @@ object VideoTrailerInspection {
             click("Video");click("Film")
             await("the movie grid opens the exact trailer fixture"){main {
                 val grid=all().filterIsInstance<RecyclerView>().singleOrNull {
-                    it.tag=="video_grid_results" && it.isShown && it.hasWindowFocus()
+                    it.tag=="online_grid" && it.isShown && it.hasWindowFocus()
                 } ?: return@main false
-                val adapter=grid.adapter as? VideoPosterAdapter ?: return@main false
-                val position=adapter.catalog?.indexOf {it.key==movie.key} ?: return@main false
+                val position=grid.videoEntries().indices.firstOrNull { grid.personalVideoAt(it)?.key==movie.key } ?: return@main false
                 val poster=grid.findViewHolderForAdapterPosition(position)?.itemView
                 if(poster==null){grid.scrollToPosition(position);return@main false}
                 if(!poster.isShown || !poster.isEnabled || !poster.isClickable)return@main false

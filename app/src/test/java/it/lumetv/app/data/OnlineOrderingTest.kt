@@ -56,6 +56,74 @@ class OnlineOrderingTest {
 
     @After fun close() { store.close(); metadata.close() }
 
+    @Test fun extendedFiltersUseOnlyEligibleEditionsAndNeverInventUnknownScoresLanguageOrWatchState() = runBlocking {
+        val italian = film.copy(facts = NativeFacts(score = 6.0, scoreSource = "IMDb", languages = listOf("it")))
+        val english = film.copy(id = "alt", facts = NativeFacts(score = 8.0, scoreSource = "IMDb", languages = listOf("en")))
+        val unknown = film.copy(id = "blank", title = "Senza voto")
+        val middle = film.copy(id = "other", title = "Secondo", facts = NativeFacts(score = 7.0, scoreSource = "IMDb"))
+        assertTrue(store.publish(pluto, null, listOf(unknown, italian, middle), true))
+        assertTrue(store.publish(nexo, null, listOf(english), true))
+        assertEquals(listOf(8.0,7.0,null), ordered(VideoQuery(order = VideoOrder.RATING)).map { it.catalogRating })
+        assertEquals(listOf("en","it"), catalog.languages(sources, VideoQuery(language = "it"), metadata))
+        assertEquals(listOf("en"), catalog.languages(sources, VideoQuery(minRating = 7.0), metadata))
+        assertTrue(ordered(VideoQuery(language = "it", minRating = 7.0)).isEmpty())
+        assertEquals(mapOf(nexo to "alt"), ordered(VideoQuery(minRating = 8.0)).single().nativeIds)
+        assertTrue(ordered(VideoQuery(language = "it", quality = "4K")).isEmpty())
+        assertTrue(ordered(VideoQuery(watchState = VideoWatchState.UNWATCHED)).isEmpty())
+        assertTrue(ordered(VideoQuery(group = "Famiglia")).isEmpty())
+        assertTrue(ordered(VideoQuery(savedOnly = true)).isEmpty())
+        assertEquals(0,calls)
+    }
+
+    @Test fun selectedServicesApplyToSearchAlternativesSavedAndDiscoveryWithoutDiscardingTheBookmark() = runBlocking {
+        assertTrue(store.publish(pluto, null, listOf(film), true))
+        assertTrue(store.publish(nexo, null, listOf(film.copy(id = "other")), true))
+        val merged = ordered().single()
+        assertTrue(OnlineFavorites.toggle(app, merged))
+        val selected = setOf(pluto)
+        assertEquals(selected, catalog.alternatives(merged, selected).sources)
+        assertEquals(selected, OnlineFavorites.list(app, selected).single().sources)
+        assertTrue(OnlineFavorites.list(app, emptySet()).isEmpty())
+        assertTrue(catalog.matchedTitles(metadata, emptySet()).isEmpty())
+        val choices = OnlineFavorites.list(app, sources)
+        val q = VideoQuery(unified = true, services = setOf(pluto.name), savedOnly = true, order = VideoOrder.SAVED_AT)
+        val single = catalog.ordered(sources,q,null,metadata,choices).single()
+        assertEquals(mapOf(pluto to film.id),single.nativeIds)
+        assertTrue(requireNotNull(single.catalogSavedAt) > 0L)
+        assertEquals(sources,OnlineFavorites.list(app).single().sources)
+        assertTrue(ordered(q.copy(savedOnly = false, services = emptySet())).isEmpty())
+        assertEquals(0,calls)
+    }
+
+    @Test fun progressMatchesExactEditionAndHonoursResidualRuntimeAndTimestamp() = runBlocking {
+        val source = OnlineSource.RAKUTEN
+        val second = film.copy(id = "two", title = "Secondo")
+        assertTrue(store.publish(source,null,listOf(film,second),true))
+        val titles = ordered(selected = setOf(source))
+        val progress = titles.mapIndexed { i, t ->
+            t to RakutenProgress.Entry(t.nativeIds.getValue(source), 60_000L + i * 30_000L,150_000L, i + 1L)
+        }
+        val q = VideoQuery(shelf = VideoShelf.CONTINUE, order = VideoOrder.LAST_WATCHED)
+        suspend fun read(query:VideoQuery) = catalog.ordered(setOf(source),query,null,metadata,progress = progress)
+        assertEquals(listOf(second.title, film.title), read(q).map { it.title })
+        assertEquals("two",read(q.copy(maxRemainingMinutes = 1)).single().catalogProgress?.id)
+        assertTrue(catalog.ordered(sources,q,null,metadata,progress = progress).isEmpty())
+        assertTrue(store.publish(source,null,listOf(film.copy(title="Riciclato")),true))
+        assertTrue(read(q).isEmpty())
+        assertEquals(0,calls)
+    }
+
+    @Test fun searchPreservesLiteralNumbersAndRecognisesReleaseYears() = runBlocking {
+        assertTrue(store.publish(pluto,null,listOf(film, film.copy(id="other",year=1990),
+            film.copy(id="literal", title="1917", year=2019),film.copy(id="br",title="Blade Runner 2049",year=2017)),true))
+        for (order in listOf(VideoOrder.PLAYLIST, VideoOrder.YEAR_DESC)) {
+            assertEquals(1990,ordered(VideoQuery(text="una citta 1990",order=order)).single().year)
+            assertEquals("1917", ordered(VideoQuery(text="1917",order=order)).single().title)
+            assertEquals(2017,ordered(VideoQuery(text="blade runner 2049",order=order)).single().year)
+        }
+        assertEquals(0,calls)
+    }
+
     @Test fun previousIndexMigratesInPlaceWithItsKeysAndSnapshotIntact() = runBlocking {
         val file = File(app.noBackupFilesDir, OnlineIndexStore.FILE_NAME)
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->

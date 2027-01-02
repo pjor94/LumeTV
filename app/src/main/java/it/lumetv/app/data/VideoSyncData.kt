@@ -67,9 +67,18 @@ internal class VideoSyncData(
         val sources=mutableMapOf<String,WatchReference>()
         for(rule in VideoRules.collections(prefs)){
             ensureActive();checkProfile()
-            val query=VideoRules.encode(rule.query.copy(source=null))
+            // The paired-player v1 format carries one exact playlist reference or all personal
+            // lists. Never send local IDs, or turn a mixed/multi-list rule into a broader rule.
+            val q=rule.query
+            val services=VideoRules.ruleServices(q) ?: continue
+            val ids=VideoRules.personalSources(services)
+            if(services!=setOf(VideoRules.PERSONAL) &&
+                (ids?.size!=1 || services!=setOf(VideoRules.personalKey(ids.single()))))continue
+            val source=q.source ?: ids?.singleOrNull() ?: q.sources?.singleOrNull()
+            if(q.sources!=null && (source==null || q.sources!=setOf(source)))continue
+            if(ids!=null && source !in ids)continue
+            val query=VideoRules.encode(q.copy(source=null,sources=null,services=null,unified=false))
             val encoded=JSONObject().put("name",rule.name).put("query",query)
-            val source=rule.query.source
             if(source!=null){
                 if(source !in repo.videoSources.value)continue
                 val ref=sources[source] ?: run {
@@ -134,7 +143,9 @@ internal class VideoSyncData(
             val source=if(row.has("source"))resolve(row.getJSONObject("source"))?.sourceId else null
             if(row.has("source") && source==null){skipped++;continue}
             val name=row.getString("name").trim().take(60)
-            if(name.isNotEmpty())collections+=VideoRule(name,VideoRules.decode(row.getJSONObject("query")).copy(source=source))
+            val decoded=VideoRules.decode(row.getJSONObject("query"))
+            if(decoded.unified || decoded.sources!=null || decoded.source!=null){skipped++;continue}
+            if(name.isNotEmpty())collections+=VideoRule(name,decoded.copy(source=source))
         }
         ensureActive();checkProfile();authorized()
         val watched=history.mergeVideoRows(profile.id,progress)

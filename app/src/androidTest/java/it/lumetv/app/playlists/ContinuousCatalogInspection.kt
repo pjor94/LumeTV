@@ -28,7 +28,6 @@ import it.lumetv.app.ui.PersonalCatalogPanels
 import it.lumetv.app.ui.CatalogPanelHost
 import it.lumetv.app.ui.LiveProgrammeLoader
 import it.lumetv.app.ui.VideoCatalogPanel
-import it.lumetv.app.ui.VideoPosterAdapter
 import it.lumetv.app.ui.PersonalPlaylistsScreen
 import it.lumetv.app.ui.mobile.MobileChannelAdapter
 import it.lumetv.app.ui.mobile.MobilePlaybackView
@@ -83,12 +82,6 @@ object ContinuousCatalogInspection {
         }}
         fun match(view:View,label:String)=view.isClickable && view !is EditText && (view is TextView && view.text.toString()==label || view.contentDescription?.toString()?.let {it==label || it.startsWith("$label:") || it.startsWith("$label,") }==true)
         fun click(label:String) {
-            if(label.startsWith("Mostra tutto:")) {
-                val target=label.substringAfter(":").trim()
-                await("collection $target is available"){main {content.findViewWithTag<RecyclerView>("video_home")?.let {(it.adapter as? it.lumetv.app.ui.VideoShelfAdapter)?.rows?.any {row->row.title==target}}==true}}
-                main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()};val home=content.findViewWithTag<RecyclerView>("video_home");val adapter=home.adapter as it.lumetv.app.ui.VideoShelfAdapter;val index=adapter.positionOfShelf(adapter.rows.first {it.title==target}.key);(home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index,0)}
-                runner.waitForIdleSync()
-            }
             await("action $label is available"){main {views().any {match(it,label)}}}
             main {views().last {match(it,label)}.performClick()}
         }
@@ -239,32 +232,35 @@ object ContinuousCatalogInspection {
         capture("03-groups")
         main {groups.findViewHolderForAdapterPosition(298)!!.itemView.performClick()}
         verify("off-window group selection invokes its action"){selected=="Gruppo 298"}
-        fun videoGrid()=content.findViewWithTag<RecyclerView>("video_grid_results")
+        fun videoGrid()=content.catalogGrid()
         fun videoRoot()=content.findViewWithTag<View>(VideoCatalogPanel.TAG)
         click("Video")
-        await("Video home is integrated with the catalog shell"){main {videoRoot()?.isShown==true && content.findViewWithTag<RecyclerView>("video_home")?.adapter?.itemCount?.let {it>0}==true}}
+        await("Video home is integrated with the catalog shell"){main {videoRoot()?.isShown==true && content.videoHome()}}
         verify("Video is available even though the first 200 source entries are live"){repo.videoSources.value==setOf(source) && repo.cached().none {it.isVod}}
-        click("Altro");click("Tutte le liste");click("Scorrimento continuo")
-        await("return from source choice restores Video home"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
-        click("Mostra tutto: Dalle tue liste")
-        await("video collection exposes all 650 positions"){main {videoGrid()?.adapter?.itemCount==650}}
+        await("service picker is reachable"){main {content.pressVideoButton("online_settings")}}
+        for(tag in listOf("video_service_lists","video_lists_apply","video_services_apply"))
+            await("confirm source selection $tag"){main {pressVideoDialog(tag)}}
+        await("return from source choice restores Video home"){main {content.videoHome()}}
         click("Cerca")
-        val videoSearch=main {views().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}}
+        val videoSearch=main {content.findViewWithTag<EditText>("online_search")}
         main {videoSearch.setText("5650")}
-        await("video search queries the full database"){main {videoGrid()?.let {(it.adapter as VideoPosterAdapter).catalog?.peek(0)?.title=="Video 5650" && it.adapter?.itemCount==1}==true}}
+        await("video search queries the full database"){main {videoGrid()?.let {it.personalVideoAt(0)?.title=="Video 5650" && it.adapter?.itemCount==1}==true}}
         main {videoSearch.setText("")}
-        await("clearing video search restores the home collections"){main {content.findViewWithTag<RecyclerView>("video_home")?.isShown==true}}
+        await("clearing video search restores the home collections"){main {content.videoHome()}}
         main {activity.onBackPressedDispatcher.onBackPressed()}
-        click("Mostra tutto: Dalle tue liste")
-        await("opening the full collection restores all results"){main {
-            videoGrid()?.let { it.isShown && it.adapter?.itemCount==650 && it.childCount>0 &&
-                !it.isLayoutRequested && !it.hasPendingAdapterUpdates() }==true
+        await("all personal videos open from the unified home"){main {content.openVideoRow("Dalle tue liste")}}
+        await("the collection opens with the first title"){main {videoGrid()?.personalVideoAt(0)?.title=="Video 5001"}}
+        var videos=main {checkNotNull(videoGrid())}
+        if(!mobile)main {content.findViewWithTag<View>("online_find")?.requestFocus()}
+        await("video grid loads all 650 positions as the viewport advances"){main {videos.showVideoAt(649)}}
+        verify("every position has exactly one title from the selected playlist"){main {
+            videos.videoEntries().size==650 && (0 until 650).all { index ->
+                videos.personalVideoAt(index)?.let { it.source==source && it.title=="Video "+(5001+index) }==true
+            }
         }}
-        runner.waitForIdleSync()
-        var videos=main {videoGrid()}
-        main {if(!mobile)views().filterIsInstance<TextView>().first {it.text.toString()=="Cerca"}.requestFocus();(videos.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(649,0)}
-        await("video grid reaches its final item without page controls"){main {videos.findViewHolderForAdapterPosition(649)?.itemView?.let {text(it,"Video 5650")}==true}}
-        verify("VOD display cache remains bounded"){main {(videos.adapter as VideoPosterAdapter).catalog!!.cachedRows<=150}}
+        verify("VOD display and data caches remain bounded"){main {
+            videos.childCount<150 && repo.videoReadCacheState().getValue("rows")<=600
+        }}
         capture("04-videos")
         main {videos.findViewHolderForAdapterPosition(649)!!.itemView.apply {requestFocus();performClick()}}
         click("Guarda")
@@ -281,16 +277,20 @@ object ContinuousCatalogInspection {
         await("Back from VOD restores its title details"){main {content.findViewWithTag<View>("video_detail")?.isShown==true}}
         main {activity.onBackPressedDispatcher.onBackPressed()}
         await("Back from details restores the grid and position"){main {videos.findViewHolderForAdapterPosition(649)?.itemView?.isShown==true}}
-        main {activity.onBackPressedDispatcher.onBackPressed();activity.onBackPressedDispatcher.onBackPressed()}
-        await("Back closes Video through ordinary page navigation"){main {videoRoot()==null}}
-        click("Video");click("Mostra tutto: Dalle tue liste")
-        await("reopening a collection remembers its own scroll position"){main {videoGrid()?.findViewHolderForAdapterPosition(649)?.itemView?.isShown==true}}
+        // A tab switch preserves the active collection. Back from its root deliberately
+        // returns to the preceding home, whose anchor is independent of the collection.
+        click("Canali")
+        await("the channel tab replaces Video"){main {videoRoot()?.isShown!=true}}
+        click("Video")
+        await("returning to Video restores its collection and scroll position"){main {
+            videoGrid()?.findViewHolderForAdapterPosition(649)?.itemView?.isShown==true
+        }}
         val videoMonitor=runner.addMonitor(activity.javaClass.name,null,false)
         main {activity.recreate()}
         activity=videoMonitor.waitForActivityWithTimeout(15_000) as? ComponentActivity ?: error("Video recreation timed out")
         runner.removeMonitor(videoMonitor);content=main {activity.findViewById(android.R.id.content)}
         await("recreated Video restores its route and off-window position"){main {videoGrid()?.let {it.adapter?.itemCount==650 && it.findViewHolderForAdapterPosition(649)?.itemView?.isShown==true}==true}}
-        videos=main {videoGrid()};capture("04-video-recreated")
+        videos=main {checkNotNull(videoGrid())};capture("04-video-recreated")
         if(mobile) {
             main {activity.requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE}
             await("landscape Video leaves a complete poster row"){main {activity.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE && (videos.layoutManager as LinearLayoutManager).findFirstCompletelyVisibleItemPosition()>=0}}

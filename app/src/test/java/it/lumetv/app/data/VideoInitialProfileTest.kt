@@ -100,6 +100,9 @@ class VideoInitialProfileTest {
         profiles.prefs.edit().putStringSet(hidden,setOf(key("Onda S01E01",true),key("Bosco S01E1"))).commit()
         duringBuild(saved) {data->
             val page=checkNotNull(data.initial(VideoQuery(source=id,details=false)))
+            assertEquals(page,data.initial(VideoQuery(sources=setOf(id),details=false,unified=true)))
+            assertNull(data.initial(VideoQuery(sources=emptySet(),details=false)))
+            assertNull(data.initial(VideoQuery(sources=setOf(id),details=false,genre="Thriller")))
             assertTrue(page.rows.all {it.groups==listOf("Famiglia") && it.title.startsWith("Bosco")})
             val first=page.rows.first()
             assertEquals("Bosco S01E2",first.title)

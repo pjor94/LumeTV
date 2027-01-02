@@ -30,9 +30,10 @@ internal fun VideoQuery.changeType(type:VodKind?):VideoQuery {
         .copy(savedOnly=false,episodeFavoritesOnly=false,maxRemainingMinutes=null,offset=0)
 }
 internal val VideoQuery.withCriteria get()=yearFrom!=null || yearTo!=null || unknownYear || minMinutes!=null ||
-    maxMinutes!=null || maxRemainingMinutes!=null || quality!=null || language!=null || minRating!=null ||
+    maxMinutes!=null || unknownDuration || maxRemainingMinutes!=null || quality!=null || language!=null || minRating!=null ||
     watchState!=null || person!=null || personId!=null || versionKey!=null || collectionId!=null ||
-    tmdbIds.isNotEmpty() || savedOnly || episodeFavoritesOnly || hiddenOnly || includeHidden || series!=null
+    tmdbIds.isNotEmpty() || savedOnly || episodeFavoritesOnly || hiddenOnly || includeHidden || series!=null ||
+    season!=null || documentaries
 internal fun VideoQuery.allVideos() = VideoQuery(text = text, details = false)
 internal val VideoQuery.isScoped get() =
     withCriteria || source != null || group != null || genre != null || kind != null || shelf != VideoShelf.ALL

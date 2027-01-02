@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.graphics.text.LineBreaker
 import android.os.Build
@@ -12,12 +11,17 @@ import android.text.Layout
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.R
 import it.lumetv.app.data.*
@@ -26,6 +30,7 @@ import it.lumetv.core.VodMediaType
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
 
 internal val videoBreakStrategy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
     LineBreaker.BREAK_STRATEGY_BALANCED else Layout.BREAK_STRATEGY_BALANCED
@@ -75,11 +80,23 @@ internal class VideoHeaderImage(context: Context) : ImageView(context) {
 /** First item of the scrolling home. Its actions always refer to the displayed title. */
 internal class UnifiedVideoHero(
     context: Context, private val mobile: Boolean,
-    choose: (VideoEntry) -> Unit, save: (VideoEntry.Card) -> Unit
+    choose: (VideoEntry.Card, Boolean) -> Unit, save: (VideoEntry.Card) -> Unit
 ) : FrameLayout(context) {
     private var entry: VideoEntry.Featured? = null
-    private val scene = if (mobile) null else TvVideoBackdrop(context)
-    private val image = if (mobile) VideoHeaderImage(context) else null
+    private val image = VideoHighlightArt(context, mobile)
+    var move: ((Int) -> Unit)? = null
+    var interaction: (() -> Unit)? = null
+    private val dots = VideoDots(context, mobile) { move?.invoke(it) }
+    private var preview = false
+    private var touching = false
+    private var swiping = false
+    private var vertical = false
+    private var startX = 0f
+    private var startY = 0f
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    val engaged get() = touching || hasFocus()
+    // clearChildFocus is not called on every D-pad move between sibling subtrees.
+    private val focusChanged = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> interaction?.invoke() }
     private val title = TvVideoStyle.title(context, 32f).apply {
         tag = "video_featured_title"
         typeface = Typeface.create("serif", Typeface.BOLD)
@@ -99,28 +116,24 @@ internal class UnifiedVideoHero(
     }
     private val copy = LinearLayout(context)
     private val watch = TvVideoStyle.action(context, "Guarda", R.drawable.ic_tv_video_play, primary = true) {
-        entry?.let(choose)
+        entry?.let { choose(it.card, true) }
     }.apply { tag = "video_featured_play" }
     private val saved = TvVideoStyle.action(context, "La mia lista") {
         entry?.let { save(it.card) }
     }.apply { tag = "video_featured_save" }
-    private val details = TvVideoStyle.action(context, "Dettagli", R.drawable.ic_tv_video_info, quiet = !mobile) {
-        entry?.card?.let(choose)
+    private val details = TvVideoStyle.action(context, if (mobile) "" else "Dettagli", R.drawable.ic_tv_video_info, quiet = !mobile) {
+        entry?.let { choose(it.card, false) }
     }.apply { tag = "video_featured_info" }
 
     init {
         tag = "video_featured"
         layoutParams = RecyclerView.LayoutParams(-1, -2)
-        if (scene != null) addView(scene, LayoutParams(-1, -1))
-        if (image != null) {
-            background = TvStyle.rounded(TvStyle.surface, context.dp(14).toFloat())
+        addView(image, LayoutParams(-1, -1))
+        if (mobile) {
             clipToOutline = true
-            addView(image, LayoutParams(-1, -1))
-            copy.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x00080D15, 0x6B080D15, 0xEB080D15.toInt(), TvStyle.background))
             title.gravity = Gravity.CENTER
             meta.gravity = Gravity.CENTER
-            setOnClickListener { entry?.card?.let(choose) }
+            setOnClickListener { entry?.let { choose(it.card, false) } }
         }
         copy.orientation = LinearLayout.VERTICAL
         copy.gravity = if (mobile) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
@@ -128,17 +141,29 @@ internal class UnifiedVideoHero(
         copy.addView(title, LinearLayout.LayoutParams(width, -2))
         copy.addView(meta, LinearLayout.LayoutParams(width, -2).apply { topMargin = context.dp(6) })
         if (!mobile) copy.addView(plot, LinearLayout.LayoutParams(width, -2).apply { topMargin = context.dp(6) })
-        val actions = LinearLayout(context)
-        for (button in if (mobile) listOf(watch, details) else listOf(watch, saved, details)) {
+        val actions = LinearLayout(context).apply {
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false // Leave room for the focused button to scale on TV.
+        }
+        for (button in listOf(watch, saved, details)) {
             if (mobile) {
                 button.minHeight = context.dp(48)
                 button.setPadding(context.dp(4), 0, context.dp(4), 0)
             }
             button.ellipsize = TextUtils.TruncateAt.END
-            actions.addView(button, LinearLayout.LayoutParams(if (mobile) 0 else -2, -2, if (mobile) 1f else 0f)
-                .apply { if (button !== watch) marginStart = context.dp(10) })
+            val params = when {
+                !mobile -> LinearLayout.LayoutParams(-2, -2)
+                button === details -> LinearLayout.LayoutParams(context.dp(48), -2)
+                else -> LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            if (button !== watch) params.marginStart = context.dp(if (mobile) 6 else 10)
+            actions.addView(button, params)
         }
         copy.addView(actions, LinearLayout.LayoutParams(width, -2).apply { topMargin = context.dp(11) })
+        copy.addView(dots, LinearLayout.LayoutParams(if (mobile) -1 else context.dp(224), context.dp(if (mobile) 21 else 30)))
+        dots.setOnClickListener { move?.invoke(1) }
+        dots.isFocusable = !mobile
         addView(copy, LayoutParams(-1, -2))
         adapt(resources.configuration)
     }
@@ -147,7 +172,7 @@ internal class UnifiedVideoHero(
         val compact = config.screenHeightDp < 480
         val short = compact || config.fontScale > 1.15f
         val gap = context.dp(if (mobile) 8 else 10)
-        copy.setPadding(gap, if (mobile && !compact) context.dp(78) else gap, gap, gap)
+        copy.setPadding(gap, if (mobile && !compact) context.dp(32) else gap, gap, gap)
         copy.minimumHeight = context.dp(when {
             compact -> 122
             mobile -> (config.screenHeightDp * .35f).toInt().coerceIn(224, 336)
@@ -165,10 +190,16 @@ internal class UnifiedVideoHero(
         }
         if (!mobile) {
             val width = context.dp((config.screenWidthDp * .49f).toInt().coerceAtLeast(260))
-            title.layoutParams.width = width
             meta.maxWidth = width
             plot.maxWidth = width
             plot.maxLines = if (short || config.screenHeightDp < 570) 1 else 2
+            // Keep the controls and first shelf still as titles wrap and descriptions appear.
+            // At large font sizes and on older TVs the copy can instead expand to fit.
+            val fixed = !short && Build.VERSION.SDK_INT >= 26
+            val height = context.dp(if (plot.maxLines == 1) 232 else 254)
+            copy.layoutParams.height = if (fixed) maxOf(copy.minimumHeight, height) else -2
+            title.gravity = Gravity.CENTER_VERTICAL
+            title.layoutParams = LinearLayout.LayoutParams(width, if (fixed) 0 else -2, if (fixed) 1f else 0f)
         }
         meta.visibility = if (compact && mobile) GONE else VISIBLE
     }
@@ -181,10 +212,21 @@ internal class UnifiedVideoHero(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         adapt(resources.configuration)
+        viewTreeObserver.addOnGlobalFocusChangeListener(focusChanged)
     }
 
-    fun bind(value: VideoEntry.Featured) {
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnGlobalFocusChangeListener(focusChanged)
+        touching = false
+        swiping = false
+        super.onDetachedFromWindow()
+    }
+
+    fun bind(value: VideoEntry.Featured, position: Int = 0, count: Int = 1, previewing: Boolean = false) {
         entry = value
+        preview = previewing
+        dots.show(position, count)
+        if (preview && count > 1) dots.visibility = INVISIBLE
         val card = value.card
         val local = card.personal.firstOrNull()
         val remote = card.online
@@ -217,22 +259,89 @@ internal class UnifiedVideoHero(
             val verb = if (value.saved) "Rimuovi dalla mia lista" else "Aggiungi alla mia lista"
             saved.contentDescription = "$verb, ${card.name}"
         }
+        if (mobile) {
+            saved.text = when {
+                local?.isSeries == true && remote == null -> if (local.seriesSaved) "✓ Seguita" else "＋ Segui"
+                value.saved -> "✓ Salvato"
+                else -> "＋ Salva"
+            }
+        }
     }
 
     fun clearImage() {
-        scene?.show(null)
-        image?.setImageDrawable(null)
-        val placeholder = videoPlaceholder(entry?.card?.key.orEmpty())
-        image?.background = placeholder
-        if (scene != null) background = placeholder
+        image.show(null, animated = false)
+        background = videoPlaceholder(entry?.card?.key.orEmpty())
     }
 
-    fun display(bitmap: Bitmap) {
-        scene?.show(TvVideoBackdrop.Page.FILM)
-        scene?.artwork(bitmap, animated = true)
-        image?.scaleType = if (bitmap.width >= bitmap.height) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
-        image?.setImageBitmap(bitmap)
+    fun display(bitmap: Bitmap) = image.show(bitmap, animated = true)
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        interaction?.invoke()
     }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        interaction?.invoke()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        interaction?.invoke()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!mobile && (dots.isVisible || preview)) {
+            val left = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+            val right = event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            if ((left && (dots.hasFocus() || watch.hasFocus())) ||
+                (right && (dots.hasFocus() || details.hasFocus()))) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) move?.invoke(if (left) -1 else 1)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!mobile) return super.dispatchTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = event.x
+                startY = event.y
+                vertical = false
+                swiping = false
+                touching = true
+                interaction?.invoke()
+            }
+            MotionEvent.ACTION_MOVE -> if (!swiping && !vertical && dots.isVisible) {
+                val dx = abs(event.x - startX)
+                val dy = abs(event.y - startY)
+                if (dy > slop && dy >= dx) vertical = true
+                else if (dx > slop && dx > dy * 1.4f) {
+                    swiping = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    // Cancel the original touch target, including Guarda and Dettagli.
+                    val cancel = MotionEvent.obtain(event)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                }
+            }
+        }
+        val handled = swiping || super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_UP) {
+            val dx = event.x - startX
+            if (swiping && event.actionMasked == MotionEvent.ACTION_UP && abs(dx) >= context.dp(36))
+                move?.invoke(if (dx < 0) 1 else -1)
+            touching = false
+            swiping = false
+            // Android posts clicks, so keep the title stable until the click has run.
+            post { interaction?.invoke() }
+        }
+        return handled
+    }
+
 }
 
 internal class UnifiedVideoShortcuts(context: Context, private val mobile: Boolean) : LinearLayout(context) {
@@ -269,7 +378,7 @@ internal class UnifiedVideoShortcuts(context: Context, private val mobile: Boole
                 }
             val tint = videoTint(link.title)
             button.text = link.title
-            button.tag = "online_browse_" + (link.source ?: link.genre ?: link.destination)
+            button.tag = "online_browse_" + (link.source ?: link.genre ?: link.rowKey ?: link.destination)
             button.background = StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_focused), TvStyle.rounded(tint, radius, TvStyle.white, context.dp(3)))
                 addState(intArrayOf(android.R.attr.state_pressed), TvStyle.rounded(TvStyle.raised, radius))

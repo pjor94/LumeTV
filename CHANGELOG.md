@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.18.0-beta.14 · Un solo catalogo Video per servizi e liste — 2027-01-02
+
+Beta per smartphone Android, Android TV e Google TV. Puoi usare il catalogo Video con i servizi gratuiti già attivi, con le tue liste personali o con entrambi.
+
+- **Video → Tutti** mostra la stessa home anche con le sole liste personali e con i servizi disattivati. In **Servizi** scegli tutte le liste o solo alcune. Per filtrare solo alcune liste usa **Servizi → Scegli liste → Usa selezione → Mostra risultati**.
+- **Il carosello** alterna le proposte ogni 10 secondi. Sul telefono scorri il banner, sulla TV usa le frecce sugli indicatori. Con 5.000 titoli personali puoi vedere fino a quattro proposte dalle liste insieme ai servizi, o fino a dieci scegliendo solo le liste.
+- Apri **Categorie** per cercare i gruppi originali delle liste. In **Raccolte** ritrovi le regole salvate, i titoli nascosti e **Personalizza la home**. Puoi riordinare o nascondere le righe e recuperare **Prossima puntata** e **Nuovi arrivi** quando disponibili.
+- **Ordina** e **Filtri** includono anche i criteri delle liste personali, fra cui ultima visione, ordine dei preferiti, stato di visione, voto, lingua e qualità. Le opzioni e i conteggi dipendono dai dati disponibili. Lume usa i metadati locali e apre TMDB per i dettagli solo quando previsto dalle impostazioni.
+- **Cerca** ritrova la voce, le ricerche recenti e le proposte di correzione. Prova a scrivere “commedie anni 90” e scegli **Usa come filtri**.
+- **Profili** è accessibile direttamente. I profili bambini possono consultare solo i gruppi personali consentiti. Per importare o gestire una lista continua a usare **Opzioni → Le mie liste**.
+- Dopo **Stop** su un video personale torni alla scheda del titolo. Su Android TV, dopo la ripresa diretta, **Indietro** riporta il focus sul film anche se nel frattempo ha cambiato posizione.
+- Le raccolte precedenti restano personali. Le nuove regole con più liste o servizi si conservano sul dispositivo e non vengono convertite in una regola più ampia durante la sincronizzazione con una versione precedente.
+
+## 0.18.0-beta.13 · Carosello di film e serie in Video (prova locale) — 2027-01-02
+
+- In **Video → Tutti** le proposte dei servizi e delle tue liste si alternano ogni 10 secondi. La selezione cambia ogni giorno e tiene conto del profilo attivo.
+- **Le mie liste** hanno un posto nel carosello fino a 499 titoli, due da 500, tre da 2.000 e quattro da 5.000. Lume somma i titoli delle liste contando una serie una sola volta per lista e alterna le proposte personali a quelle dei servizi.
+- Sul telefono scorri il banner verso destra o sinistra. Su Android TV seleziona gli indicatori sotto il titolo e usa le frecce. Quando il telecomando è su un comando del banner, la rotazione si ferma.
+- Per rivedere il carosello dopo aver filtrato il catalogo scegli **Tutti i servizi**, azzera i filtri e ripristina l’ordine **Predefinito**.
+
 ## 0.18.0-beta.12 · JustWatch TV Free, ordinamento e filtri nel catalogo Video — 2027-01-02
 
 Apri **Video** da un profilo adulto su smartphone Android, Android TV o Google TV. Puoi cercare film e serie tra i servizi attivi anche senza una lista personale. Se hai una lista, puoi includerla nello stesso catalogo.

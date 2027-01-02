@@ -8,7 +8,6 @@ import android.graphics.drawable.InsetDrawable
 import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -96,54 +95,147 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
         sheet.show(focus, (120+options.size*64+(if(description.isBlank())0 else 70)).coerceIn(220,560))
     }
 
-    /** A null filter follows newly enabled services. An explicit selection stays with those services. */
-    fun services(
-        options: Map<String, String>,
-        selected: Set<String>?,
-        manage: () -> Unit,
-        apply: (Set<String>?) -> Unit
-    ) {
-        val sheet = Sheet("Seleziona servizi")
-        val draft = options.keys.filterTo(linkedSetOf()) { selected == null || it in selected }
-        var dynamic = selected == null
-        val rowHeight = if (mobile) 52 else 48
+    private fun Sheet.choice(key: String, label: String, parentView: LinearLayout = items): CheckBox = CheckBox(activity).apply {
         fun colors(checked: Int, normal: Int) = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(if (mobile) TvStyle.white else TvStyle.background, checked, normal)
         )
-        fun choice(key: String, label: String) = CheckBox(activity).apply {
+        id = View.generateViewId()
+        tag = "video_service_$key"
+        text = label
+        textSize = if (mobile) 16f else 17f
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        isSaveEnabled = false
+        isFocusable = true
+        minimumHeight = activity.dp(if (mobile) 52 else 48)
+        buttonDrawable = InsetDrawable(buttonDrawable, activity.dp(10), 0, 0, 0)
+        buttonTintList = colors(TvStyle.accent, TvStyle.muted)
+        setTextColor(colors(TvStyle.white, TvStyle.muted))
+        background = if (mobile) MobileStyle.ripple(activity) else TvStyle.focusBackground(activity)
+        setPadding(activity.dp(12), activity.dp(8), activity.dp(10), activity.dp(8))
+        parentView.addView(this, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun action(label: String, primary: Boolean, run: () -> Unit) =
+        (if (mobile) MobileStyle.button(activity, label, primary, run)
+         else TvVideoStyle.action(activity, label, quiet = !primary, choose = run)).apply {
             id = View.generateViewId()
-            tag = "video_service_$key"
-            text = label
-            textSize = if (mobile) 16f else 17f
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            isSaveEnabled = false
-            isFocusable = true
-            minimumHeight = activity.dp(rowHeight)
-            buttonDrawable = InsetDrawable(buttonDrawable, activity.dp(10), 0, 0, 0)
-            buttonTintList = colors(TvStyle.accent, TvStyle.muted)
-            setTextColor(colors(TvStyle.white, TvStyle.muted))
-            background = if (mobile) MobileStyle.ripple(activity) else TvStyle.focusBackground(activity)
-            setPadding(activity.dp(12), activity.dp(8), activity.dp(10), activity.dp(8))
-            sheet.items.addView(this, LinearLayout.LayoutParams(-1, -2))
+            minimumHeight = activity.dp(48)
         }
-        val all = choice("all", "Tutti i servizi").apply {
+
+    /** This nested selection is a draft. Returning from either sheet never writes preferences. */
+    private fun pickLists(names: Map<String, String>, selected: Set<String>?, choose: (Set<String>) -> Unit) {
+        val sheet = Sheet("Scegli liste")
+        val draft = (selected ?: names.keys).toMutableSet()
+        val duplicates = names.values.groupingBy { it.lowercase() }.eachCount()
+        val positions = mutableMapOf<String, Int>()
+        val labels = names.mapValuesTo(linkedMapOf()) { (_, name) ->
+            val key = name.lowercase()
+            if (duplicates[key] == 1) name else {
+                val n = 1 + (positions[key] ?: 0)
+                positions[key] = n
+                "$name · $n"
+            }
+        }
+        draft.filterNot { it in labels }.forEachIndexed { index, id ->
+            labels[id] = "Lista non disponibile · ${index + 1}"
+        }
+        val confirm = action("Usa selezione", true) { sheet.dialog.dismiss(); choose(draft.toSet()) }
+        confirm.tag = "video_lists_apply"
+        sheet.column.addView(confirm, LinearLayout.LayoutParams(-1, -2))
+        val summary = sheet.note("")
+        val all = sheet.choice("lists_all", "Seleziona le liste attuali")
+        val rows = mutableMapOf<String, CheckBox>()
+        fun update() {
+            val available = draft.count { it in names }
+            val missing = draft.size - available
+            summary.text = "$available di ${names.size} selezionate" +
+                if (missing > 0) " · $missing non disponibili" else ""
+            all.isChecked = available > 0 && available == names.size
+            rows.forEach { (id, box) -> box.isChecked = id in draft }
+        }
+        all.isEnabled = names.isNotEmpty()
+        all.setOnClickListener {
+            if (all.isChecked) draft.addAll(names.keys) else draft.removeAll(names.keys)
+            update()
+        }
+        val pageSize = 50
+        lateinit var search: EditText
+        val pages = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun render(page: Int = 0, restoreFocus: Boolean = false) {
+            pages.removeAllViews()
+            rows.clear()
+            val query = search.text.toString().trim()
+            val matches = labels.entries.filter { it.value.contains(query, ignoreCase = true) }
+            val start = page * pageSize
+            val end = minOf(start + pageSize, matches.size)
+            fun nextPage(title: String, page: Int) {
+                pages.addView(CatalogPanelStyle.button(activity, mobile, title) { render(page, true) },
+                    LinearLayout.LayoutParams(-1, -2))
+            }
+            if (page > 0) nextPage("Pagina precedente", page - 1)
+            if (matches.isEmpty()) pages.addView(TvStyle.text(activity, "Nessuna lista trovata", 15f, TvStyle.muted))
+            for ((id, name) in matches.subList(start, end)) {
+                val box = sheet.choice(VideoRules.personalKey(id), name, pages)
+                rows[id] = box
+                box.setOnClickListener {
+                    if (box.isChecked) draft.add(id) else draft.remove(id)
+                    update()
+                }
+            }
+            if (end < matches.size) nextPage("Altre liste · $end di ${matches.size}", page + 1)
+            update()
+            if (restoreFocus) {
+                sheet.scroll.scrollTo(0, 0)
+                if (!mobile) rows.values.firstOrNull()?.requestFocus()
+            }
+        }
+        search = CatalogPanelStyle.search(activity, "Cerca una lista", !mobile) { render() }.apply {
+            tag = "video_lists_search"
+            setOnEditorActionListener { _, action, _ ->
+                if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+                activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(windowToken, 0)
+                if (!mobile) rows.values.firstOrNull()?.requestFocus()
+                true
+            }
+        }
+        sheet.items.addView(search, LinearLayout.LayoutParams(-1, activity.dp(48)))
+        sheet.items.addView(pages, LinearLayout.LayoutParams(-1, -2))
+        render()
+        sheet.show(if (all.isEnabled) all else rows.values.firstOrNull())
+    }
+
+    fun services(options: Map<String, String>, selected: Set<String>?, manage: () -> Unit,
+                 apply: (Set<String>?) -> Unit) = services(options, selected, emptyMap(), manage, apply)
+
+    /** Null follows new services. A checked parent follows new lists. Named children stay fixed. */
+    fun services(
+        options: Map<String, String>,
+        selected: Set<String>?,
+        lists: Map<String, String>,
+        manage: () -> Unit,
+        apply: (Set<String>?) -> Unit
+    ) {
+        val sheet = Sheet("Seleziona servizi")
+        val draft = (selected ?: options.keys).toMutableSet()
+        var dynamic = selected == null
+        val all = sheet.choice("all", "Tutte le fonti disponibili").apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             isEnabled = options.isNotEmpty()
         }
         sheet.items.addView(View(activity).apply { setBackgroundColor(TvStyle.raised) },
             LinearLayout.LayoutParams(-1, activity.dp(1)))
-        val rows = options.mapValues { (key, label) -> choice(key, label) }
-        if (rows.isEmpty()) sheet.note("Attiva un servizio per vedere i suoi titoli.")
-
-        fun action(label: String, primary: Boolean, run: () -> Unit) =
-            (if (mobile) MobileStyle.button(activity, label, primary, run)
-             else TvVideoStyle.action(activity, label, quiet = !primary, choose = run)).apply {
-                id = View.generateViewId()
-                minimumHeight = activity.dp(48)
-            }
+        val unavailable = draft.filterNot { it in options || it.startsWith(VideoRules.PERSONAL + ":") }
+        val rows = options.mapValuesTo(linkedMapOf()) { (key, label) -> sheet.choice(key, label) }
+        for (key in unavailable) {
+            val label = if (key == VideoRules.PERSONAL) "Le mie liste"
+                else OnlineSource.entries.firstOrNull { it.name == key }?.label ?: "Servizio"
+            rows[key] = sheet.choice(key, "$label · non disponibile")
+        }
+        val named = lists.keys.mapTo(hashSetOf(), VideoRules::personalKey)
         val confirm = action("Mostra risultati", true) {
-            if (draft.isNotEmpty()) {
+            if (draft.any { it in options || it in named }) {
                 sheet.dialog.dismiss()
                 apply(if (dynamic) null else draft.toSet())
             }
@@ -154,18 +246,45 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
             manage()
         }
         settings.tag = "video_services_manage"
-        // Keep confirmation within reach even when the last services require scrolling.
         sheet.column.addView(confirm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = activity.dp(6) })
+        lateinit var update: () -> Unit
+        fun clearPersonal() {
+            draft.removeAll { it == VideoRules.PERSONAL || it.startsWith(VideoRules.PERSONAL + ":") }
+        }
+        val children = if (lists.isEmpty() && VideoRules.personalSources(draft).isNullOrEmpty()) null
+            else sheet.row("Scegli liste") {
+                pickLists(lists, VideoRules.personalSources(draft)) { ids ->
+                    dynamic = false
+                    clearPersonal()
+                    ids.mapTo(draft, VideoRules::personalKey)
+                    update()
+                }
+            }.apply { tag = "video_service_lists" }
+        if (options.isEmpty()) sheet.note("Attiva un servizio o importa una lista per vedere i video.")
         val compact = mobile && activity.resources.configuration.screenHeightDp < 320
         (if (compact) sheet.items else sheet.column).addView(settings, LinearLayout.LayoutParams(-1, -2))
-
-        fun update() {
-            all.isChecked = draft.isNotEmpty() && draft.size == rows.size
+        update = {
+            all.isChecked = dynamic && options.isNotEmpty()
             rows.forEach { (key, row) -> row.isChecked = key in draft }
-            confirm.isEnabled = draft.isNotEmpty()
+            if (children != null) {
+                val ids = VideoRules.personalSources(draft)
+                val missing = ids.orEmpty().count { it !in lists }
+                val state = when {
+                    ids == null -> "Tutte, anche quelle future"
+                    ids.isEmpty() -> "Nessuna lista selezionata"
+                    else -> "${ids.size - missing} di ${lists.size} selezionate" +
+                        if (missing > 0) " · $missing non disponibili" else ""
+                }
+                children.bind("Scegli liste", state)
+                rows[VideoRules.PERSONAL]?.let { box ->
+                    box.text = if (ids.isNullOrEmpty()) "Le mie liste" else "Le mie liste · selezione manuale"
+                    box.contentDescription = "Le mie liste, $state"
+                }
+            }
+            confirm.isEnabled = draft.any { it in options || it in named }
             confirm.alpha = if (confirm.isEnabled) 1f else 0.45f
             if (!mobile) {
-                val controls = listOf(all) + rows.values + listOfNotNull(confirm.takeIf { it.isEnabled }, settings)
+                val controls = listOf(all) + rows.values + listOfNotNull(children, confirm.takeIf { it.isEnabled }, settings)
                 controls.zipWithNext { upper, lower ->
                     upper.nextFocusDownId = lower.id
                     lower.nextFocusUpId = upper.id
@@ -175,18 +294,19 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
         all.setOnClickListener {
             dynamic = all.isChecked
             draft.clear()
-            if (dynamic) draft.addAll(rows.keys)
+            if (dynamic) draft.addAll(options.keys)
             update()
         }
         rows.forEach { (key, row) ->
             row.setOnClickListener {
                 dynamic = false
+                if (key == VideoRules.PERSONAL) clearPersonal()
                 if (row.isChecked) draft.add(key) else draft.remove(key)
                 update()
             }
         }
         update()
-        sheet.show(if (rows.isEmpty()) settings else all, 202 + (rows.size + 1) * rowHeight)
+        sheet.show(if (rows.isEmpty()) settings else all, 202 + (rows.size + 1) * 52 + if (children != null) 72 else 0)
     }
 
     fun prompt(title:String,hint:String,initial:String="",confirm:String="Salva",onSave:(String)->Unit) {
@@ -208,27 +328,6 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
         if(mobile)field.requestFocus()
     }
 
-    fun order(query:VideoQuery,apply:(VideoQuery)->Unit) {
-        val options=buildList {
-            add(VideoOrder.PLAYLIST)
-            if(query.usesFavorites) {
-                add(VideoOrder.CUSTOM)
-                add(VideoOrder.SAVED_AT)
-            }
-            add(VideoOrder.YEAR_DESC);add(VideoOrder.YEAR_ASC)
-            add(VideoOrder.TITLE);add(VideoOrder.TITLE_DESC)
-            add(VideoOrder.ADDED)
-            if(query.text.isNotBlank() || query.shelf !in listOf(VideoShelf.CONTINUE,VideoShelf.NEXT))
-                add(VideoOrder.LAST_WATCHED)
-            add(VideoOrder.DURATION_ASC);add(VideoOrder.DURATION_DESC)
-            add(VideoOrder.RATING);add(VideoOrder.POPULARITY)
-        }
-        choices("Ordina i video",options.map {it.label(query)},options.indexOf(query.order),
-            "L’anno indica l’uscita. «Aggiunti» segue l’ingresso nella lista.") {
-            apply(query.copy(order=options[it],offset=0))
-        }
-    }
-
     private fun Sheet.filterButton(confirm: () -> Unit): TextView {
         val button = if (mobile) MobileStyle.button(activity, "Mostra risultati", true) {}
             else TvVideoStyle.action(activity, "Mostra risultati", it.lumetv.app.R.drawable.ic_mobile_search) {}
@@ -241,146 +340,122 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
     fun unifiedFilters(query: VideoQuery, genres: List<String>, apply: (VideoQuery) -> Unit) =
         unifiedFilters(query, { genres }, apply)
 
-    fun unifiedFilters(query: VideoQuery, genres: suspend () -> List<String>, apply: (VideoQuery) -> Unit) {
+    fun unifiedFilters(query: VideoQuery, genres: suspend () -> List<String>, apply: (VideoQuery) -> Unit) =
+        showFilters(query, genres, null, false, apply)
+
+    fun unifiedFilters(query: VideoQuery, genres: suspend () -> List<String>,
+                       repository: PersonalPlaylistRepository, services: Set<OnlineSource>, catalog: OnlineCatalog,
+                       typeLocked: Boolean = false, apply: (VideoQuery) -> Unit) =
+        showFilters(query, genres, UnifiedVideoFacets(activity, repository, services, catalog), typeLocked, apply)
+
+    private fun showFilters(query: VideoQuery, genres: suspend () -> List<String>, facets: UnifiedVideoFacets?,
+                            typeLocked: Boolean, apply: (VideoQuery) -> Unit) {
         val sheet = Sheet("Filtri video")
         var draft = query.copy(offset = 0, details = false)
+        val fixedType = typeLocked || query.shelf == VideoShelf.ARRIVALS || query.episodeFavoritesOnly ||
+            query.series != null
         val rows = mutableListOf<Pair<OptionsRowView, () -> String>>()
+        val confirm = sheet.filterButton { apply(draft) }
+        val countNote = sheet.note("").apply { visibility = View.GONE }
         fun update(next: VideoQuery) {
             draft = next
             rows.forEach { (row, label) -> row.bind(row.label, label()) }
+            if (facets == null) return
+            sheet.job?.cancel()
+            confirm.text = "Mostra risultati"
+            countNote.visibility = View.GONE
+            sheet.job = scope.launch {
+                delay(180)
+                val count = try {
+                    facets.count(next)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                ensureActive()
+                if (!sheet.dialog.isShowing) return@launch
+                if (count != null) confirm.text = "Mostra " + videoCount(count)
+                else {
+                    countNote.text = "Il totale dei titoli distinti non è disponibile per questa selezione."
+                    countNote.visibility = View.VISIBLE
+                }
+            }
         }
         fun field(title: String, label: () -> String, action: () -> Unit) {
             rows += sheet.row(title, label(), action) to label
         }
-        field("Anno di uscita", { draft.periodLabel() ?: "Tutti gli anni" }) { unifiedPeriod(draft, ::update) }
-        field("Durata", { draft.durationLabel() ?: "Qualsiasi durata" }) { chooseDuration(draft, true, ::update) }
+        field("Anno di uscita", { draft.periodLabel() ?: "Tutti gli anni" }) {
+            val available: ((Boolean) -> Unit)? = if (facets == null) null else { interval ->
+                sheet.load({ facets.years(draft) }) { years -> availableYears(draft, years, interval, ::update) }
+            }
+            unifiedPeriod(draft, available, ::update)
+        }
+        if (!fixedType) {
+            val types = listOf(null, VodKind.MOVIE, VodKind.EPISODE)
+            val labels = listOf("Tutti i video", "Film", "Serie")
+            field("Tipo di video", { labels.getOrNull(types.indexOf(draft.kind)) ?: "Altro" }) {
+                choices("Tipo di video", labels, types.indexOf(draft.kind)) { update(draft.copy(kind = types[it])) }
+            }
+        }
+        field("Durata", { draft.copy(maxRemainingMinutes = null).durationLabel() ?: "Qualsiasi durata" }) {
+            chooseDuration(draft, ::update)
+        }
+        if (draft.shelf == VideoShelf.CONTINUE || draft.maxRemainingMinutes != null) {
+            field("Tempo residuo", { draft.maxRemainingMinutes?.let { "Entro $it minuti" } ?: "Qualsiasi durata" }) {
+                val values = listOf(null, 10, 15, 20, 30, 45, 60, 90, 120)
+                choices("Tempo residuo", values.map { it?.let { "Entro $it minuti" } ?: "Qualsiasi durata" },
+                    values.indexOf(draft.maxRemainingMinutes)) { update(draft.copy(maxRemainingMinutes = values[it])) }
+            }
+        }
         field("Genere", { draft.genre ?: "Tutti i generi" }) {
             sheet.load(genres) { unifiedGenre(draft, it, ::update) }
         }
-        field("Cast e regia", { draft.person ?: "Tutte le persone" }) { choosePerson(draft, ::update) }
-        sheet.row("Azzera filtri") {
-            update(draft.copy(yearFrom = null, yearTo = null, unknownYear = false, minMinutes = null,
-                maxMinutes = null, unknownDuration = false, genre = null, person = null))
+        field("Cast e regia", { draft.person ?: if (draft.personId != null) "Persona selezionata" else "Tutte le persone" }) {
+            choosePerson(draft, ::update)
         }
-        sheet.note("Alcuni titoli non indicano l’anno, la durata, il genere o il cast.")
-        sheet.filterButton { apply(draft) }
-        sheet.show(rows.first().first)
-    }
-
-    fun filters(query:VideoQuery,repository:PersonalPlaylistRepository,apply:(VideoQuery)->Unit) {
-        val sheet=Sheet("Filtri video")
-        var draft=query.copy(offset=0,details=false)
-        val confirm=sheet.filterButton {apply(draft)}
-        val rows=mutableListOf<Pair<OptionsRowView,()->String>>()
-        fun update() {
-            rows.forEach {(row,label)->row.bind(row.label,label())}
-            sheet.job?.cancel()
-            confirm.text="Mostra risultati"
-            sheet.job=scope.launch {
-                delay(180)
-                val count=try {repository.videos(draft.copy(limit=1)).total}
-                    catch(e:CancellationException){throw e}
-                    catch(_:Exception){return@launch}
-                ensureActive()
-                confirm.text="Mostra "+videoCount(count)
+        if (draft.shelf != VideoShelf.CONTINUE) {
+            field("Visione", { draft.watchState?.label() ?: "Tutti" }) {
+                val values = listOf(null) + VideoWatchState.entries
+                choices("Visione", values.map { it?.label() ?: "Tutti" }, values.indexOf(draft.watchState),
+                    "Lo stato è disponibile solo per le fonti che registrano la visione.") {
+                    update(draft.copy(watchState = values[it]))
+                }
             }
         }
-        fun field(title:String,label:()->String,action:()->Unit) {
-            rows+=sheet.row(title,label(),action) to label
-        }
-        fun period(from:Int?,to:Int?,unknown:Boolean=false) {
-            draft=draft.copy(yearFrom=from,yearTo=to,unknownYear=unknown);update()
-        }
-        fun chooseYear(title:String,values:List<VideoYearCount>,picked:(Int)->Unit){
-            val valid=values.filter {it.year!=null}
-            if(valid.isEmpty()){toast("Nessun anno disponibile per questi filtri");return}
-            val decades=valid.groupBy {it.year!!/10*10}.toSortedMap(reverseOrder())
-            fun years(list:List<VideoYearCount>){
-                val selected=if(title=="Fino al")draft.yearTo else draft.yearFrom
-                choices(title,list.map {"${it.year} · ${videoCount(it.count)}"},list.indexOfFirst {it.year==selected}) {picked(list[it].year!!)}
+        if (draft.shelf != VideoShelf.SAVED && !draft.episodeFavoritesOnly) {
+            field("Preferiti", { if (draft.savedOnly) "Solo salvati" else "Anche non salvati" }) {
+                update(draft.withSavedOnly(!draft.savedOnly))
             }
-            if(valid.size<=18)years(valid)
-            else choices("Scegli il decennio",decades.keys.map {"$it–${it+9}"}) {years(decades.values.elementAt(it))}
         }
-        field("Anno di uscita",{draft.periodLabel() ?: "Tutti gli anni"}) {
-            val options=listOf("Tutti gli anni","Anno preciso","Intervallo di anni","Dal 2020","2010–2019","2000–2009","Anni ’90","Prima del 1990","Senza anno")
-            val selected=when {
-                draft.unknownYear->8
-                draft.yearFrom==null && draft.yearTo==null->0
-                draft.yearFrom==draft.yearTo->1
-                draft.yearFrom==2020 && draft.yearTo==null->3
-                draft.yearFrom==2010 && draft.yearTo==2019->4
-                draft.yearFrom==2000 && draft.yearTo==2009->5
-                draft.yearFrom==1990 && draft.yearTo==1999->6
-                draft.yearFrom==null && draft.yearTo==1989->7
-                else->2
+        field("Valutazione minima", { draft.minRating?.let { "★ ${it.videoScore()} / 10" } ?: "Qualsiasi voto" }) {
+            val values = listOf(null, 5.0, 6.0, 7.0, 7.5, 8.0, 8.5, 9.0)
+            choices("Valutazione", values.map { it?.let { "Almeno ${it.videoScore()} / 10" } ?: "Qualsiasi voto" },
+                values.indexOf(draft.minRating), "Una soglia esclude i titoli senza voto disponibile.") {
+                update(draft.copy(minRating = values[it]))
             }
-            choices("Anno di uscita",options,selected){i->
-                when(i) {
-                    0->period(null,null)
-                    1,2->sheet.load({repository.videoYears(draft.copy(yearFrom=null,yearTo=null,unknownYear=false))}) {list->
-                        chooseYear(if(i==1)"Anno" else "Dal",list){from->
-                            if(i==1)period(from,from) else chooseYear("Fino al",list.filter {(it.year ?: 0)>=from}){period(from,it)}
-                        }
+        }
+        if (facets != null) {
+            fun attribute(language: Boolean) {
+                val label = if (language) "Lingua" else "Qualità"
+                sheet.load({ facets.versions(draft, language) }) { values ->
+                    val current = if (language) draft.language else draft.quality
+                    val options = listOf(null) + (values + listOfNotNull(current)).distinct()
+                    choices(label, options.map { it?.uppercase() ?: "Tutte" }, options.indexOf(current),
+                        if (values.isEmpty()) "Dato non disponibile per i titoli selezionati."
+                        else "Dati dichiarati dalle fonti per le singole versioni.") {
+                        val value = options[it]
+                        update(if (language) draft.copy(language = value) else draft.copy(quality = value))
                     }
-                    3->period(2020,null)
-                    4->period(2010,2019)
-                    5->period(2000,2009)
-                    6->period(1990,1999)
-                    7->period(null,1989)
-                    else->period(null,null,true)
                 }
             }
+            field("Qualità", { draft.quality ?: "Tutte" }) { attribute(false) }
+            field("Lingua", { draft.language?.uppercase() ?: "Tutte" }) { attribute(true) }
         }
-        if(draft.shelf!=VideoShelf.ARRIVALS && !draft.episodeFavoritesOnly) {
-            val types=listOf(null,VodKind.MOVIE,VodKind.EPISODE)
-            val labels=listOf("Tutti i video","Film","Serie")
-            fun selectedType()=types.indexOf(draft.kind)
-            field("Tipo di video",{labels.getOrNull(selectedType()) ?: "Altro"}) {
-                choices("Tipo di video",labels,selectedType()) {i->
-                    draft=draft.copy(kind=types[i]);update()
-                }
-            }
-        }
-        field("Durata",{draft.durationLabel() ?: "Qualsiasi durata"}) {
-            chooseDuration(draft) { draft=it;update() }
-        }
-        field("Visione",{draft.watchState?.label() ?: "Tutti"}) {
-            val values=listOf(null)+VideoWatchState.entries
-            choices("Visione",values.map {it?.label() ?: "Tutti"},values.indexOf(draft.watchState)){
-                draft=draft.copy(watchState=values[it]);update()
-            }
-        }
-        field("La mia lista",{if(draft.savedOnly || draft.shelf==VideoShelf.SAVED)"Solo salvati" else "Anche non salvati"}) {
-            draft=draft.toggleSaved();update()
-        }
-        field("Valutazione minima",{draft.minRating?.let {"★ $it / 10"} ?: "Qualsiasi voto"}) {
-            val values=listOf(null,5.0,6.0,7.0,7.5,8.0,8.5,9.0)
-            choices("Valutazione",values.map {it?.let {"Almeno $it / 10"} ?: "Qualsiasi voto"},values.indexOf(draft.minRating),
-                "I voti sono disponibili per i titoli con metadati associati.") {
-                draft=draft.copy(minRating=values[it]);update()
-            }
-        }
-        fun attribute(language:Boolean) {
-            val q=if(language)draft.copy(language=null) else draft.copy(quality=null)
-            sheet.load({if(language)repository.videoLanguages(q) else repository.videoQualities(q)}) {values->
-                val options=listOf(null)+values
-                choices(if(language)"Lingua" else "Qualità",options.map {it?.uppercase() ?: "Tutte"},
-                    options.indexOf(if(language)draft.language else draft.quality),
-                    if(values.isEmpty())"La lista non dichiara questo dato per i titoli selezionati." else "Dati dichiarati dalla lista.") {
-                    draft=if(language)draft.copy(language=options[it]) else draft.copy(quality=options[it])
-                    update()
-                }
-            }
-        }
-        field("Qualità",{draft.quality ?: "Tutte"}){attribute(false)}
-        field("Lingua",{draft.language?.uppercase() ?: "Tutte"}){attribute(true)}
-        field("Cast e regia",{draft.person ?: if(draft.personId!=null)"Persona selezionata" else "Tutte le persone"}) {
-            choosePerson(draft) { draft=it;update() }
-        }
-        sheet.row("Azzera filtri") {draft=draft.allVideos();update()}
+        sheet.row("Azzera filtri") { update(draft.clearUnifiedFilters(fixedType)) }
+        sheet.note("Alcuni titoli non indicano l’anno, la durata, il genere o il cast.")
         sheet.show(rows.first().first)
-        update()
+        update(draft)
     }
 
     fun toast(text:String){Toast.makeText(activity,text,Toast.LENGTH_SHORT).show()}

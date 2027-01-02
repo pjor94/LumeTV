@@ -18,15 +18,54 @@ internal object VideoRules {
     private const val CATALOG_ORDER = "video.catalog.order."
     const val PERSONAL = "personal"
 
-    fun unifiedOrder(prefs: SharedPreferences, section: String): VideoOrder {
-        val saved = prefs.getString(CATALOG_ORDER + section, null)
-        return unifiedOrders.firstOrNull { it.name == saved } ?: VideoOrder.PLAYLIST
+    private const val LIST_PREFIX = "$PERSONAL:"
+
+    fun personalKey(id: String) = LIST_PREFIX + id
+
+    /** null means all active lists (including future imports). Empty means no personal title. */
+    fun personalSources(selection: Set<String>?): Set<String>? {
+        if (selection == null || PERSONAL in selection) return null
+        return selection.mapNotNullTo(linkedSetOf()) { key ->
+            key.takeIf { it.startsWith(LIST_PREFIX) }?.removePrefix(LIST_PREFIX)?.takeIf(String::isNotBlank)
+        }
     }
 
-    fun rememberUnifiedOrder(prefs: SharedPreferences, section: String, order: VideoOrder, search: String = "") {
-        if (search.isNotBlank() || order !in unifiedOrders) return
+    fun includesPersonal(selection: Set<String>?) = personalSources(selection)?.isNotEmpty() != false
+
+    /** A pre-unification rule without a source has always meant all personal playlists. */
+    fun ruleServices(query: VideoQuery): Set<String>? {
+        if (query.unified) return query.services
+        val ids = query.source?.let { id ->
+            if (query.sources?.contains(id) == false) emptySet() else setOf(id)
+        } ?: query.sources
+        return ids?.mapTo(linkedSetOf(), ::personalKey) ?: setOf(PERSONAL)
+    }
+
+    private fun orderKey(section: String, personalOnly: Boolean): String {
+        if (!personalOnly) return CATALOG_ORDER + section
+        return when (section) {
+            "ALL" -> key(VideoQuery())
+            "MOVIE" -> key(VideoQuery(kind = VodKind.MOVIE))
+            "TV" -> key(VideoQuery(kind = VodKind.EPISODE))
+            "SAVED" -> key(VideoQuery(shelf = VideoShelf.SAVED))
+            "CONTINUE" -> key(VideoQuery(shelf = VideoShelf.CONTINUE))
+            else -> CATALOG_ORDER + PERSONAL + "." + section
+        }
+    }
+
+    private fun VideoOrder.availableIn(section: String) =
+        section == "SAVED" || this != VideoOrder.CUSTOM && this != VideoOrder.SAVED_AT
+
+    fun unifiedOrder(prefs: SharedPreferences, section: String, personalOnly: Boolean = false): VideoOrder {
+        val saved = prefs.getString(orderKey(section, personalOnly), null)
+        return unifiedOrders.firstOrNull { it.name == saved && it.availableIn(section) } ?: VideoOrder.PLAYLIST
+    }
+
+    fun rememberUnifiedOrder(prefs: SharedPreferences, section: String, order: VideoOrder,
+                             search: String = "", personalOnly: Boolean = false) {
+        if (search.isNotBlank() || !order.availableIn(section)) return
         val saved = order.takeUnless { it == VideoOrder.PLAYLIST }?.name
-        prefs.edit().putString(CATALOG_ORDER + section, saved).apply()
+        prefs.edit().putString(orderKey(section, personalOnly), saved).apply()
     }
 
     // An absent preference follows all available sources, including future additions.
@@ -40,6 +79,14 @@ internal object VideoRules {
     }
 
     fun encode(q:VideoQuery)=JSONObject().apply {
+        // A scope version distinguishes an explicit all-sources rule from legacy personal rules.
+        if (q.unified) {
+            put("scopeVersion", 1)
+            if (q.services == null) put("allServices", true)
+            else put("services", JSONArray(q.services.sorted()))
+        }
+        q.sources?.let { put("sources", JSONArray(it.sorted())) }
+        put("documentaries", q.documentaries)
         put("source",q.source); put("group",q.group); put("text",q.text); put("genre",q.genre)
         put("kind",q.kind?.name); put("order",q.order.name); put("shelf",q.shelf.name)
         put("groupAliases",JSONArray(q.groupAliases)); put("savedOnly",q.savedOnly)
@@ -61,6 +108,20 @@ internal object VideoRules {
         fun str(key:String)=(opt(key) as? String)?.takeIf {it.isNotBlank()}?.take(512)
         fun number(key:String)=optInt(key,-1).takeIf {it>=0}
         val ids=optJSONArray("tmdbIds")
+        val scoped = has("scopeVersion")
+        if (scoped) require(optInt("scopeVersion") == 1)
+        fun scope(name: String): Set<String> {
+            val a = getJSONArray(name)
+            return (0 until a.length()).mapTo(linkedSetOf()) {
+                (a.get(it) as String).also { id -> require(id.isNotBlank() && id.length <= 512) }
+            }
+        }
+        val selection = when {
+            !scoped -> null
+            has("services") -> scope("services")
+            optBoolean("allServices") -> null
+            else -> error("Missing service selection")
+        }
         VideoQuery(source=str("source"),group=str("group"),text=str("text").orEmpty().take(300),genre=str("genre"),
             kind=enum<VodKind>("kind"),order=enum<VideoOrder>("order") ?: VideoOrder.PLAYLIST,
             shelf=enum<VideoShelf>("shelf") ?: VideoShelf.ALL,details=false,
@@ -72,7 +133,9 @@ internal object VideoRules {
             watchState=enum<VideoWatchState>("watchState"),person=str("person"),personId=number("personId"),
             collectionId=number("collectionId"),tmdbIds=List(minOf(ids?.length() ?: 0,100)) {ids!!.getInt(it)}.filter {it>0},
             series=str("series"),season=number("season"),collapseSeries=optBoolean("collapseSeries",true),versionKey=str("versionKey"),episodeFavoritesOnly=optBoolean("episodeFavoritesOnly"),
-            hiddenOnly=optBoolean("hiddenOnly"),includeHidden=optBoolean("includeHidden"))
+            hiddenOnly=optBoolean("hiddenOnly"),includeHidden=optBoolean("includeHidden"),
+            sources=if(has("sources"))scope("sources") else null,services=selection,
+            unified=scoped,documentaries=optBoolean("documentaries"))
     }
 
     private fun array(p:SharedPreferences,key:String)=runCatching {JSONArray(p.getString(key,"[]"))}.getOrDefault(JSONArray())

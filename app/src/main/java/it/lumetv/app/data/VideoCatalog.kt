@@ -27,7 +27,11 @@ data class VideoQuery(val source:String?=null,val group:String?=null,val text:St
     val watchState:VideoWatchState?=null,val person:String?=null,val versionKey:String?=null,
     val personId:Int?=null,val collectionId:Int?=null,val tmdbIds:List<Int> = emptyList(),
     val savedOnly:Boolean=false,val episodeFavoritesOnly:Boolean=false,val includeHidden:Boolean=false,val hiddenOnly:Boolean=false,
-    val documentaries:Boolean=false,val unknownDuration:Boolean=false,val unified:Boolean=false)
+    val documentaries:Boolean=false,val unknownDuration:Boolean=false,val unified:Boolean=false,
+    // Optional source bounds are intersections, never fallbacks. An empty set deliberately matches nothing.
+    val sources:Set<String>?=null, val services:Set<String>?=null) {
+    internal fun allowsList(id:String) = (source==null || source==id) && (sources==null || id in sources)
+}
 /** Display-only rows. Artwork references, headers and stream configuration remain private. */
 data class VideoItem(val id:String,val source:String,val title:String,val kind:VodKind,val series:String="",val seriesTitle:String="",
     val season:Int?=null,val episode:Int?=null,val year:Int?=null,val duration:Long=0,val description:String="",
@@ -35,7 +39,9 @@ data class VideoItem(val id:String,val source:String,val title:String,val kind:V
     val position:Long=0,val watchedDuration:Long=0,val completed:Boolean=false,val saved:Boolean=false,val episodes:Int=1,
     val detailsLoaded:Boolean=true,val hiddenFromContinue:Boolean=false,val seriesId:String=series,
     val quality:String="",val language:String="",val rating:Double?=null,val popularity:Double?=null,
-    val versionKey:String="",val versions:Int=1,val seriesSaved:Boolean=false,val episodeSaved:Boolean=false) {
+    val versionKey:String="",val versions:Int=1,val seriesSaved:Boolean=false,val episodeSaved:Boolean=false,
+    // Value used by the local ORDER BY for dates and profile-specific ordering, including grouped cards.
+    val catalogRank:Long=0) {
     val isSeries get()=series.isNotBlank()
     val displayTitle get()=if(isSeries)seriesTitle else title
     val resume get()=if(completed || position<5000)0 else position
@@ -60,7 +66,8 @@ internal data class VideoSource(val stored:PlaylistStored,val index:VideoIndexIn
 }
 
 private data class VideoPointer(val source:String,val position:Int,val count:Int,
-                                val year:Int?=null,val duration:Long?=null)
+                                val year:Int?=null,val duration:Long?=null,val rating:Double?=null,
+                                val popularity:Double?=null,val rank:Long=0)
 
 /** Keep the deep OFFSET inside the covering year index. SQLite on older TVs cannot use
  * NULLS LAST, so ascending pages read the undated tail separately when needed. */
@@ -210,9 +217,19 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
                     val project=q.unified && !filter.static
                     val year=if(project)c.getColumnIndexOrThrow("release") else -1
                     val duration=if(project)c.getColumnIndexOrThrow("runtime") else -1
+                    val score=if(project)c.getColumnIndexOrThrow("score") else -1
+                    val popular=if(project)c.getColumnIndexOrThrow("popular") else -1
+                    val rank=if(!q.unified)-1 else when(q.order) {
+                        VideoOrder.ADDED -> c.getColumnIndexOrThrow("added")
+                        VideoOrder.LAST_WATCHED,VideoOrder.CUSTOM,VideoOrder.SAVED_AT -> c.getColumnIndexOrThrow("watched")
+                        else -> -1
+                    }
                     while(c.moveToNext()) add(VideoPointer(c.getString(0),c.getInt(2),c.getInt(3),
                         if(project && !c.isNull(year))c.getInt(year) else null,
-                        if(project)c.getLong(duration) else null))
+                        if(project)c.getLong(duration) else null,
+                        if(project && !c.isNull(score))c.getDouble(score) else null,
+                        if(project && !c.isNull(popular))c.getDouble(popular) else null,
+                        if(rank>=0)c.getLong(rank) else 0))
                 }}
             }
         }
@@ -268,8 +285,8 @@ internal fun PersonalPlaylistStore.videoPage(sources:List<VideoSource>,query:Vid
                         details?.first.orEmpty(),if(details!=null)(details.second+fact?.genres.orEmpty()).distinct() else emptyList(),
                         if(allowed==null)groups else groups.filter {it in allowed},c.getLong(9),saved=if(series.isNotEmpty())followed else id in favorites,
                         episodes=if(series.isNotEmpty())count else 1,detailsLoaded=q.details,seriesId=key,
-                        quality=c.getString(12),language=c.getString(13),rating=decimal(14) ?: fact?.rating,
-                        popularity=decimal(15) ?: fact?.popularity,versionKey=edition,versions=if(edition.isEmpty())1 else count,
+                        quality=c.getString(12),language=c.getString(13),rating=pointer.rating ?: decimal(14) ?: fact?.rating,
+                        popularity=pointer.popularity ?: decimal(15) ?: fact?.popularity,catalogRank=pointer.rank,versionKey=edition,versions=if(edition.isEmpty())1 else count,
                         seriesSaved=followed,episodeSaved=series.isEmpty() && kind==VodKind.EPISODE && id in favorites)
                 }}
             }

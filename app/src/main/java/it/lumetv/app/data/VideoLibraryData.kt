@@ -116,14 +116,14 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     fun epoch(source:String):Long?=sources[source]?.epoch
     internal fun clearReadCache()=synchronized(cacheLock){pages.clear();counts.clear();facets.clear()}
     internal fun cacheState()=synchronized(cacheLock){mapOf("pages" to pages.size,"rows" to pages.values.sumOf {it.rows.size},"counts" to counts.size)}
-    fun key(query:VideoQuery):Any=listOf(_version.value,active,profiles?.version?.value,hidden,
+    fun key(query:VideoQuery):Any=listOf(_version.value,active,profiles?.selection,profiles?.version?.value,hidden,
         catalogRevision(query),if(query.usesFavorites)favoritesVersion.value else 0L,
         if(query.usesHistory)history.version.value else 0L)
     private fun selected(q:VideoQuery):List<Source> {
         val profile=active
         return sources.values.filter {source->
             val id=source.stored.source.id
-            (q.source==null || q.source==id) && (profile?.kids!=true || !profile.allowedGroups[id].isNullOrEmpty())
+            q.allowsList(id) && (profile?.kids!=true || !profile.allowedGroups[id].isNullOrEmpty())
         }
     }
     private fun valid(snapshot:List<Source>)=snapshot.all {sources[it.stored.source.id]?.epoch==it.epoch}
@@ -239,7 +239,7 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
     }
 
     fun initial(q:VideoQuery):VideoPage? {
-        if(q!=VideoQuery(source=q.source,details=q.details))return null
+        if(q!=VideoQuery(source=q.source,details=q.details,sources=q.sources,services=q.services,unified=q.unified))return null
         val profile=active
         val exclusions=hidden
         val snapshot=selected(q)
@@ -321,12 +321,21 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
             catch(error:Exception){if(continuation.isActive)continuation.resumeWithException(error)}
         }
     }
-    suspend fun page(q:VideoQuery,preview:Boolean=false):VideoPage = withContext(Dispatchers.IO) {
+    /** A result computed for a previous visit is invalid even if the viewer selected A → B → A.
+     * Capture before dispatch and check again after returning to the caller's dispatcher. */
+    private suspend fun <T> readVisit(empty:T, block:suspend (Long?)->T):T {
+        val visit=profiles?.selection
+        val value=withContext(Dispatchers.IO) {
+            if(visit==profiles?.selection)block(visit) else empty
+        }
+        return if(visit==profiles?.selection)value else empty
+    }
+    suspend fun page(q:VideoQuery,preview:Boolean=false):VideoPage = readVisit(VideoPage(emptyList(),0,!preview)) { visit ->
         for(attempt in 0..2) {
             val snapshot=selected(q)
             if(snapshot.isEmpty() || q.group=="" || q.usesFavorites && prefs.getStringSet("favorites",emptySet()).isNullOrEmpty() && prefs.getStringSet("video_saved_series",emptySet()).isNullOrEmpty() ||
                 q.shelf==VideoShelf.NEXT && history.snapshot().none {(key,p)->p.completed && snapshot.any {it.stored.source.id==key.first}} ||
-                q.shelf==VideoShelf.CONTINUE && history.snapshot().none {(key,p)->p.position>=5000 && !p.completed && !p.hidden && snapshot.any {it.stored.source.id==key.first}})return@withContext VideoPage(emptyList(),0,!preview)
+                q.shelf==VideoShelf.CONTINUE && history.snapshot().none {(key,p)->p.position>=5000 && !p.completed && !p.hidden && snapshot.any {it.stored.source.id==key.first}})return@readVisit VideoPage(emptyList(),0,!preview)
             val profile=active
             val indexed=indexed(snapshot,profile,q)
             val value=sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
@@ -338,28 +347,42 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
                     if(known!=null)VideoPerformance.count("count_cache_hit")
                     val selected=enrich(indexed,snapshot,q,signal)
                     val result=store.videoPage(selected,q,history.database(),request.favorites,request.series,signal,known,preview)
-                    if(valid(snapshot) && profile==active && request.profile==profile)remember(request,result);result
+                    if(valid(snapshot) && profile==active && request.profile==profile && visit==profiles?.selection)remember(request,result);result
                 }
                 if(!valid(snapshot) || profile!=active)return@readLocked null
                 val positions=history.snapshot()
                 decorate(raw,positions).takeIf {profile==active}
             }}
-            if(value!=null)return@withContext value
+            if(value!=null)return@readVisit value
         }
         throw java.io.IOException("La lista è cambiata. Riapri i video.")
     }
     private fun decorate(page:VideoPage,positions:Map<Pair<String,String>,WatchPosition>)=page.copy(rows=page.rows.map {item->
         positions[item.source to item.id]?.let {p->item.copy(position=p.position,watchedDuration=p.duration,completed=p.completed,hiddenFromContinue=p.hidden)} ?: item.copy(position=0,watchedDuration=0,completed=false,hiddenFromContinue=false)
     })
-    fun positions(page:VideoPage)=history.cachedPositions()?.let {decorate(page,it)} ?: page
-    suspend fun <T> readSource(id:String,indexed:Boolean=true,action:(PlaylistStored,CancellationSignal)->T):T? = withContext(Dispatchers.IO) {
+    /** Visible cards can remain mounted while the viewer changes a favorite on a detail screen.
+     * Refresh the flags alongside cached progress without querying the playlist or the network. */
+    fun positions(page:VideoPage):VideoPage {
+        val progress=history.cachedPositions()?.let {decorate(page,it)} ?: page
+        val preferences=prefs
+        val favorites=preferences.getStringSet("favorites",emptySet()).orEmpty()
+        val series=preferences.getStringSet("video_saved_series",emptySet()).orEmpty()
+        return progress.copy(rows=progress.rows.map {item->
+            val follows=item.seriesId.isNotBlank() && "${item.source}:${item.seriesId}" in series
+            val saved=if(item.isSeries)follows else item.id in favorites
+            val episode=!item.isSeries && item.kind==VodKind.EPISODE && saved
+            if(item.saved==saved && item.seriesSaved==follows && item.episodeSaved==episode)item
+            else item.copy(saved=saved,seriesSaved=follows,episodeSaved=episode)
+        })
+    }
+    suspend fun <T> readSource(id:String,indexed:Boolean=true,action:(PlaylistStored,CancellationSignal)->T):T? = readVisit<T?>(null) {
         val profile=active
-        val snapshot=sources[id] ?: return@withContext null;if(indexed)prepare(snapshot)
+        val snapshot=sources[id] ?: return@readVisit null;if(indexed)prepare(snapshot)
         sql {signal->readLocked(listOf(id),signal){if(profile==active && valid(listOf(snapshot)))action(snapshot.stored,signal).takeIf {active==profile} else null}}
     }
-    suspend fun categories(q:VideoQuery,genres:Boolean):List<VideoCategory> = withContext(Dispatchers.IO) {
+    suspend fun categories(q:VideoQuery,genres:Boolean):List<VideoCategory> = readVisit(emptyList()) { visit ->
         val snapshot=selected(q)
-        if(snapshot.isEmpty())return@withContext emptyList()
+        if(snapshot.isEmpty())return@readVisit emptyList()
         val profile=active
         val indexed=indexed(snapshot,profile,q)
         sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
@@ -380,7 +403,7 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
                 derived[FacetRequest(r.copy(query=r.query.copy(kind=kind)),false)]=choices
             }
             // Bound retained choices, particularly on TVs with small heaps.
-            if(profile!=active || r.profile!=profile)return@readLocked emptyList()
+            if(profile!=active || r.profile!=profile || visit!=profiles?.selection)return@readLocked emptyList()
             if(result.size<=3000 && valid(snapshot))synchronized(cacheLock) {
                 facets.putAll(derived)
                 facets[key]=result
@@ -396,10 +419,10 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
         options(q.copy(language=null),VideoFacet.LANGUAGE).keys.sorted()
     suspend fun qualities(q:VideoQuery):List<String> =
         options(q.copy(quality=null),VideoFacet.QUALITY).keys.sortedBy {listOf("4K","FHD","HD","SD").indexOf(it)}
-    private suspend fun options(q:VideoQuery,facet:VideoFacet):Map<String,Int> = withContext(Dispatchers.IO) {
+    private suspend fun options(q:VideoQuery,facet:VideoFacet):Map<String,Int> = readVisit(emptyMap()) {
         val profile=active
         val snapshot=selected(q)
-        if(snapshot.isEmpty())return@withContext emptyMap()
+        if(snapshot.isEmpty())return@readVisit emptyMap()
         val indexed=indexed(snapshot,profile,q)
         sql {signal->readLocked(snapshot.map {it.stored.source.id},signal) {
             if(!valid(snapshot) || active!=profile)return@readLocked emptyMap()
@@ -409,8 +432,8 @@ internal class VideoLibraryData(private val store:PersonalPlaylistStore,private 
             if(active==profile && r.profile==profile)result else emptyMap()
         }}
     }
-    suspend fun groups(q:VideoQuery,limit:Int=6):List<String> = withContext(Dispatchers.IO) {
-        if(active?.kids==true || hidden.isNotEmpty())return@withContext categories(q,false).map {it.name}.take(limit)
+    suspend fun groups(q:VideoQuery,limit:Int=6):List<String> = readVisit(emptyList()) {
+        if(active?.kids==true || hidden.isNotEmpty())return@readVisit categories(q,false).map {it.name}.take(limit)
         val snapshot=selected(q);val profile=active
         val indexed=indexed(snapshot,profile,q)
         sql {signal->readLocked(snapshot.map {it.stored.source.id},signal){

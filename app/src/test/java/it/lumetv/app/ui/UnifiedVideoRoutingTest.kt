@@ -46,7 +46,7 @@ class UnifiedVideoRoutingTest {
         library.videoMetadata.close()
     }
 
-    private fun mount(mobile: Boolean, onlyPersonal: Boolean = false): VideoCatalogPanel {
+    private fun mount(mobile: Boolean, onlyPersonal: Boolean = false, state: Bundle? = null): VideoCatalogPanel {
         runBlocking {
             val text = "#EXTM3U\n#EXTINF:-1 type=\"movie\" year=\"2024\",Cinema locale\nhttps://example.invalid/1.mp4"
             library.prepareFile(text.toByteArray()).use { library.save("Cinema", it) }
@@ -57,7 +57,7 @@ class UnifiedVideoRoutingTest {
             activity, activity.lifecycleScope, library,
             VideoArtworkRepository(activity, library, HttpClient(), activity.lifecycleScope),
             toggleFavorite = {}, choose = { _, _ -> error("Unexpected playback") }, mobile = mobile,
-            host = host, catalog = catalog
+            host = host, saved = state, catalog = catalog
         )
         host.push(panel.view, panel::close)
         return panel
@@ -80,19 +80,21 @@ class UnifiedVideoRoutingTest {
         awaitVideoUi { !isShowing }
     }
 
-    @Test fun tvStartsInPersonalHomeAndOnlyAnExplicitNewSelectionSwitchesToUnified() {
+    @Test fun tvUsesOneCatalogueAcrossPersonalAndMixedSelections() {
         val panel = mount(mobile = false, onlyPersonal = true)
-        panel.control("video_home")
-        assertNull(panel.view.findViewWithTag<View>("online_catalog"))
-        assertEquals("Servizi", (panel.control("video_online") as TextView).text.toString())
-        panel.services("video_online").run {
+        val root = panel.control("online_catalog")
+        assertNull(panel.view.findViewWithTag<View>("video_home"))
+        assertEquals("Profili", (panel.control("online_profiles") as TextView).text.toString())
+        panel.control("online_categories")
+        panel.control("online_collections")
+        panel.services("online_settings").run {
             assertTrue(box(VideoRules.PERSONAL).isChecked)
             assertFalse(box("all").isChecked)
             applyServices()
         }
         assertFalse(panel.back())
-        assertNull(panel.view.findViewWithTag<View>("online_catalog"))
-        panel.services("video_online").run {
+        assertSame(root, panel.control("online_catalog"))
+        panel.services("online_settings").run {
             box("all").performClick()
             applyServices()
         }
@@ -105,23 +107,60 @@ class UnifiedVideoRoutingTest {
     fun phoneFilmTabUsesFullPlaylistControlsAndCanReturnToMixedSources() {
         val panel = mount(mobile = true)
         VideoRules.rememberOrder(prefs, VideoQuery(kind = VodKind.MOVIE, order = VideoOrder.ADDED))
+        val root = panel.control("online_catalog")
         panel.control("online_tab_MOVIE").performClick()
         panel.services("online_settings").run {
             box("all").performClick()
             box(VideoRules.PERSONAL).performClick()
             applyServices()
         }
-        panel.control("video_grid")
-        assertEquals("Ordina · Aggiunti di recente", panel.control("video_order").contentDescription.toString())
+        panel.control("online_grid")
+        assertTrue(panel.control("online_sort").contentDescription.toString().contains("Aggiunti di recente"))
         assertEquals(setOf(VideoRules.PERSONAL), VideoRules.services(prefs))
-        assertNull(panel.view.findViewWithTag<View>("online_catalog"))
-        panel.services("video_personal_services").run {
+        assertSame(root, panel.control("online_catalog"))
+        panel.services("online_settings").run {
             box(OnlineSource.PLUTO.name).performClick()
             applyServices()
         }
         assertTrue(panel.control("online_tab_MOVIE").isSelected)
         assertEquals(setOf(VideoRules.PERSONAL, OnlineSource.PLUTO.name), VideoRules.services(prefs))
         assertNull(panel.view.findViewWithTag<View>("video_grid"))
+    }
+
+    @Test fun previousPersonalHomeRestoresAsUnifiedHomeEvenWithAListOnlyProfile() {
+        val state = Bundle().apply {
+            putBoolean("video_personal_home", true)
+            putString("video_profile", VideoProfiles.DEFAULT)
+            putBundle("video_home", Bundle().apply { putInt("anchor_position", 0) })
+        }
+        val panel = mount(mobile = false, onlyPersonal = true, state = state)
+        panel.control("video_featured")
+        panel.control("online_collections")
+        assertNull(panel.view.findViewWithTag<View>("video_home"))
+        assertNull(panel.view.findViewWithTag<View>("video_grid"))
+    }
+
+    @Test @Config(qualifiers = "w360dp-h720dp-port")
+    fun restoredTextRuleDoesNotLeaveAHiddenSearchAfterChangingTab() {
+        val row = Bundle().apply {
+            putString("kind", "online")
+            putString("online_rule", "Classici")
+            putString("online_search", "Mai presente")
+            putBoolean("online_editing", false)
+            putStringArrayList("online_scope", arrayListOf(VideoRules.PERSONAL))
+        }
+        val state = Bundle().apply { putParcelableArrayList("video_routes", arrayListOf(row)) }
+        val panel = mount(mobile = true, onlyPersonal = true, state = state)
+        val search = panel.view.findViewWithTag<TextView>("online_search")
+        assertFalse(search.isShown)
+        panel.control("online_tab_MOVIE").performClick()
+        awaitVideoUi { search.text.isEmpty() }
+        val save = Bundle().also(panel::save)
+        @Suppress("DEPRECATION")
+        val nested = requireNotNull(save.getParcelableArrayList<Bundle>("video_routes")).single()
+        assertTrue(nested.getString("online_search").isNullOrEmpty())
+        assertNull(nested.getString("online_rule"))
+        assertEquals("MOVIE", nested.getString("online_tab"))
     }
 
     @Test fun detailsShowNativeFactsWithTmdbDisabledAndRetainThemOnRestore() {

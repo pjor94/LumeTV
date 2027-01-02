@@ -82,12 +82,6 @@ object VodDetectionInspection {
         fun text(value:String)=main {visible().filterIsInstance<TextView>().any {it.text.toString().contains(value)}}
         fun matches(view:View,label:String)=view.isShown && view.isClickable && view !is EditText && (view is TextView && view.text.toString()==label || view.contentDescription?.toString()?.let {it==label || it.startsWith("$label:") || it.startsWith("$label,")}==true)
         fun click(label:String) {
-            if(label.startsWith("Mostra tutto:")) {
-                val target=label.substringAfter(":").trim()
-                await("collection $target is available"){main {content.findViewWithTag<RecyclerView>("video_home")?.let {(it.adapter as? it.lumetv.app.ui.VideoShelfAdapter)?.rows?.any {row->row.title==target}}==true}}
-                main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()};val home=content.findViewWithTag<RecyclerView>("video_home");val adapter=home.adapter as it.lumetv.app.ui.VideoShelfAdapter;val index=adapter.positionOfShelf(adapter.rows.first {it.title==target}.key);(home.layoutManager as androidx.recyclerview.widget.LinearLayoutManager).scrollToPositionWithOffset(index,0)}
-                runner.waitForIdleSync()
-            }
             await("action $label is available"){main {visible().any {matches(it,label) && it.isEnabled}}}
             main {visible().last {matches(it,label) && it.isEnabled}.apply {requestRectangleOnScreen(android.graphics.Rect(0,0,width,height),true);if(!mobile)requestFocus()}}
             runner.waitForIdleSync();main {visible().last {matches(it,label) && it.isEnabled}.performClick()}
@@ -139,11 +133,12 @@ object VodDetectionInspection {
         io {repo.prepareFile(fixture.toByteArray(),allowHttp=true,settings=settings).use {repo.save("Riconoscimento VOD",it,id)}}
         verify("rereading original directives repairs marker scope without losing IDs"){!io {repo.classificationNeedsRefresh(id)} && "MarcatoKodi" in names() && "DopoKodi" !in names() &&
             io {repo.catalog(PersonalCatalogQuery(source=id,content=null,limit=200)).rows+repo.catalog(PersonalCatalogQuery(source=id,content=null,offset=200,limit=200)).rows}.associate {it.name to it.id}==before}
-        closeManagement();click("Video");click("Mostra tutto: Dalle tue liste")
+        closeManagement();click("Video")
+        await("open all recognized personal titles"){main {content.openVideoRow("Dalle tue liste")}}
         val expectedVideos=names().size
-        await("recognized VOD is available in the broad catalog"){main {visible().filterIsInstance<RecyclerView>().any {it.adapter?.itemCount==expectedVideos}}}
+        await("recognized VOD is available in the broad catalog"){main {content.catalogGrid()?.let {it.adapter?.itemCount==expectedVideos && it.personalVideoAt(0)?.source==id}==true}}
         capture("03-videos")
-        val videos=main {content.findViewWithTag<RecyclerView>("video_grid_results")}
+        val videos=main {checkNotNull(content.catalogGrid())}
         await("first recognized VOD is rendered"){main {videos.findViewHolderForAdapterPosition(0)!=null}}
         main {videos.findViewHolderForAdapterPosition(0)!!.itemView.performClick()}
         click("Riprendi")

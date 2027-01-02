@@ -19,8 +19,7 @@ import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.MobileActivity
 import it.lumetv.app.TvActivity
 import it.lumetv.app.data.*
-import it.lumetv.app.ui.VideoPosterAdapter
-import it.lumetv.app.ui.VideoShelfAdapter
+import it.lumetv.app.ui.VideoEntry
 import it.lumetv.core.PlaybackMode
 import it.lumetv.core.PlaybackTarget
 import it.lumetv.core.VodKind
@@ -100,9 +99,11 @@ object VideoPerformanceInspection {
         fun visible()=views(content).filter {it.isShown}
         fun await(label:String,condition:()->Boolean){val until=System.nanoTime()+45_000_000_000;while(System.nanoTime()<until){if(condition())return;Thread.sleep(8)};error("Timed out: $label")}
         fun click(label:String){await(label){main {(if(label=="Video")content.findViewWithTag<ViewGroup>(if(mobile)"mobile_navigation" else "tv_navigation")?.findViewWithTag<View>(label) else visible().filterIsInstance<TextView>().lastOrNull {it.text.toString()==label && it.isClickable && it.isEnabled})?.let {if(!mobile)it.requestFocus();it.performClick()}==true}}}
-        fun homeReady()=main {content.findViewWithTag<RecyclerView>("video_home")?.let {(it.adapter as? VideoShelfAdapter)?.rows?.any {row->row.key=="movies" && row.page.rows.isNotEmpty()}}==true}
-        fun grid()=main {visible().filterIsInstance<RecyclerView>().firstOrNull {it.tag=="video_grid_results"}}
-        fun gridReady()=grid()?.let {list->main {val p=(list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition();p>=0 && (list.adapter as VideoPosterAdapter).catalog?.peek(p)!=null && list.findViewHolderForAdapterPosition(p)!=null}}==true
+        fun homeReady()=main {content.videoHome() && content.catalogGrid()?.videoEntries()?.any {
+            it is VideoEntry.Shelf && it.id=="MOVIE" && it.items.any { card -> card.personal.isNotEmpty() }
+        }==true}
+        fun grid()=main {content.catalogGrid()}
+        fun gridReady()=grid()?.let {list->main {val p=(list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition();p>=0 && list.personalVideoAt(p)!=null && list.findViewHolderForAdapterPosition(p)!=null}}==true
         fun back(){main {activity.onBackPressedDispatcher.onBackPressed()}}
         fun capture(name:String){runner.waitForIdleSync();runner.uiAutomation.takeScreenshot()?.let {bitmap->File(context.cacheDir,"video-performance-$name.png").outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}}
         val frames=ConcurrentLinkedQueue<Long>()
@@ -120,13 +121,17 @@ object VideoPerformanceInspection {
         capture("detail")
         timed("ui_return_to_grid") {back();await("grid return",::gridReady);runner.waitForIdleSync()}
         list=grid()!!
-        val target=(first.total-50).coerceAtLeast(0)
+        // The unified grid appends real entries near the viewport. Measure a repeatable
+        // number of page turns, and separately verify the last 50 IDs via the SQL test above.
+        val target=minOf(first.total-1,179)
+        report.put("ui_deep_scroll_target",target)
+        val expected=io {repo.videos(q.copy(offset=target,limit=1)).rows.single()}
         timed("ui_deep_scroll") {
-            main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()};(list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(target,0)}
-            await("deep movie window") {main {(list.adapter as VideoPosterAdapter).catalog?.peek(target)!=null && list.findViewHolderForAdapterPosition(target)!=null}}
+            main {if(mobile){content.isFocusableInTouchMode=true;content.requestFocus()} else content.findViewWithTag<View>("online_find")?.requestFocus()}
+            await("deep movie window") {main {list.showVideoAt(target) && list.personalVideoAt(target)?.key==expected.key}}
             runner.waitForIdleSync()
         }
-        check(main {(list.adapter as VideoPosterAdapter).catalog!!.cachedRows<=150})
+        check(main {list.childCount<150 && repo.videoReadCacheState().getValue("rows")<=600})
         timed("ui_back_home") {back();await("home return",::homeReady);runner.waitForIdleSync()}
         val repeats=JSONArray();val repeatStart=VideoPerformance.snapshot()
         repeat(10){
@@ -140,7 +145,7 @@ object VideoPerformanceInspection {
         report.put("warm_navigation",repeats).put("warm_phases",delta(repeatStart)).put("cache",JSONObject(repo.videoReadCacheState()))
         check(repo.videoReadCacheState().getValue("rows")<=600 && repo.videoReadCacheState().getValue("counts")<=64)
         click("Cerca");timed("ui_search_including_debounce") {
-            main {visible().filterIsInstance<EditText>().single {it.contentDescription=="Cerca un video"}.setText("Orizzonte 00000")}
+            main {visible().filterIsInstance<EditText>().single {it.tag=="online_search"}.setText("Orizzonte 00000")}
             await("search results") {gridReady() && grid()?.adapter?.itemCount==6};runner.waitForIdleSync()
         }
         main {activity.window.removeOnFrameMetricsAvailableListener(listener)}
@@ -173,14 +178,18 @@ object VideoPerformanceInspection {
         val content=main {activity.findViewById<View>(android.R.id.content)}
         fun tab()=content.findViewWithTag<ViewGroup>(if(mobile)"mobile_navigation" else "tv_navigation")?.findViewWithTag<View>("Video")
         fun poster(select:Boolean=false):VideoItem?=main {
-            val home=content.findViewWithTag<RecyclerView>("video_home") ?: return@main null
-            val adapter=home.adapter as? VideoShelfAdapter ?: return@main null
-            val position=adapter.positionOfShelf("movies")
+            val home=content.catalogGrid() ?: return@main null
+            val entries=home.videoEntries()
+            val position=entries.indexOfFirst {it is VideoEntry.Shelf && it.id=="MOVIE"}
             if(position<0)return@main null
-            val row=home.findViewHolderForAdapterPosition(position) as? VideoShelfAdapter.Holder ?: return@main null
-            val card=row.list.findViewHolderForAdapterPosition(0)?.itemView ?: return@main null
-            if(!card.isEnabled || !card.isClickable || !card.isShown || !card.getGlobalVisibleRect(android.graphics.Rect()) || card.contentDescription.isNullOrEmpty())return@main null
-            val item=adapter.rows.first {it.key=="movies"}.page.rows.first()
+            val list=home.findViewHolderForAdapterPosition(position)?.itemView as? RecyclerView
+            val card=list?.findViewHolderForAdapterPosition(0)?.itemView
+            if(card==null || !card.getGlobalVisibleRect(android.graphics.Rect())) {
+                (home.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position,0)
+                return@main null
+            }
+            if(!card.isEnabled || !card.isClickable || !card.isShown || card.contentDescription.isNullOrEmpty())return@main null
+            val item=(entries[position] as VideoEntry.Shelf).items.firstOrNull()?.personal?.firstOrNull() ?: return@main null
             if(select)check(card.performClick())
             item
         }
@@ -285,16 +294,15 @@ object VideoPerformanceInspection {
                     it.isShown && it.isClickable && it.text.toString()=="Cerca"
                 }
                 check(button.performClick())
-                descendants(panel).filterIsInstance<EditText>().single {it.isShown && it.contentDescription=="Cerca un video"}
+                descendants(panel).filterIsInstance<EditText>().single {it.isShown && it.tag=="online_search"}
             }
             val target="Orizzonte 199997"
             val typing=System.nanoTime()
             main {field.setText("Orizzonte");field.setText("Orizzonte 199");field.setText(target)}
             await("selectable late movie while searching 200k titles") {main {
-                val grid=content.findViewWithTag<RecyclerView>("video_grid_results") ?: return@main false
-                val adapter=grid.adapter as? VideoPosterAdapter ?: return@main false
+                val grid=content.catalogGrid() ?: return@main false
                 val card=grid.findViewHolderForAdapterPosition(0)?.itemView ?: return@main false
-                grid.isShown && adapter.itemCount==1 && adapter.catalog?.peek(0)?.title==target &&
+                grid.isShown && grid.adapter?.itemCount==1 && grid.personalVideoAt(0)?.title==target &&
                     card.isClickable && card.isEnabled && card.getGlobalVisibleRect(android.graphics.Rect())
             }}
             report.put("ui_search_including_debounce_ms",elapsed(typing))

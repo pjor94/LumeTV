@@ -30,7 +30,9 @@ internal class VideoDiscovery(
     private val browse:(VideoQuery,String)->Unit,
     private val details:(VideoItem)->Unit,
     private val catalog: OnlineCatalog? = null,
-    private val openTitle: ((VideoEntry.Card) -> Unit)? = null
+    private val openTitle: ((VideoEntry.Card) -> Unit)? = null,
+    private val allowedLists: Set<String>? = null,
+    private val providers: Set<OnlineSource>? = null
 ) : LinearLayout(activity) {
     private var key:Any?=null
     private var job:Job?=null
@@ -45,7 +47,7 @@ internal class VideoDiscovery(
     private var known: VideoDiscoveryCatalog? = null
     private var selectedPerson: Int? = null
     private var visit = -1L
-    private val hasLibrary get() = repository.videoSources.value.isNotEmpty()
+    private val hasLibrary get() = repository.videoSources.value.any {allowedLists?.contains(it)!=false}
 
     init {
         tag="video_cast"
@@ -150,7 +152,7 @@ internal class VideoDiscovery(
                                 cast.refreshActions()
                             }
                             if (!canDiscover()) return@collectLatest
-                            val loaded = VideoDiscoveryCatalog.load(metadata, catalog.matchedTitles(repository.videoMetadata), repository.videoMetadata, ::allowed)
+                            val loaded = VideoDiscoveryCatalog.load(metadata, catalog.matchedTitles(repository.videoMetadata,providers), repository.videoMetadata, ::allowed)
                             if (!canDiscover()) return@collectLatest
                             known = loaded
                             cast.refreshActions()
@@ -165,7 +167,7 @@ internal class VideoDiscovery(
                     return try {
                         // Only the small, decorated preview is considered. Avoid a history join
                         // and an exact count for every row below the title.
-                        repository.videoPreview(query).rows.asSequence()
+                        repository.videoPreview(query.copy(sources=allowedLists)).rows.asSequence()
                             // A saga stays in chronological order, including earlier films.
                             .filterNot { query.collectionId == null && (it.completed || it.hiddenFromContinue) }
                             .filter { seen.add(it.previewIdentity()) }
@@ -201,7 +203,7 @@ internal class VideoDiscovery(
     private fun canDiscover() = visit == profiles.selection && !profiles.active.value.kids &&
         repository.videoMetadata.enabled
 
-    private fun allowed(title: OnlineTitle) = canDiscover() && title.sources.all(services::active)
+    private fun allowed(title: OnlineTitle) = canDiscover() && title.sources.all {services.active(it) && providers?.contains(it)!=false}
 
     private fun removeRows(container: LinearLayout) {
         for (i in 0 until container.childCount) {

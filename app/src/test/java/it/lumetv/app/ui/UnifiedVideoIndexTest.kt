@@ -1,5 +1,6 @@
 package it.lumetv.app.ui
 
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
@@ -82,6 +83,165 @@ class UnifiedVideoIndexTest {
     @Test fun tvMergesBeforePagingWithoutFetchingTmdb() = exercise(false)
     @Test @Config(qualifiers = "w393dp-h850dp-port")
     fun phoneMergesBeforePagingWithoutFetchingTmdb() = exercise(true)
+
+    @Test fun homeCarouselIncludesTwoPersonalListsAndOneServiceWithoutFetchingTmdb() {
+        loadLibrary()
+        val text = buildString {
+            appendLine("#EXTM3U")
+            for (i in 1..500) {
+                appendLine("#EXTINF:5400 type=\"movie\" year=\"2020\",Archivio $i")
+                appendLine("https://example.org/archivio/$i.mp4")
+            }
+        }
+        runBlocking { library.prepareFile(text.toByteArray()).use { library.save("Archivio", it) } }
+        val opened = mutableListOf<VideoEntry.Card>()
+        val p = UnifiedVideoPanel(activity, activity.lifecycleScope, false, library,
+            VideoArtworkRepository(activity, library, HttpClient(), activity.lifecycleScope),
+            null, {}, {}, {}, { card, autoplay -> assertFalse(autoplay); opened += card }, catalog, {})
+        panel = p
+        activity.setContentView(p.view)
+        p.resume()
+        val grid = p.view.findViewWithTag<RecyclerView>("online_grid")
+        val adapter = grid.adapter as UnifiedVideoGrid
+        fun slides() = (adapter.currentList.firstOrNull() as? VideoEntry.Carousel)?.slides.orEmpty()
+        awaitVideoUi { slides().size == 3 && grid.findViewWithTag<View>("video_featured_pages")?.isShown == true }
+        val cards = slides().map { it.card }
+        assertEquals(setOf(source), cards.mapNotNull { it.online }.single().nativeIds.keys)
+        assertEquals(library.videoSources.value, cards.filter { it.online == null }.map { it.personal.single().source }.toSet())
+        repeat(cards.size) {
+            grid.findViewWithTag<View>("video_featured_info").performClick()
+            grid.findViewWithTag<View>("video_featured_pages").performClick()
+        }
+        assertEquals(cards.map { it.key }.sorted(), opened.map { it.key }.sorted())
+        assertEquals(0, calls.get())
+    }
+
+    @Test fun tvOnlyPlaylistsApplySubsetToEveryRowAndRule() = scopedHome(mobile = false, kids = false)
+
+    @Test @Config(qualifiers = "w393dp-h850dp-port")
+    fun phoneOnlyPlaylistsApplySubsetToEveryRowAndRule() = scopedHome(mobile = true, kids = false)
+
+    @Test fun tvKidsNeverSeeAnotherListOrAnotherGroup() = scopedHome(mobile = false, kids = true)
+
+    @Test @Config(qualifiers = "w393dp-h850dp-port")
+    fun phoneKidsNeverSeeAnotherListOrAnotherGroup() = scopedHome(mobile = true, kids = true)
+
+    private fun scopedHome(mobile: Boolean, kids: Boolean) {
+        loadLibrary()
+        val profiles = VideoProfiles.get(activity)
+        val allowed = runBlocking {
+            suspend fun add(name: String): String {
+                val text = buildString {
+                    appendLine("#EXTM3U")
+                    for (i in 1..18) {
+                        val group = if (kids && i > 12) "Escluso" else "Famiglia"
+                        appendLine("""#EXTINF:3550 type="movie" group-title="$group" year="2020",$name $group $i""")
+                        appendLine("https://example.org/$name/$i.mp4")
+                    }
+                }
+                return library.prepareFile(text.toByteArray()).use { library.save(name, it) }
+            }
+            val list = add("Incluso")
+            add("Esterno")
+            if (kids) {
+                profiles.setPin("8642")
+                val child = profiles.save("Junior", true, mapOf(list to setOf("Famiglia")))
+                assertTrue(profiles.select(child.id))
+            } else {
+                VideoRules.setServices(profiles.prefs, setOf(VideoRules.personalKey(list)))
+            }
+            list
+        }
+        VideoRules.save(profiles.prefs, listOf(VideoRule("Storica", VideoQuery(group = "Famiglia"))))
+        VideoRules.setLayout(profiles.prefs, listOf("rule:Storica", "movies"), setOf("recent"))
+        val p = UnifiedVideoPanel(activity, activity.lifecycleScope, mobile, library,
+            VideoArtworkRepository(activity, library, HttpClient(), activity.lifecycleScope),
+            null, {}, {}, {}, { _, _ -> error("No playback") }, catalog, {})
+        panel = p
+        activity.setContentView(p.view)
+        p.resume()
+        val grid = p.view.findViewWithTag<RecyclerView>("online_grid")
+        val adapter = grid.adapter as UnifiedVideoGrid
+        fun slides() = (adapter.currentList.firstOrNull() as? VideoEntry.Carousel)?.slides.orEmpty()
+        fun shelf() = adapter.currentList.filterIsInstance<VideoEntry.Shelf>().find { it.id == "rule:Storica" }
+        awaitVideoUi { slides().size == 6 && shelf()?.items?.size == 12 }
+        assertEquals(setOf(allowed), p.allowedLists())
+        assertTrue(p.allowedServices().isEmpty())
+        fun check(card: VideoEntry.Card) {
+            assertNull(card.online)
+            assertTrue(card.personal.isNotEmpty())
+            for (item in card.personal) {
+                assertEquals(allowed, item.source)
+                assertTrue(item.title.startsWith("Incluso Famiglia"))
+            }
+        }
+        slides().forEach { check(it.card) }
+        adapter.currentList.filterIsInstance<VideoEntry.Card>().forEach(::check)
+        adapter.currentList.filterIsInstance<VideoEntry.Shelf>().flatMap { it.items }.forEach(::check)
+        assertFalse(adapter.currentList.filterIsInstance<VideoEntry.Heading>().any { it.destination == "RECENT" })
+        val rule = adapter.currentList.filterIsInstance<VideoEntry.Heading>().single { it.rowKey == "rule:Storica" }
+        val q = requireNotNull(rule.query)
+        assertEquals(setOf(allowed), q.sources)
+        p.openRule(q, rule.title)
+        awaitVideoUi { adapter.currentList.filterIsInstance<VideoEntry.Card>().size == if (kids) 12 else 18 }
+        adapter.currentList.filterIsInstance<VideoEntry.Card>().forEach(::check)
+        assertTrue(p.back())
+        awaitVideoUi { slides().size == 6 && shelf() != null }
+        assertEquals(0, calls.get())
+    }
+
+    @Test fun tvOKResumesAndOptionsAddressTheFocusedEpisode() = quickActions(mobile = false)
+
+    @Test @Config(qualifiers = "w393dp-h850dp-port")
+    fun phonePlayAndOptionsAreDistinctFromThePosterTap() = quickActions(mobile = true)
+
+    private fun quickActions(mobile: Boolean) {
+        val actions = mutableListOf<String>()
+        val work = activity.lifecycleScope
+        val art = VideoArtworkRepository(activity, library, HttpClient(), work)
+        val adapter = UnifiedVideoGrid(activity, mobile, work, art,
+            choose = { actions += "open ${it.key}" }, save = {}, need = {},
+            quick = { actions += "quick ${it.key}" }, play = { actions += "play ${it.key}" })
+        val grid = RecyclerView(activity).apply {
+            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(activity)
+            this.adapter = adapter
+        }
+        try {
+            activity.setContentView(grid)
+            val episodes = (1..2).map {
+                val item = VideoItem("e$it", "catalog", "Puntata $it", VodKind.EPISODE,
+                    season = 1, episode = it, duration = 1_800_000L)
+                VideoEntry.Card(personal = listOf(item), continuing = true)
+            }
+            val q = VideoQuery(shelf = VideoShelf.NEXT, collapseSeries = false)
+            adapter.submitList(listOf(VideoEntry.Heading("Prossima puntata", rowKey = "next", query = q),
+                VideoEntry.Shelf("next", episodes, true)))
+            val key = episodes[if (mobile) 0 else 1].key
+            fun item() = grid.findViewWithTag<View>("online_item_" + key)
+            awaitVideoUi { item()?.isShown == true }
+            val card = requireNotNull(item())
+            if (mobile) {
+                card.performClick()
+                assertEquals(listOf("open $key"), actions)
+                actions.clear()
+                card.findViewWithTag<View>("video_card_play").performClick()
+                card.findViewWithTag<View>("video_card_options").performClick()
+            } else {
+                assertTrue(card.requestFocusFromTouch())
+                card.performClick()
+                val options = grid.findViewWithTag<View>("video_options_next")
+                assertTrue(options.isShown)
+                options.performClick()
+            }
+            assertTrue(card.performLongClick())
+            assertEquals(listOf("play $key", "quick $key", "quick $key"), actions)
+            grid.findViewWithTag<View>("video_more_next").performClick()
+            assertEquals("open heading/next", actions.last())
+        } finally {
+            grid.adapter = null
+            art.close()
+        }
+    }
 
     private fun exercise(mobile: Boolean) {
         loadLibrary()

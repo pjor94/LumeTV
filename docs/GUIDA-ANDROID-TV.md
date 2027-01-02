@@ -2,7 +2,7 @@
 
 Questa guida descrive l’interfaccia per telecomando di **Lume TV 0.17.0** nella versione stabile. Per iniziare con il **Catalogo Lume**, vai a [installazione e primo avvio](#installazione-e-primo-avvio). Se usi un telefono, consulta la [guida per smartphone Android](GUIDA-SMARTPHONE-ANDROID.md).
 
-Per guardare film e serie **anche senza una lista personale**, scarica la [beta 0.18.0-beta.12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12) e segui i passaggi del [catalogo unificato](#catalogo-online). Se hai già Lume, in **Opzioni → App e aggiornamenti → Aggiornamenti** attiva **Partecipa al programma beta** e scegli **Controlla ora** per cercare l’ultima anteprima.
+Per guardare film e serie **anche senza una lista personale**, scarica la [beta 0.18.0-beta.14](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.14) e segui i passaggi del [catalogo unificato](#catalogo-online). Se hai già Lume, in **Opzioni → App e aggiornamenti → Aggiornamenti** attiva **Partecipa al programma beta** e scegli **Controlla ora** per cercare l’ultima anteprima.
 
 [Download e installazione](../README.md#distribuzione-e-installazione) · [Tutte le guide](GUIDA-UTENTE.md) · [Torna al progetto](../README.md) · [Novità](../CHANGELOG.md)
 
@@ -20,7 +20,8 @@ Le schermate del Catalogo Lume mostrano canali e palinsesto reali al momento del
 - [Liste personali](#liste-personali)
   - [Guida e archivio](#guida-e-archivio)
 - [Video on demand](#video-on-demand)
-  - [Catalogo unificato nella beta](#catalogo-online)
+  - [Video nella beta 14](#video-nella-beta-14)
+  - [Catalogo online](#catalogo-online)
   - [Se Video non compare](#se-video-non-compare)
   - [Trame, locandine e trailer](#trame-locandine-e-trailer)
 - [Backup e ripristino](#backup-e-ripristino)
@@ -194,9 +195,25 @@ Da un profilo adulto apri **Opzioni → Liste e spazio → Spazio utilizzato**. 
 
 ## Video on demand
 
+### Video nella beta 14
+
+Seleziona **Video** e premi **OK**. In alto trovi **Cerca**, **Servizi** e **Profili**. Nella barra delle sezioni premi **→** per raggiungere **Raccolte** e, se hai incluso video personali, **Categorie**.
+
+1. In un profilo adulto apri **Servizi**. Premi **OK** sulle fonti da includere o escludere. Per vedere solo i video personali lascia la spunta su **Le mie liste** e toglila dai servizi online. Per scegliere alcune liste apri **Scegli liste**, seleziona i nomi e conferma con **Usa selezione**. Puoi combinarle con singoli servizi online.
+2. Premi **Mostra risultati** per salvare la scelta del profilo. Resti nello stesso catalogo anche se hai selezionato una sola lista. Per includere anche le fonti che attiverai in seguito scegli **Tutte le fonti disponibili**. Per importare o modificare una lista continua a usare [Opzioni → Liste e spazio → Le mie liste](#liste-personali).
+3. In **Tutti**, se ci sono più proposte, seleziona i puntini sotto il titolo in evidenza e premi **←** o **→** per cambiare proposta. Il carosello avanza ogni 10 secondi mentre è visibile e si ferma quando selezioni i suoi comandi. Scegli **Dettagli** per aprire la scheda. Con **Vedi tutti** accanto a una riga apri la raccolta completa.
+4. Apri **Cerca**. Se il dispositivo dispone del riconoscimento vocale puoi usare **Voce**. Cerca una puntata della tua lista con `Orbita 2x1` oppure scrivi `commedie anni 90` e scegli **Usa come filtri**. Da una raccolta puoi selezionare **Cerca in tutti i video** e poi **Torna alla ricerca precedente**.
+5. Apri **Ordina** per scegliere, per esempio, **Aggiunti di recente** o **Valutazione più alta**. Con **Filtri** combina anno, durata, genere, lingua o voto minimo. In **Continua a guardare** prova **Tempo residuo → Entro 30 minuti**. Conferma con il pulsante in basso o premi **Indietro** per annullare.
+
+Tieni premuto **OK** su una copertina per le azioni rapide. Se il titolo è presente in più liste, scegli la copia desiderata. Per i video personali già iniziati puoi scegliere **Dall’inizio** o **Rimuovi da Continua a guardare**. In **Categorie** premi **OK** sul nome di un gruppo per aprirlo. Dai tre puntini accanto al nome puoi scegliere **Fissa in alto**.
+
+Per ritrovare le proposte del carosello, torna in **Tutti** con **Ordina → Predefinito** e senza filtri o testo di ricerca. Puoi mantenere le fonti scelte in **Servizi**.
+
+Da **Raccolte → Salva raccolta** assegna un nome alla ricerca. Usa **Gestisci raccolte** per rinominarla o eliminarla. Con **Personalizza la home** puoi spostare e nascondere le righe. Per recuperare un video personale nascosto apri **Raccolte → Titoli nascosti**, premi **OK** sulla copertina e scegli **Mostra di nuovo**.
+
 ### Catalogo online
 
-**Beta 12** · Seleziona **Video** tra **Canali** e **Radio** e premi **OK**. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
+Seleziona **Video** tra **Canali** e **Radio** e premi **OK**. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
 
 **Pluto TV**, **La7Play**, **Nexo TV**, **wedotv**, **JustWatch TV Free** e la selezione gratuita di **Rakuten TV** sono attivi dal primo avvio, senza account. Da **Servizi → Gestisci servizi e accessi** puoi collegare **RaiPlay** e **Mediaset Infinity**. I servizi online sono esclusi dai profili bambini. Alcuni contenuti includono pubblicità. La beta non include **Rivedi la TV**.
 
@@ -208,13 +225,11 @@ Da un profilo adulto apri **Opzioni → Liste e spazio → Spazio utilizzato**. 
 
 - Scegli **Tutti**, **Film** o **Serie** e usa **Cerca**. Nella griglia continua a premere **↓** sul telecomando. Lume prepara le righe successive mentre scorri e mantiene la selezione sulle copertine.
 - Apri **Servizi** e premi **OK** su ogni fonte da includere o escludere. Puoi combinare più servizi con **Le mie liste**. Scegli **Mostra risultati** per salvare la selezione nel profilo su questo dispositivo. **Indietro** annulla le modifiche.
-- **Servizi (2)** indica che stai esplorando due fonti. Per ripristinare il catalogo completo seleziona **Tutti i servizi** e conferma con **Mostra risultati**. Le nuove fonti attive saranno incluse automaticamente. I servizi attivi esclusi dal filtro continuano ad aggiornarsi. Togliere una spunta lascia aperta la sessione del servizio.
+- **Servizi (2)** indica che stai esplorando due fonti. Per ripristinare il catalogo completo seleziona **Tutte le fonti disponibili** e conferma con **Mostra risultati**. Le nuove fonti attive saranno incluse automaticamente. I servizi attivi esclusi dal filtro continuano ad aggiornarsi. Togliere una spunta lascia aperta la sessione del servizio.
 - In **Film** o **Serie** scegli **Ordina** per titolo, anno o durata. L’ordine si applica all’intera selezione e resta salvato per profilo e sezione. Ordinare i risultati di una ricerca lascia invariato l’ordine della sezione. Per tornare alla vista iniziale scegli **Predefinito**. **Continua a guardare** mantiene l’ordine di ripresa.
 - In **Filtri** imposta anno di uscita, durata, genere o **Cast e regia** e scegli **Mostra risultati**. Per rimuoverli seleziona **Azzera filtri** e conferma. Un limite di tempo esclude i titoli privi di durata. Puoi trovarli con **Senza durata**. Lo stesso vale per **Senza anno**. Per esempio, combina un decennio e **Entro 90 minuti** per trovare un film breve.
 - **Documentari** e **Aggiunti di recente** mostrano le raccolte disponibili nelle fonti selezionate. Per esempio, se includi **Nexo TV** trovi in **Aggiunti di recente** la selezione **Nuovi Arrivi** del servizio.
 - In **Preferiti** trovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV. Lume non salva la posizione di visione per gli altri servizi, compreso Nexo TV.
-- Se selezioni solo **Le mie liste** in **Servizi**, si apre la libreria personale con le tue preferenze. Per includere nuovamente i cataloghi online apri **Servizi**, scegli le fonti e conferma.
-- Se hai video personali, apri **Altro → Le mie liste** per i filtri avanzati e le raccolte personali. Scegli **Tutti i video** per tornare alla selezione di servizi del profilo. Senza video personali trovi **Profili** al posto di **Altro**.
 
 #### Aggiornamento del catalogo
 
@@ -259,13 +274,13 @@ Nella versione stabile 0.17.0, **Video** compare tra **Canali** e **Radio** quan
 
 ![Sezione Video su TV con film e serie di una lista dimostrativa](../website/assets/tv-vod.webp)
 
-Apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Profili** dalla griglia dei titoli. Consulta la [guida ai profili](PROFILI-VIDEO.md) per scegliere le categorie consentite ai bambini o sincronizzare i progressi tra due profili adulti.
+Nella stabile 0.17.0 apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Profili** dalla griglia dei titoli. Nella beta 14 usa **Video → Profili**. Consulta la [guida ai profili](PROFILI-VIDEO.md) per scegliere le categorie consentite ai bambini o sincronizzare i progressi tra due profili adulti.
 
 ### Se Video non compare
 
-Nella **beta 12**, da un profilo adulto apri **Opzioni → Video → Servizi video** e attiva almeno una fonte. Se **Video** si apre ma manca una fonte, prova **Servizi → Tutti i servizi → Mostra risultati**.
+Nella **beta 14**, da un profilo adulto apri **Opzioni → Video → Servizi video** e attiva almeno una fonte. Se **Video** si apre ma manca una fonte, in **Servizi** scegli **Tutte le fonti disponibili**. Conferma con **Mostra risultati**.
 
-Nella stabile 0.17.0 serve una lista con video riconosciuti. In entrambe le versioni, se mancano i video di una lista personale, controlla queste impostazioni.
+Nella stabile 0.17.0 serve una lista con video riconosciuti. Se mancano i video di una lista personale, controlla queste impostazioni in qualsiasi versione.
 
 1. Apri **Opzioni → Liste e spazio → Le mie liste**, scegli la lista e controlla che sia attiva in **Sorgente**.
 2. Apri **Lettura e contenuti → Tipo dei contenuti**. Per una lista mista scegli **Automatico**. Con **Tutte dirette** o **Tutti video on demand** forzi un solo tipo per tutta la lista, anche se hai definito regole per i gruppi.
@@ -279,7 +294,7 @@ Nella stabile 0.17.0 serve una lista con video riconosciuti. In entrambe le vers
 
 ### Comandi di Video
 
-Questi comandi riguardano le liste personali. Nella beta puoi accedervi da **Video → Altro → Le mie liste** se hai anche servizi online attivi.
+Questa sezione e la successiva descrivono la libreria personale della **stabile 0.17.0** e della **beta 12**. Per la nuova schermata unica consulta [Video nella beta 14](#video-nella-beta-14).
 
 Usa le frecce per scegliere una copertina. Dal riquadro in evidenza puoi avviare la visione, aprire **Dettagli**, salvare un film in **La mia lista** o scegliere **Segui** per una serie.
 
@@ -351,7 +366,7 @@ Serve un gestore documenti che supporti apertura e creazione dei file. Se il sel
 
 Serve una TV o un dispositivo con **Android TV o Google TV, Android 6.0 o successivo**, collegato a Internet.
 
-1. Apri il [download della versione stabile](../README.md#scarica) e seleziona **Scarica Lume TV** per salvare il file APK. Per usare il catalogo unificato, scegli invece **LumeTV-0.18.0-beta.12.apk** tra gli allegati della [beta 12](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.12). Se vuoi compilare l’app dai sorgenti, segui le [istruzioni di compilazione](../README.md#compilazione).
+1. Apri il [download della versione stabile](../README.md#scarica) e seleziona **Scarica Lume TV** per salvare il file APK. Per usare il catalogo unificato, scegli invece **LumeTV-0.18.0-beta.14.apk** tra gli allegati della [beta 14](https://github.com/pjor94/LumeTV/releases/tag/v0.18.0-beta.14). Se vuoi compilare l’app dai sorgenti, segui le [istruzioni di compilazione](../README.md#compilazione).
 2. Trasferisci il file sulla TV e aprilo con un gestore file. Se Android lo richiede, autorizza quel gestore a installare applicazioni.
 3. Conferma l’installazione e apri **Lume TV** dal launcher della TV.
 4. Scegli un canale con le frecce e premi **OK**.
@@ -374,7 +389,7 @@ La scelta rimane salvata sul dispositivo. Cambiare interfaccia conserva catalogo
 
 ![Catalogo Lume su TV con i canali e il palinsesto reale alla data della cattura](screenshots/catalog.png)
 
-Nel catalogo trovi numero, nome e logo dei canali. Il menu superiore contiene **Canali**, **Radio**, **Cosa guardare**, **Guida TV**, **Opzioni** ed **Esci**, e rimane disponibile nella pagina Opzioni. **Video** si aggiunge tra Canali e Radio quando almeno una lista abilitata contiene VOD o, nella [beta 0.18.0-beta.12](#catalogo-online), quando è attiva una fonte online. Nella beta i profili bambini possono aprire **Video** anche senza liste per cambiare profilo. Usa **Tutti**, **Preferiti** o **Recenti** per cambiare elenco. Nel catalogo integrato puoi anche scegliere **Rai** o **Mediaset**.
+Nel catalogo trovi numero, nome e logo dei canali. Il menu superiore contiene **Canali**, **Radio**, **Cosa guardare**, **Guida TV**, **Opzioni** ed **Esci**, e rimane disponibile nella pagina Opzioni. **Video** si aggiunge tra Canali e Radio quando almeno una lista abilitata contiene VOD o, nella [beta 0.18.0-beta.14](#catalogo-online), quando è attiva una fonte online. Nella beta i profili bambini possono aprire **Video** anche senza liste per cambiare profilo. Usa **Tutti**, **Preferiti** o **Recenti** per cambiare elenco. Nel catalogo integrato puoi anche scegliere **Rai** o **Mediaset**.
 
 - Usa le **frecce** per evidenziare la scheda del canale che vuoi aprire.
 - Premi **OK** per guardare il canale a tutto schermo.

@@ -28,6 +28,10 @@ class VideoRulesTest {
         assertEquals(VodKind.MOVIE,rule.query.toggleSaved().kind)
         assertEquals(VideoShelf.ALL,rule.query.toggleSaved().shelf)
         assertFalse(VideoQuery(yearFrom=2020).isHome)
+        assertFalse(VideoQuery(unknownDuration=true).isHome)
+        assertFalse(VideoQuery(documentaries=true).isHome)
+        assertFalse(VideoQuery(season=4).isHome)
+        assertTrue(VideoQuery(sources=setOf("id1"),services=setOf("personal:id1")).isHome)
         assertFalse(VideoQuery(hiddenOnly=true).isHome)
         assertEquals(VideoQuery(details=false),rule.query.allVideos())
     }
@@ -46,6 +50,54 @@ class VideoRulesTest {
         VideoRules.clearHistory(prefs)
         assertTrue(VideoRules.history(prefs).isEmpty())
     }
+    @Test fun legacyCollectionsCannotExpandToOnlineSourcesAndSubsetsCannotExpandToAllLists() {
+        val legacy = VideoRules.decode(org.json.JSONObject("""{"shelf":"ALL","text":"Onda"}"""))
+        assertEquals(setOf(VideoRules.PERSONAL), VideoRules.ruleServices(legacy))
+        assertEquals(setOf("personal:id1"), VideoRules.ruleServices(legacy.copy(source = "id1")))
+        assertNull(VideoRules.personalSources(setOf("NEXO", VideoRules.PERSONAL)))
+        assertNull(VideoRules.personalSources(null))
+        assertFalse(VideoRules.includesPersonal(setOf("NEXO", "PLUTO")))
+        assertEquals(emptySet<String>(), VideoRules.personalSources(setOf("NEXO")))
+        val mixed = setOf("PLUTO", VideoRules.personalKey("id1"), VideoRules.personalKey("id2"))
+        val ids = setOf("id1", "id2")
+        assertEquals(ids, VideoRules.personalSources(mixed))
+        VideoRules.setServices(prefs, mixed)
+        assertEquals(mixed, VideoRules.services(prefs))
+        val scoped = VideoQuery(unified = true, services = mixed, sources = ids, documentaries = true,
+            collapseSeries = false, details = false, order = VideoOrder.POPULARITY, savedOnly = true)
+        val dynamic = scoped.copy(services = null, sources = null)
+        val hidden = legacy.copy(sources = emptySet(), hiddenOnly = true, includeHidden = true, series = "onda",
+            season = 2, collapseSeries = false, episodeFavoritesOnly = true)
+        val rules = listOf(VideoRule("Storica", legacy), VideoRule("Mista", scoped),
+            VideoRule("Dinamica", dynamic), VideoRule("Recupera", hidden))
+        VideoRules.save(prefs, rules)
+        assertEquals(rules, VideoRules.collections(prefs))
+        assertEquals(mixed, VideoRules.ruleServices(VideoRules.collections(prefs)[1].query))
+        assertNull(VideoRules.ruleServices(VideoRules.collections(prefs)[2].query))
+        assertEquals(emptySet<String>(), VideoRules.ruleServices(VideoRules.collections(prefs)[3].query))
+        assertTrue(runCatching { VideoRules.decode(VideoRules.encode(scoped).apply { remove("services") }) }.isFailure)
+        assertTrue(runCatching { VideoRules.decode(VideoRules.encode(scoped).put("sources", "broken")) }.isFailure)
+        VideoRules.save(prefs, (1..25).map { VideoRule("Lista $it", scoped) })
+        assertEquals(24, VideoRules.collections(prefs).size)
+    }
+
+    @Test fun personalTabOrdersSurviveAnUpgradeWithoutOverwritingMixedOrders() {
+        val film = VideoQuery(kind = VodKind.MOVIE, order = VideoOrder.ADDED)
+        VideoRules.rememberOrder(prefs, film)
+        VideoRules.rememberUnifiedOrder(prefs, "MOVIE", VideoOrder.YEAR_ASC)
+        assertEquals(VideoOrder.ADDED, VideoRules.unifiedOrder(prefs, "MOVIE", personalOnly = true))
+        assertEquals(VideoOrder.YEAR_ASC, VideoRules.unifiedOrder(prefs, "MOVIE"))
+        VideoRules.rememberUnifiedOrder(prefs, "MOVIE", VideoOrder.POPULARITY, personalOnly = true)
+        assertEquals(VideoOrder.POPULARITY, VideoRules.preferred(prefs, film).order)
+        assertEquals(VideoOrder.YEAR_ASC, VideoRules.unifiedOrder(prefs, "MOVIE"))
+        VideoRules.rememberUnifiedOrder(prefs, "SAVED", VideoOrder.CUSTOM, personalOnly = true)
+        VideoRules.rememberUnifiedOrder(prefs, "SAVED", VideoOrder.SAVED_AT)
+        VideoRules.rememberUnifiedOrder(prefs, "SAVED", VideoOrder.TITLE, search = "Onda")
+        assertEquals(VideoOrder.CUSTOM, VideoRules.unifiedOrder(prefs, "SAVED", personalOnly = true))
+        assertEquals(VideoOrder.SAVED_AT, VideoRules.unifiedOrder(prefs, "SAVED"))
+        assertEquals(VideoOrder.entries.toSet(), unifiedOrders.toSet())
+    }
+
     @Test fun phrasesNeverTurnNumberedTitlesIntoFilters() {
         fun phrase(text:String)=VideoPhrase.parse(VideoQuery(text=text))
         for(text in listOf("1917","Blade Runner 2049","2001 Odissea nello spazio","Orbita 2x1","Film 100%_ 27"))assertNull(phrase(text))

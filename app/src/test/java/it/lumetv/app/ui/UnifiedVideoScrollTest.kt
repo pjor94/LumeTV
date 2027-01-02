@@ -64,7 +64,7 @@ class UnifiedVideoScrollTest {
     private fun mount(catalog: OnlineCatalog, mobile: Boolean = false, saved: Bundle? = null) {
         panel = UnifiedVideoPanel(activity, activity.lifecycleScope, mobile, library,
             VideoArtworkRepository(activity, library, HttpClient(), activity.lifecycleScope),
-            saved ?: Bundle().apply { putString("online_filter", OnlineSource.PLUTO.name) },
+            saved ?: Bundle().apply { putString("online_tab", "MOVIE"); putString("online_filter", OnlineSource.PLUTO.name) },
             {}, {}, {}, { _, _ -> error("Unexpected selection") }, catalog, {})
         activity.setContentView(panel.view)
         panel.resume()
@@ -191,6 +191,29 @@ class UnifiedVideoScrollTest {
         awaitVideoUi { adapter.itemCount == 48 }
         assertEquals(listOf(1, 2, 3, 4, 5), requests)
         assertEquals(48, adapter.currentList.distinctBy { it.key }.size)
+    }
+
+    @Test fun hiddenTvGridKeepsTheFocusedTitleAcrossAReloadAndAReorder() {
+        var reordered = false
+        open { page ->
+            val titles = films(page, 1).items
+            NativePage(if (reordered) titles.drop(6) + titles.take(6) else titles, false)
+        }
+        awaitVideoUi { adapter.itemCount == 24 }
+        assertTrue(show(9).requestFocusFromTouch())
+        settle()
+        panel.pause()
+        grid.visibility = View.GONE
+        val parked = Bundle().also(panel::save)
+        assertTrue(parked.getBoolean("online_focus"))
+        assertEquals(9, parked.getInt("online_position"))
+        reordered = true
+        panel.invalidateCatalog()
+        grid.visibility = View.VISIBLE
+        panel.resume()
+        awaitVideoUi { (adapter.currentList.getOrNull(3) as? VideoEntry.Card)?.name == "Film 10" }
+        settle()
+        assertEquals("Film 10, Pluto TV", grid.findFocus()?.contentDescription)
     }
 
     @Test fun pausedPrefetchResumesWithoutLosingLoadedTitlesOrRestartingAtPageOne() {

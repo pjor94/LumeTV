@@ -41,6 +41,11 @@ class HomeInspection : Instrumentation() {
             check(Build.HARDWARE in setOf("ranchu", "goldfish")) { "Only disposable emulators are supported" }
             check(Build.VERSION.SDK_INT >= 26)
             val context = targetContext
+            if(arguments.getString("operation")=="unified-video-migration") {
+                val result = personalVideoOnly { UnifiedCatalogueInspection.run(this, arguments) }
+                finish(Activity.RESULT_OK, Bundle().apply { putString("snapshot", result.toString()) })
+                return
+            }
             if(arguments.getString("operation")=="unified-video-fixture") {
                 val result=it.lumetv.app.playlists.UnifiedVideoFixture.run(context,arguments)
                 finish(Activity.RESULT_OK,Bundle().apply {putString("snapshot",result.toString())});return
