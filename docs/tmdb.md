@@ -1,6 +1,6 @@
 # Informazioni VOD da TMDB
 
-Lume TV recupera trama, generi, anno, cast e immagini per i film e le serie delle liste personali. Il servizio usa un token del progetto: gli utenti non devono creare un account TMDB o inserire una chiave.
+Lume TV può aggiungere trama, generi, anno, cast, immagini e trailer ai film e alle serie delle liste personali. La beta 0.18.0-beta.6 estende queste informazioni ai titoli dei servizi online nei profili adulti. Lume usa un token del progetto. Per usare l’app non servono un account TMDB o una chiave personale.
 
 ## Configurazione della build
 
@@ -20,6 +20,29 @@ Il token incluso nell’APK è estraibile. Un eventuale proxy del progetto conse
 
 ## Funzionamento
 
+<a id="scheda-unificata-in-sviluppo"></a>
+
+### Scheda unificata nella beta
+
+Quando Lume riconosce lo stesso titolo in più fonti, apri **Fonti** sulla TV o **Cambia fonte** sul telefono. In **Dove guardare** scegli il servizio o la copia della lista. Per le serie scegli la puntata in **Stagioni ed episodi** nella stessa scheda. La fonte selezionata determina quali episodi e flussi puoi riprodurre. Il catalogo, la scelta della fonte e la riproduzione funzionano anche con TMDB disattivato o senza token.
+
+Con **Informazioni sui video** attive, Lume può cercare il titolo su TMDB quando apri la scheda. Scorrere le copertine o cercare un video nel catalogo può riutilizzare dati già scaricati. La ricerca manuale in **Associa il titolo** o **Correggi abbinamento** interroga invece TMDB.
+
+- **Dati inviati.** Per un titolo dei servizi Lume usa il nome, il tipo (film o serie), l’anno quando disponibile, un eventuale identificativo TMDB o il testo della ricerca manuale. Gli identificativi interni del servizio, gli URL dei flussi, i cookie, le credenziali e le posizioni di visione restano fuori dalle richieste a TMDB.
+- **Omonimi.** In assenza di un identificativo, per i servizi occorre una corrispondenza univoca con il titolo o il titolo originale normalizzato e con l’anno, se noto. Senza anno il titolo normalizzato deve avere almeno quattro caratteri. In caso di dubbio scegli **Associa il titolo** e controlla l’anno.
+- **Correzioni.** Usa **Correggi abbinamento** per scegliere un risultato diverso o **Non associare questo titolo** per escluderlo. Per riattivare la ricerca scegli **Associa il titolo**. Se hai selezionato un servizio, la scelta vale per i servizi riuniti in quella scheda nel profilo adulto attivo. L’abbinamento della copia personale rimane separato.
+- **Cast e suggerimenti.** Seleziona un nome in **Cast e regia** o **Cast e ideazione**. Sulla TV, per le serie, apri prima **Informazioni**. Quando disponibili, nella scheda compaiono altri titoli della persona. La filmografia personale si apre direttamente o con **Nelle mie liste**. Per i risultati dei servizi, comprese le proposte per saga, genere o somiglianza, Lume considera solo titoli già caricati dai servizi attivi con abbinamento TMDB confermato. Le proposte usano i dati in cache e possono coprire solo una parte del catalogo.
+
+### Catalogo online nella beta 0.18.0-beta.6
+
+Il catalogo online funziona anche nelle build senza token TMDB. Per cercare titoli, leggere le schede e ottenere film ed episodi da riprodurre, Lume usa direttamente i servizi attivi. Ogni servizio decide quali contenuti rendere disponibili. La riproduzione avviene nel player di Lume.
+
+**Pluto TV**, **La7Play**, **Nexo TV** e **Rakuten TV** sono attivi al primo avvio. Per Rakuten TV la presenza nel catalogo gratuito non garantisce il rilascio della licenza per la visione come ospite. Per attivare **RaiPlay** e **Mediaset Infinity** usa **Servizi video** [sulla TV](GUIDA-ANDROID-TV.md#catalogo-online) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online). Lume mantiene le sessioni dei servizi solo in memoria per il profilo attivo.
+
+Nella stabile 0.17.0 l’opzione **Informazioni sui video** riguarda le liste personali. Nella beta si applica anche ai servizi online.
+
+### Liste personali
+
 - La ricerca online parte aprendo la scheda di un film o di una serie. Importazione, ricerca nel catalogo e semplice scorrimento delle copertine non avviano ricerche TMDB. Le anteprime possono riusare dati già scaricati.
 - Vengono inviati titolo, tipo e anno quando affidabile. URL delle playlist e dei video, header, cookie e credenziali personali non entrano nel client TMDB.
 - Si richiedono i testi in italiano; per una trama mancante si prova l’inglese, segnalato nella scheda. I campi espliciti della playlist hanno precedenza. Le locandine TMDB possono sostituire il ripiego generico `tvg-logo`.
@@ -34,7 +57,9 @@ Le schede di film e serie possono mostrare **Trailer in italiano**, oppure **Tra
 
 La versione attuale risolve i video YouTube con **NewPipe Extractor 0.27.1** e li riproduce con Media3 e i controlli VOD nativi. La risoluzione parte soltanto premendo il pulsante. Il trasporto è separato da TMDB e dalle playlist: token, cookie e header personali non vengono condivisi. La selezione video usa MP4/AVC fino a 1080p e, quando disponibili, audio e video separati con manifest DASH generati in memoria. Il trasporto applica richieste POST, intervalli di byte e header del client corrispondente; i collegamenti temporanei restano nella sessione, senza finire nel database, nei backup o nei log.
 
-Se un video non è disponibile si provano gli altri candidati italiani prima di passare a quelli inglesi, mostrando nel player la lingua effettiva. Sono consentiti fino a tre tentativi per lingua, con 20 secondi per risoluzione, 60 secondi complessivi dedicati alle risoluzioni e un massimo di 20 secondi consecutivi di buffering durante la riproduzione. Gli errori mostrano **Riprova** dentro Lume TV e non aprono app esterne. Vimeo può essere conservato nei metadati ma non ha ancora un resolver e non viene proposto come riproducibile.
+Se un video non è disponibile si provano gli altri candidati italiani prima di passare a quelli inglesi, mostrando nel player la lingua effettiva. Sono consentiti fino a tre tentativi per lingua, con 20 secondi per risoluzione, 60 secondi complessivi dedicati alle risoluzioni e un massimo di 20 secondi consecutivi di buffering durante la riproduzione. In caso di errore puoi scegliere **Riprova**.
+
+**Nella beta** · Nei profili adulti, se la riproduzione interna fallisce, può comparire **Apri trailer ufficiale su YouTube** o **Apri trailer ufficiale su Vimeo**. Se manca un candidato per il lettore interno, la scheda può proporre direttamente **Trailer ufficiale su Vimeo**. Lume costruisce il collegamento solo da un identificativo valido per un trailer indicato come ufficiale da TMDB. L’app esterna o il browser si aprono soltanto su richiesta. Vimeo è disponibile solo tramite collegamento esterno.
 
 Il trailer ha una sessione audio/video separata. La riproduzione precedente viene messa in pausa; riprese, durata e stato visto del film o dell’episodio non cambiano. Fine trailer e Indietro riportano alla scheda; sulla TV torna il focus al pulsante. In background o alla chiusura vengono annullate le richieste e rilasciati player e sessione multimediale.
 
@@ -42,11 +67,11 @@ L’estrazione YouTube è un’integrazione non ufficiale, può smettere di funz
 
 ## Cache e impostazioni
 
-Apri **Opzioni → Video → Informazioni sui video** sulla TV oppure **Opzioni → Informazioni sui video** sul telefono. Qui puoi disattivare l’arricchimento e svuotare schede e immagini online. La cancellazione conserva le associazioni scelte manualmente.
+Apri **Opzioni → Video → Informazioni sui video** sulla TV oppure **Opzioni → Informazioni sui video** sul telefono. Se la build include il token del progetto, le informazioni sono attive per impostazione predefinita. Scegli **Disattiva informazioni online** per interrompere le ricerche oppure **Svuota schede scaricate** per cancellare la cache di schede e immagini. La cancellazione conserva le associazioni e le esclusioni manuali. Per disattivare i singoli servizi online usa **Servizi video**.
 
-Le associazioni e le schede sono archiviate in `video-metadata.sqlite`, separato dagli indici ricostruibili delle liste. I metadati validi si riusano offline e dopo un aggiornamento della playlist. Le scadenze iniziali sono 30 giorni per film e serie concluse, 7 giorni per serie in produzione e 24 ore per ricerche senza corrispondenza. Gli errori temporanei mantengono i dati salvati e non vengono registrati come titoli inesistenti.
+Le associazioni automatiche e le schede sono archiviate in `video-metadata.sqlite`, separato dagli indici ricostruibili delle liste. Le scelte manuali per i servizi online restano nelle preferenze del profilo adulto, separate dalle associazioni delle liste. I metadati validi si riusano offline e dopo un aggiornamento della playlist. Le scadenze iniziali sono 30 giorni per film e serie concluse, 7 giorni per serie in produzione e 24 ore per ricerche senza corrispondenza. Gli errori temporanei mantengono i dati salvati e non vengono registrati come titoli inesistenti.
 
-La cache conserva fino a 5.000 schede e 5.000 associazioni automatiche, oltre a un massimo di 5.000 scelte manuali. Il [profilo di spazio](SPAZIO-0.15.0.md#scegliere-i-limiti) del dispositivo stabilisce il limite per le schede online e, separatamente, per la cache delle immagini VOD. Ciascuna cache può usare fino a 16 MiB con **Risparmio**, 32 MiB con **Bilanciato** o 64 MiB con **Qualità**. Eliminare una sorgente rimuove le sue associazioni e i metadati non più referenziati. Il backup personale comprende le scelte manuali e resta compatibile con gli archivi precedenti; token e schede scaricate non vengono esportati.
+La cache conserva fino a 5.000 schede e 5.000 associazioni automatiche, oltre a un massimo di 5.000 scelte manuali per le liste personali. Il [profilo di spazio](SPAZIO-0.15.0.md#scegliere-i-limiti) del dispositivo stabilisce il limite per le schede online e, separatamente, per la cache delle immagini VOD. Ciascuna cache può usare fino a 16 MiB con **Risparmio**, 32 MiB con **Bilanciato** o 64 MiB con **Qualità**. Eliminare una lista rimuove le sue associazioni e i metadati non più referenziati. Il backup personale comprende le scelte manuali delle liste e resta compatibile con gli archivi precedenti. Token e schede scaricate restano esclusi.
 
 Il client limita concorrenza e frequenza delle richieste sul singolo dispositivo, rispetta le pause HTTP 429 e annulla i trasferimenti quando non restano osservatori. Le soglie TMDB sono variabili: la documentazione le colloca nell’ordine di 40 richieste al secondo e non specifica una quota giornaliera o mensile.
 

@@ -1,6 +1,6 @@
 # Guide utente · Lume TV
 
-Queste guide descrivono **Lume TV 0.17.0** su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
+Queste guide descrivono **Lume TV 0.17.0** e le novità della **0.18.0-beta.6** su Android TV, Google TV e smartphone con Android 6.0 o successivo. Scegli la guida in base ai comandi che usi.
 
 | Dispositivo | Per iniziare | Canali | Film e serie |
 | --- | --- | --- | --- |
@@ -17,7 +17,17 @@ Queste guide descrivono **Lume TV 0.17.0** su Android TV, Google TV e smartphone
 
 ## Trovare un video
 
-Film e serie provengono dalle liste personali. Quando una lista attiva contiene video riconosciuti, **Video** compare tra **Canali** e **Radio**. Se manca, controlla il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
+**Anteprima 0.18.0-beta.6** · Nei profili adulti **Video** riunisce le liste personali e i servizi attivi. Puoi aprirlo anche senza liste. Usa **Cerca** per trovare un titolo o esplora **Documentari** e **Aggiunti di recente** dove disponibili. Per rimuovere il filtro sulla sorgente scegli **Fonti → Tutte le fonti**.
+
+**Nexo TV** è già attivo senza account. Scegli **Fonti → Nexo TV** per cercare un film, un documentario o una serie. Dalla scheda scegli **Guarda** oppure seleziona la puntata in **Stagioni ed episodi**.
+
+In **Preferiti** ritrovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV quando c’è una posizione salvata. Per i filtri avanzati delle liste scegli **Altro → Le mie liste**. Con **Tutti i video** torni al catalogo completo.
+
+Quando più fonti offrono lo stesso titolo, scegli **Fonti** sulla TV o **Cambia fonte** sul telefono per decidere dove guardarlo.
+
+Oltre a Nexo TV sono attivi **Pluto TV**, **La7Play** e il catalogo gratuito di **Rakuten TV**. La visione su Rakuten TV richiede Widevine e una licenza per il titolo scelto. Da **Servizi** puoi collegare **RaiPlay** e **Mediaset Infinity**. Le guide per [TV](GUIDA-ANDROID-TV.md#catalogo-online) e [smartphone](GUIDA-SMARTPHONE-ANDROID.md#catalogo-online) spiegano come accedere, salvare i preferiti e controllare la disponibilità di un titolo. La beta non include **Rivedi la TV**.
+
+**Liste personali** · Nella versione stabile 0.17.0, **Video** compare tra **Canali** e **Radio** quando una lista attiva contiene video riconosciuti. Se manca, controlla il riconoscimento dei contenuti [sulla TV](GUIDA-ANDROID-TV.md#se-video-non-compare) o [sullo smartphone](GUIDA-SMARTPHONE-ANDROID.md#se-video-non-compare).
 
 Lume riutilizza il catalogo già preparato per velocizzare il rientro anche con liste grandi. Puoi fissare le categorie preferite, filtrare per genere e cercare una puntata precisa scrivendo, per esempio, `Orbita 2x1`.
 

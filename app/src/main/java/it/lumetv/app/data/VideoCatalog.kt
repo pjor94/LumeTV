@@ -26,7 +26,8 @@ data class VideoQuery(val source:String?=null,val group:String?=null,val text:St
     val quality:String?=null,val language:String?=null,val minRating:Double?=null,
     val watchState:VideoWatchState?=null,val person:String?=null,val versionKey:String?=null,
     val personId:Int?=null,val collectionId:Int?=null,val tmdbIds:List<Int> = emptyList(),
-    val savedOnly:Boolean=false,val episodeFavoritesOnly:Boolean=false,val includeHidden:Boolean=false,val hiddenOnly:Boolean=false)
+    val savedOnly:Boolean=false,val episodeFavoritesOnly:Boolean=false,val includeHidden:Boolean=false,val hiddenOnly:Boolean=false,
+    val documentaries:Boolean=false)
 /** Display-only rows. Artwork references, headers and stream configuration remain private. */
 data class VideoItem(val id:String,val source:String,val title:String,val kind:VodKind,val series:String="",val seriesTitle:String="",
     val season:Int?=null,val episode:Int?=null,val year:Int?=null,val duration:Long=0,val description:String="",

@@ -14,6 +14,8 @@ import androidx.activity.ComponentActivity
 import androidx.recyclerview.widget.RecyclerView
 import it.lumetv.app.MobileActivity
 import it.lumetv.app.TvActivity
+import it.lumetv.app.data.OnlineSettings
+import it.lumetv.app.data.OnlineSource
 import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.app.data.PlaylistSettings
 import it.lumetv.app.data.VIDEO_ARRIVALS_GROUP
@@ -70,8 +72,23 @@ object VideoNavigationInspection {
             }}
         }
         fun back()=main {activity.onBackPressedDispatcher.onBackPressed()}
-        await("live-only lists leave Video out of the main bar"){main {bar()!=null && tab("Video")==null && selected()==listOf("Canali")}}
+        await("live-only lists leave Video out of the main bar when online services are off"){main {bar()!=null && tab("Video")==null && selected()==listOf("Canali")}}
         capture("00-no-video")
+        val settings=OnlineSettings.get(context)
+        val restoreOnline=FixtureVod(fixture, seriesOnly=true).install(settings, OnlineSource.LA7)
+        settings.setEnabled(OnlineSource.LA7,true)
+        await("an online service adds Video even with only live playlists"){main {tab("Video")?.isShown==true}}
+        clickTab("Video")
+        await("the online-only Video destination opens"){main {video() && selected()==listOf("Video")}}
+        fun onlineCount() = content.findViewWithTag<RecyclerView>("online_grid")?.takeIf {it.isShown}?.adapter?.itemCount
+        await("online programmes load without a VOD playlist"){main {(onlineCount() ?: 0)>1}}
+        click("Film")
+        await("the film filter excludes TV programmes"){main {onlineCount()==0}}
+        click("Serie")
+        await("the series filter restores the programmes"){main {(onlineCount() ?: 0)>1}}
+        click("Tutti")
+        settings.setEnabled(OnlineSource.LA7,false)
+        await("turning off the last online service returns to Canali"){main {tab("Video")==null && !video() && selected()==listOf("Canali")}}
         val source=io {repo.prepareFile(playlist(true),allowHttp=true).use {repo.save("Cinema",it)}}
         await("VOD beyond the first 200 entries adds Video to the main bar"){main {tab("Video")?.isShown==true}}
         verify("Video follows Canali and precedes Radio"){main {val nav=bar()!!;(0 until 3).map {nav.getChildAt(it).tag}==listOf("Canali","Video","Radio")}}
@@ -116,6 +133,34 @@ object VideoNavigationInspection {
         fun homeVisible() = content.findViewWithTag<RecyclerView>("video_home")?.let { it.isShown && (it.adapter?.itemCount ?: 0) > 0 } == true
         await("lists without arrivals load the Video library without the arrivals action"){main {homeVisible() && !arrivalsVisible()}}
         capture("02-video-active")
+        settings.setEnabled(OnlineSource.LA7,true)
+        click("Tutti i video")
+        await("the unified grid contains both a personal movie and a programme"){main {
+            val descriptions=visible().mapNotNull {it.contentDescription?.toString()}
+            descriptions.any {it.startsWith("Pellicola")} && descriptions.any {it.endsWith("La7Play")}
+        }}
+        click("Cerca")
+        main {
+            val search = content.findViewWithTag<EditText>("online_search")
+            search.setText("Pellicola 1")
+            if (mobile) search.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        }
+        await("unified search returns just the matching local title"){main {onlineCount()==1 && visible().any {
+            it.contentDescription?.toString()?.startsWith("Pellicola 1,")==true
+        }}}
+        main {
+            val search = content.findViewWithTag<EditText>("online_search")
+            search.setText("Eden")
+            if (mobile) search.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        }
+        await("unified search returns just the matching programme"){main {onlineCount()==1 && visible().any {
+            it.contentDescription?.toString()=="Eden, La7Play"
+        }}}
+        click("Chiudi")
+        settings.setEnabled(OnlineSource.LA7,false)
+        restoreOnline()
+        await("turning off online services retains the personal library"){main {homeVisible()}}
+
         val arrivals = io {
             val list = "#EXTM3U\n#EXTINF:-1 type=\"movie\" group-title=\"$VIDEO_ARRIVALS_GROUP\",Film appena arrivato\n$fixture/video.mp4?arrival=1\n"
             repo.prepareFile(list.toByteArray(), allowHttp = true).use { repo.save("Cinema con arrivi", it) }

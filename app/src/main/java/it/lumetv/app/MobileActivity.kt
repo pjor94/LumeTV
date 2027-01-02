@@ -296,8 +296,8 @@ class MobileActivity : ComponentActivity() {
         browse.onSectionSelected=catalogPanels::dismiss
         catalogPanels.restoreState(savedInstanceState)
         lifecycleScope.launch {repository.personal.classification.collect {state->browse.setCatalogLoadingMessage(state?.let {"Classifico ${it.name}… ${it.processed} / ${it.total} voci"})}}
-        lifecycleScope.launch {repository.personal.videoSources.collect {sources->
-            browse.setVideoAvailable(sources.isNotEmpty())
+        lifecycleScope.launch {repository.personal.videoDestination(this@MobileActivity).collect {available->
+            browse.setVideoAvailable(available)
             if(catalogLoaded)catalogPanels.restorePending(repository.personal,logos,repository::isFavorite,::toggleFavorite,::selectVideo)
         }}
         updates = UpdateController(this, savedInstanceState, {
@@ -508,6 +508,12 @@ class MobileActivity : ComponentActivity() {
         catalogDialogs.toList().forEach { it.dismiss() }
         if (playlists.isShowing) playlists.hide()
         when (request) {
+            is LaunchRequest.RakutenResume -> lifecycleScope.launch {
+                val channel = it.lumetv.app.data.RakutenWatchNext.resolve(applicationContext, request.token)
+                if (generation != launchGeneration) return@launch
+                if (channel != null) selectVideo(channel, false)
+                else { showCatalog(MobileSection.CHANNELS); message("Ripresa non disponibile per questo profilo") }
+            }
             is LaunchRequest.ChannelId -> lifecycleScope.launch {val found=repository.find(request.id)
                 if(generation!=launchGeneration)return@launch
                 found?.let {selectChannel(it)}
@@ -644,7 +650,14 @@ class MobileActivity : ComponentActivity() {
         if (!::miniPlayer.isInitialized) return
         if (state.channel == null) {
             miniPlayer.visibility = View.GONE
-            if (activeSessionSeen) { activeSessionSeen = false; if (!showingOptions) showCatalog() }
+            if (activeSessionSeen) {
+                activeSessionSeen = false
+                if (!showingOptions) {
+                    val online = current?.isOnlineVod == true
+                    showCatalog()
+                    if (online) catalogPanels.resume()
+                }
+            }
             if (state.error != null && !showingCatalog) playback.showError(state.error)
             applySystemBars()
             updatePip()
@@ -725,11 +738,15 @@ class MobileActivity : ComponentActivity() {
             Icon.createWithResource(this, drawable), label, label,
             PendingIntent.getService(this, request, Intent(this, PlaybackService::class.java).setAction(command),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        params.setActions(listOf(
-            action(R.drawable.ic_mobile_previous, "Precedente", PlaybackService.PREVIOUS, 1),
+        val onDemand = player.snapshot.mode != it.lumetv.core.PlaybackMode.LIVE
+        val canSkip = !onDemand || player.snapshot.seekable
+        params.setActions(listOfNotNull(
+            if (canSkip) action(R.drawable.ic_mobile_previous, if (onDemand) "Indietro di 10 secondi" else "Precedente",
+                PlaybackService.PREVIOUS, 1) else null,
             action(if (player.snapshot.wantsToPlay) R.drawable.ic_mobile_pause else R.drawable.ic_mobile_play,
                 if (player.snapshot.wantsToPlay) "Pausa" else "Riprendi", PlaybackService.TOGGLE, 2),
-            action(R.drawable.ic_mobile_next, "Successivo", PlaybackService.NEXT, 3)))
+            if (canSkip) action(R.drawable.ic_mobile_next, if (onDemand) "Avanti di 30 secondi" else "Successivo",
+                PlaybackService.NEXT, 3) else null))
         if (Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(eligible).setSeamlessResizeEnabled(true)
         setPictureInPictureParams(params.build())
     }
@@ -1120,6 +1137,7 @@ class MobileActivity : ComponentActivity() {
     private fun chooseOption(option: MobileOption) {
         when (option) {
             MobileOption.PLAYLISTS -> { playlists.bindPlayback(player.snapshot.channel != null); playlists.show() }
+            MobileOption.SERVICES -> it.lumetv.app.ui.OnlineServices.show(this,player::pauseForCatalog)
             MobileOption.METADATA -> it.lumetv.app.ui.VideoMetadataPanel(this,repository.personal,lifecycleScope,true).show()
             MobileOption.STORAGE -> it.lumetv.app.ui.VideoStoragePanel(this,repository.personal,lifecycleScope,true).show()
             MobileOption.CHANNELS -> favoritesManager().show()

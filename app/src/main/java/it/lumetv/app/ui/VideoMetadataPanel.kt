@@ -25,7 +25,7 @@ internal class VideoMetadataPanel(private val activity:ComponentActivity,private
         }
         if(!creditsOnly) {
             val online=repository.videoMetadata
-            copy("Recupera trama, cast e immagini dei film e delle serie da TMDB. La ricerca invia al servizio il titolo e, quando disponibile, l’anno. Le schede scaricate restano disponibili offline.")
+            copy("TMDB completa le schede delle liste personali e dei servizi video con trama, immagini, cast e trailer, quando disponibili. Per la ricerca Lume invia a TMDB il titolo, il tipo di video e, se presente, l’anno o il codice TMDB. Puoi gestire i cataloghi separatamente in Servizi video.")
             val status=copy("")
             lateinit var toggle:android.widget.TextView
             fun bind(){

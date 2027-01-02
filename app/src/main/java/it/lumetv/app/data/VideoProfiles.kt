@@ -131,6 +131,7 @@ class VideoProfiles private constructor(private val app:Context) {
         // Stop and drain before changing the database. Never hold the profile monitor while
         // awaiting playback on the main thread or the serialized history writer.
         PersonalPlaybackStore.get(app).finishVideoBeforeSwitch()
+        RakutenProgress.get(app).flush()
         activate(id,previous)
     }
     @Synchronized private fun activate(id:String,previous:VideoProfile):Boolean {
@@ -138,6 +139,8 @@ class VideoProfiles private constructor(private val app:Context) {
         if(previous!=active.value)return false
         if(!config.edit().putString("active",id).commit())return false
         selection++
+        RakutenWatchNext.clear(app)
+        OnlineSettings.get(app).endVisit()
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
         PersonalPlaybackStore.get(app).switchProfile(next.id)
         current.value=next
@@ -154,5 +157,6 @@ class VideoProfiles private constructor(private val app:Context) {
         categories.all.keys.filter {it.startsWith("$id.")}.forEach {editor.remove(it)}
         editor.commit()
         PersonalPlaybackStore.get(app).deleteProfile(id)
+        RakutenProgress.get(app).deleteProfile(id)
     }
 }

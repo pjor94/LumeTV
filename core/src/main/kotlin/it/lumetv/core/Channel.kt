@@ -24,6 +24,7 @@ data class Channel(
     val contentKind: PlaylistContentKind = PlaylistContentKind.LIVE,
 ) {
     val isVod get() = contentKind==PlaylistContentKind.VOD
+    val isOnlineVod get() = isVod && broadcaster == "online_vod"
     val displayNumber: Int? get() = number.takeIf { numberKnown }
     val isPersonal: Boolean get() = sourceId.startsWith("user_")
     val isRadio: Boolean get() = kind == MediaKind.RADIO
@@ -32,7 +33,7 @@ data class Channel(
         "mediaset" -> "Mediaset"
         else -> "Altri canali"
     }
-    val supported: Boolean get() = broadcaster in setOf("rai", "rainewsrg", "mediaset", "sky", "la7", "discovery", "direct", "personal")
+    val supported: Boolean get() = isOnlineVod || broadcaster in setOf("rai", "rainewsrg", "mediaset", "sky", "la7", "discovery", "direct", "personal")
 }
 
 const val BUILTIN_TV_SOURCE = "builtin_tv"
@@ -93,7 +94,7 @@ object M3uParser {
     private fun decode(value: String) = runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
 }
 
-enum class DrmScheme { WIDEVINE, CLEARKEY }
+enum class DrmScheme { WIDEVINE, CLEARKEY, PLAYREADY }
 enum class LicenseChallengeEncoding { RAW, BASE64, BASE64_URL }
 enum class LicenseResponseEncoding { RAW, BASE64, JSON, JSON_BASE64, BASE64_JSON }
 data class LicenseRequestSpec(val method: String = "POST", val challenge: LicenseChallengeEncoding = LicenseChallengeEncoding.RAW,
@@ -120,6 +121,7 @@ data class ResolvedStream(
     val personalNetworkToken: String = "",
     val seekable: Boolean? = null,
     val hlsKey: HlsKeySpec? = null,
+    val subtitleUrl: String? = null,
 ) {
     override fun toString() = "ResolvedStream(mimeType=$mimeType, personal=$personal, drm=$drm)"
 }

@@ -2,11 +2,14 @@ package it.lumetv.app.playback
 
 import android.content.Context
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.DefaultTrackNameProvider
+import it.lumetv.app.data.RakutenQuality
 import java.util.Locale
 
 enum class PlaybackQuality(val label: String) { AUTO("Automatica"), DATA_SAVER("Risparmio dati") }
@@ -67,7 +70,10 @@ internal class PlaybackTrackController(private val context: Context, private val
     private var audioOnly = false
     private var timerActive = false
 
+    var videoLimit: RakutenQuality? = null
+
     fun reset() {
+        videoLimit = null
         revision++
         groups = emptyList()
         overrides.clear()
@@ -87,6 +93,7 @@ internal class PlaybackTrackController(private val context: Context, private val
                 // audio scheduling while a session timer must be delivered with the screen off.
                 .setAudioOffloadMode(if (audioOnly && !timerActive) TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
                     else TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED).build())
+        videoLimit?.let { parameters.setMaxVideoSize(it.width, it.height) }
         if (preferences.audioLanguage.isNotEmpty()) parameters.setPreferredAudioLanguage(preferences.audioLanguage)
         when (preferences.subtitleMode) {
             SubtitleMode.SYSTEM -> Unit
@@ -122,10 +129,14 @@ internal class PlaybackTrackController(private val context: Context, private val
         val index = parts.getOrNull(1)?.toIntOrNull() ?: return false
         val group = tracks().groups.getOrNull(groupIndex) ?: return false
         if (group.type != type || index !in 0 until group.length || !group.isTrackSupported(index)) return false
+        if (type == C.TRACK_TYPE_VIDEO && !withinLimit(group.getTrackFormat(index))) return false
         overrides[type] = TrackSelectionOverride(group.mediaTrackGroup, index)
         apply()
         return true
     }
+
+    private fun withinLimit(format: androidx.media3.common.Format): Boolean =
+        videoLimit?.let { format.width <= it.width && format.height <= it.height } ?: true
 
     private fun syncGroups() {
         val current = tracks().groups.map { it.mediaTrackGroup }
@@ -138,29 +149,46 @@ internal class PlaybackTrackController(private val context: Context, private val
 
     fun snapshot(remaining: Long): PlaybackOptionsState {
         syncGroups()
+        val current = tracks()
+        // Rakuten DASH can queue the next representation before its first frame is shown.
+        val rakuten = videoLimit != null
+        val visible = !rakuten || !audioOnly && current.isTypeSelected(C.TRACK_TYPE_VIDEO)
+        val input = if (visible) player.videoFormat else null
+        val output = if (rakuten && visible) player.videoSize else null
         fun options(type: Int): List<PlaybackTrackOption> = buildList {
-            tracks().groups.forEachIndexed { groupIndex, group ->
+            current.groups.forEachIndexed { groupIndex, group ->
                 if (group.type == type) for (index in 0 until group.length) {
                     if (size >= 100) break
                     val format = group.getTrackFormat(index)
-                    if (group.isTrackSupported(index)) add(PlaybackTrackOption("$groupIndex:$index",
+                    if (group.isTrackSupported(index) && (type != C.TRACK_TYPE_VIDEO || withinLimit(format))) add(PlaybackTrackOption("$groupIndex:$index",
                         names.getTrackName(format).take(160),
-                        if (type == C.TRACK_TYPE_VIDEO) group.isTrackSelected(index) && matchesVideoFormat(player.videoFormat, format) else group.isTrackSelected(index)))
+                        group.isTrackSelected(index) && (type != C.TRACK_TYPE_VIDEO || matchesVideoFormat(input, format, output))))
                 }
             }
         }
-        val format = player.videoFormat?.let { if (it.height > 0) "${it.height}p" else "" }.orEmpty()
+        val height = output?.takeIf { it.measured }?.height ?: input?.height
+        val format = height?.takeIf { it > 0 }?.let { "${it}p" }.orEmpty()
         return PlaybackOptionsState(revision, options(C.TRACK_TYPE_AUDIO), options(C.TRACK_TYPE_TEXT), options(C.TRACK_TYPE_VIDEO),
             format, preferences, C.TRACK_TYPE_AUDIO !in overrides, C.TRACK_TYPE_TEXT !in overrides,
             player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT), C.TRACK_TYPE_VIDEO !in overrides, remaining)
     }
 }
 
+private val VideoSize.measured get() = width > 0 && height > 0
+
 /** HLS merges container information into the input format, so full Format equality is too strict. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun matchesVideoFormat(actual: androidx.media3.common.Format?, candidate: androidx.media3.common.Format): Boolean = actual != null &&
-    (actual.id != null && actual.id == candidate.id || actual.width > 0 && actual.width == candidate.width &&
-        actual.height == candidate.height && actual.bitrate == candidate.bitrate)
+internal fun matchesVideoFormat(actual: Format?, candidate: Format, output: VideoSize? = null): Boolean {
+    if (actual == null) return false
+    if (output != null) {
+        // A rendered size alone cannot identify the bitrate or the selected manual track.
+        fun Format.conflicts() = width > 0 && width != output.width || height > 0 && height != output.height
+        if (output.measured && (actual.conflicts() || candidate.conflicts())) return false
+        if (actual.id != null && candidate.id != null) return actual.id == candidate.id
+    }
+    return actual.id != null && actual.id == candidate.id || actual.width > 0 && actual.width == candidate.width &&
+        actual.height == candidate.height && actual.bitrate == candidate.bitrate
+}
 
 fun playbackLanguageLabel(language: String): String = if (language.isBlank()) "Come da sistema"
     else Locale.forLanguageTag(language).getDisplayName(Locale.ITALIAN).replaceFirstChar { it.titlecase(Locale.ITALIAN) }

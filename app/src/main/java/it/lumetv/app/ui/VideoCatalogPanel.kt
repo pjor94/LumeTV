@@ -32,7 +32,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private val repository:PersonalPlaylistRepository,private val artwork:VideoArtworkRepository,
     private val toggleFavorite:(Channel)->Unit,private val choose:(Channel,Boolean)->Unit,
     private val mobile:Boolean,private val host:CatalogPanelHost,saved:Bundle?=null,private val watchOnTv:((Channel)->Unit)?=null,
-    private val backdrop:TvVideoBackdrop?=null,private val beforeTrailer:()->Unit={}) {
+    private val backdrop:TvVideoBackdrop?=null,private val beforeTrailer:()->Unit={},
+    private val catalog:OnlineCatalog=OnlineCatalog(OnlineSettings.get(activity)::provider)) {
     private val jobs=SupervisorJob(scope.coroutineContext[Job])
     private val work=CoroutineScope(scope.coroutineContext+jobs)
     private val history=PersonalPlaybackStore.get(activity)
@@ -109,6 +110,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private val tabs=HorizontalScrollView(activity).apply {isHorizontalScrollBarEnabled=false}
     private val header=LinearLayout(activity).apply {gravity=Gravity.CENTER_VERTICAL;clipChildren=false;clipToPadding=false}
     private val categoryButtons=linkedMapOf<String,TextView>()
+    private val services=OnlineSettings.get(activity)
+    private val catalogButton=headerAction("Tutti i video"){showUnified()}.apply { tag="video_online" }
     private val sourceButton=button("Tutte le liste"){chooseSource()}
     private val genreButton=button("Generi"){chooseGroup(genres=true)}
     private val orderButton=headerAction("Ordina"){chooseOrder()}.apply {tag="video_order"}
@@ -126,6 +129,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private inner class Screen(val kind:String,val root:View,val query:VideoQuery=base,val label:String="Video",val item:VideoItem?=null) {
         var load:Job?=null
         var watchLoad:Job?=null
+        var selection:TitleSelection?=null
         var refresh:()->Unit={}
         var dispose:()->Unit={}
         var save:(Bundle)->Unit={}
@@ -143,6 +147,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         header.addView(backButton,LinearLayout.LayoutParams(if(mobile)activity.dp(48) else -2,activity.dp(if(mobile)48 else 42)))
         if(mobile)header.addView(title,LinearLayout.LayoutParams(0,-2,1f))
         else header.addView(tabs,LinearLayout.LayoutParams(0,activity.dp(44),1f))
+        header.addView(catalogButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)))
+        if(mobile)catalogButton.setPadding(activity.dp(6),0,activity.dp(6),0)
         header.addView(searchButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)))
         header.addView(orderButton,LinearLayout.LayoutParams(-2,activity.dp(if(mobile)48 else 42)).apply {if(!mobile)marginStart=activity.dp(6)})
         if(mobile)listOf(orderButton,searchButton,filterButton).forEach {
@@ -201,10 +207,19 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         home(saved=saved?.getBundle("video_home"))
         work.launch {
             @Suppress("DEPRECATION") val routes=saved?.getParcelableArrayList<Bundle>("video_routes").orEmpty()
+            if (repository.videoSources.value.isEmpty() && routes.none { it.getString("kind")=="online" } ||
+                routes.isEmpty() && saved?.getBoolean("video_personal_home") != true) showUnified()
             var legacyEpisodes=-1
             for((index,route) in routes.withIndex()) {
                 if(index==legacyEpisodes)continue
-                if(route.getString("kind")=="grid")grid(readQuery(route),route.getString("label","Video"),saved=route)
+                if(route.getString("kind")=="online")showUnified(route)
+                else if(route.getString("kind")=="grid")grid(readQuery(route),route.getString("label","Video"),saved=route)
+                else if(route.getString("kind")=="detail" && route.containsKey("selected_edition")) {
+                    if(!profiles.active.value.kids && saved?.getString("video_profile")==profiles.active.value.id) {
+                        val selection=TitleSelection.restore(route,repository,services)
+                        if(selection!=null)details(selection.display(),route,selection)
+                    }
+                }
                 else if(route.getString("kind")=="detail") {
                     val showHidden=currentQuery().hiddenOnly
                     val item=repository.videos(VideoQuery(source=route.getString("source"),id=route.getString("id"),collapseSeries=false,limit=1,includeHidden=showHidden)).rows.firstOrNull()
@@ -228,9 +243,19 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
         }
         work.launch {repository.videoCatalogVersion.drop(1).collect {
-            if(repository.videoSources.value.isEmpty()){host.close();return@collect}
-            if(screens.any {it.query.source!=null && it.query.source !in repository.videoSources.value}){
-                base=VideoQuery(details=false);home(reset=true)
+            if(!repository.hasVideoDestination(activity)){host.close();return@collect}
+            if(repository.videoSources.value.isEmpty()) {
+                if(screens.any { !it.selection?.personal.isNullOrEmpty() } ||
+                    screens.lastOrNull()?.kind!="online" && screens.lastOrNull()?.selection?.service==null) {
+                    base=VideoQuery(details=false)
+                    home(reset=true)
+                    showUnified()
+                }
+                return@collect
+            }
+            if(screens.any { it.selection?.personal?.any { row -> row.source !in repository.videoSources.value } == true ||
+                it.query.source!=null && it.query.source !in repository.videoSources.value }){
+                base=VideoQuery(details=false);home(reset=true);showUnified()
             }
             else if(host.isOpen)refresh()
         }}
@@ -258,7 +283,22 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     }
                 }
         }
+        work.launch {services.enabled.collect { enabled ->
+            if(!repository.hasVideoDestination(activity)) {
+                if(host.isOpen || host.parked)host.close()
+            } else if(screens.any { it.selection?.online?.sources?.any { service -> service !in enabled }==true }) {
+                menus.close()
+                personalHome()
+                showUnified()
+            } else if(enabled.isEmpty() && screens.lastOrNull()?.kind=="online" && repository.videoSources.value.isNotEmpty()) {
+                personalHome()
+            } else adjustVideoHeader()
+        }}
         work.launch {repository.videoFavoritesVersion.drop(1).collect {if(host.isOpen)refresh()}}
+        work.launch {RakutenProgress.get(activity).version.drop(1).debounce(350).collect {
+            if(host.isOpen && screens.lastOrNull()?.selection?.service==OnlineSource.RAKUTEN)
+                screens.last().refresh()
+        }}
         work.launch {history.version.drop(1).debounce(350).collect {if(host.isOpen)screens.lastOrNull()?.historyChanged?.invoke()}}
         work.launch {
             var lastMessage=""
@@ -266,7 +306,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 if(progress==null) {
                     if(lastMessage.isNotEmpty() && status.text==lastMessage)message("")
                     lastMessage=""
-                }else if(host.isOpen && screens.lastOrNull()?.kind!="detail") {
+                }else if(host.isOpen && screens.lastOrNull()?.kind !in setOf("detail","online")) {
                     val name=progress.name.take(36)
                     lastMessage=if(progress.processed>=progress.total)"Organizzo serie e categorie · $name"
                         else "Preparo i video… ${progress.processed} / ${progress.total} · $name"
@@ -454,7 +494,9 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     }
     private fun adjustVideoHeader() {
         val current=screens.lastOrNull() ?: return
-        if(current.kind=="detail" || current.query.series!=null)return
+        catalogButton.visibility=if(current.kind=="home" && !profiles.active.value.kids &&
+            services.enabled.value.isNotEmpty() && search.visibility!=View.VISIBLE && !filtersOpen)View.VISIBLE else View.GONE
+        if(current.kind=="detail" || current.kind=="online" || current.query.series!=null)return
         val editing=search.visibility==View.VISIBLE
         val home=current.kind=="home" && !editing && !filtersOpen
         filterButton.text=if(current.kind=="home" && !editing)"Altro" else "Filtri"
@@ -472,6 +514,14 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
 
     private fun navigation() {
         val current=screens.lastOrNull() ?: return
+        val unified=current.kind=="online"
+        header.visibility=if(unified)View.GONE else View.VISIBLE
+        if(unified) {
+            for(control in listOf(title,tabs,filters,summary,search,searchToolsScroll,status))control.visibility=View.GONE
+            backdrop?.show(null)
+            ViewCompat.setAccessibilityPaneTitle(view,"Catalogo video")
+            return
+        }
         title.text=if(current.kind=="home")"Video" else current.label
         val detail=current.kind=="detail" || current.query.series!=null
         backButton.visibility=if(if(mobile)screens.size>1 else detail)View.VISIBLE else View.GONE
@@ -533,6 +583,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         if(search.visibility==View.VISIBLE){closeSearch();searchButton.requestFocus();return true}
         if(filtersOpen && filters.isShown){filtersOpen=false;navigation();filterButton.requestFocus();return true}
         if(screens.lastOrNull()?.interceptBack?.invoke()==true)return true
+        if(screens.lastOrNull()?.kind=="online")return false
         if(screens.size<=1)return false
         removeTop();val previous=screens.last();previous.root.visibility=View.VISIBLE;navigation();previous.restore();previous.onShow();previous.refresh()
         previous.root.post {previous.focus?.takeIf {it.isShown}?.requestFocus()};return true
@@ -570,6 +621,37 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         }
         options[item.savePresentation(false).description]={saveFromPreview(item)}
         menus.choices(item.displayTitle,options.keys.toList()){options.values.elementAt(it).invoke()}
+    }
+
+    private fun personalHome() {
+        while(screens.size>1)removeTop()
+        val previous=screens.firstOrNull() ?: return
+        previous.root.visibility=View.VISIBLE
+        navigation()
+        previous.onShow()
+        previous.refresh()
+        previous.root.post { if(!mobile && previous.root.isShown)catalogButton.takeIf {it.isShown}?.requestFocus()
+            ?: categoryButtons["Tutti"]?.requestFocus() }
+    }
+
+    private fun showUnified(saved:Bundle?=null) {
+        if(disposed || screens.lastOrNull()?.kind=="online")return
+        if(repository.videoSources.value.isNotEmpty() && (services.enabled.value.isEmpty() || profiles.active.value.kids))return
+        searchJob?.cancel()
+        filtersOpen=false
+        hideKeyboard()
+        val panel=UnifiedVideoPanel(activity,work,mobile,repository,artwork,saved,beforeTrailer,
+            ::personalHome,::profileMenu,::openTitle,catalog,::saveFromPreview)
+        val screen=Screen("online",panel.view,VideoQuery(details=false))
+        screen.interceptBack=panel::back
+        screen.dispose=panel::close
+        screen.save=panel::save
+        screen.refresh=panel::refresh
+        screen.historyChanged=panel::refresh
+        screen.onHide=panel::pause
+        screen.onShow=panel::resume
+        push(screen)
+        panel.resume()
     }
 
     private fun home(reset:Boolean=false,saved:Bundle?=null) {
@@ -1286,8 +1368,36 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         screen.refresh();message("")
     }
     private fun catalogError(list:RecyclerView)=(list.adapter as? VideoPosterAdapter)?.catalog?.hasError==true
-    private fun details(item:VideoItem,saved:Bundle?=null) {
+    /** All poster grids push the same full page. Only the active edition owns playback and progress. */
+    internal fun openTitle(entry:VideoEntry.Card, autoplay:Boolean=false) {
+        if(disposed || profiles.active.value.kids)return
+        val personal=entry.personal.filter { it.source in repository.videoSources.value }
+        val preferred=when {
+            entry.point!=null -> OnlineSource.RAKUTEN.name
+            autoplay || entry.continuing -> personal.firstOrNull { it.resume>0 }?.key
+            else -> null
+        }
+        val selection=TitleSelection.create(entry.online,personal,services,preferred) ?: run {
+            // A saved card can outlive its account session while the grid stays visible.
+            entry.online?.sources?.firstOrNull { OnlineSettings.needsAccount(it) }?.let {
+                menus.toast("Accedi di nuovo a ${it.label} in Servizi video.")
+            }
+            return
+        }
+        val item=selection.display()
+        if(autoplay && selection.local!=null && !item.isSeries) {
+            play(item,false)
+            return
+        }
+        details(item,selection=selection.takeIf { it.online!=null || it.size>1 },autoplay=autoplay)
+    }
+
+    private fun details(item:VideoItem,saved:Bundle?=null,selection:TitleSelection?=null,autoplay:Boolean=false) {
         if(disposed)return
+        val selected=selection?.service
+        val remote=selection?.online?.takeIf { selected!=null }
+        val visit=profiles.selection
+        var editions=selection
         val showingHidden=screens.lastOrNull()?.query?.hiddenOnly==true
         val inlineSeries=item.isSeries && !showingHidden
         val tvSeries=inlineSeries && !mobile
@@ -1320,12 +1430,33 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         val offerSeries=!item.isSeries && item.seriesId.isNotBlank() && screens.none {
             it.kind=="detail" && it.item?.source==item.source && it.item.series==item.seriesId
         }
-        val screen=Screen("detail",root,label=if(item.isSeries)"Serie" else "Dettagli",item=item);push(screen)
+        val screen=Screen("detail",root,label=if(item.isSeries)"Serie" else "Dettagli",item=item)
+        screen.selection=selection
+        push(screen)
+        fun current() = !disposed && screen===screens.lastOrNull() && profiles.selection==visit
+        val playback=if(remote!=null && selected!=null)OnlineVideoPlayback(activity,work,menus,catalog,
+            remote,selected,{current() && host.isOpen}) { channel,restart ->
+            if(current() && host.isOpen && services.authorized(channel)){
+                hideKeyboard();screen.onHide();host.park();choose(channel,restart)
+            }
+        } else null
+        var point:RakutenProgress.Entry?=null
+        var playWhenReady=autoplay
+        var copyJob:Job?=null
         backdrop?.artwork(null,false)
+        fun syncBackdrop() {
+            if(!mobile && !inlineSeries && current()) {
+                val y=scroll?.scrollY ?: 0
+                backdrop?.filmScroll((y.toFloat()/activity.dp(210)).coerceIn(0f,1f))
+            }
+        }
+        if(!mobile && !inlineSeries)scroll?.setOnScrollChangeListener { _,_,_,_,_ -> syncBackdrop() }
+        syncBackdrop()
         val query=if(item.isSeries)VideoQuery(source=item.source,series=item.series,limit=1,includeHidden=showingHidden)
             else VideoQuery(source=item.source,id=item.id,collapseSeries=false,limit=1,includeHidden=showingHidden)
-        var value=repository.cachedVideos(query)?.rows?.firstOrNull() ?: item
-        var target=value;var targetReady=!item.isSeries;var stamp:Any?=null;var actionStamp:Any?=null
+        var value=if(remote==null)repository.cachedVideos(query)?.rows?.firstOrNull() ?: item
+            else item.copy(saved=OnlineFavorites.contains(activity,remote))
+        var target=value;var targetReady=remote!=null || !item.isSeries;var stamp:Any?=null;var actionStamp:Any?=null
         var nextEpisode:VideoItem?=null;var editing=false
         var editingFocus:String?=null
         var seasons:Pair<List<Int>,Int>?=null
@@ -1337,16 +1468,13 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         var onlineJob:Job?=null
         var onlineStamp:Any?=null
         var startOnline:()->Unit={}
-        var imageJob:Job?=null;var imageBinding=""
+        var imageJob:Job?=null;var imageBinding:Any?=null
         var backdropJob:Job?=null
         val episodesState=saved?.getBundle("video_inline_episodes")
         var firstFocus=episodesState?.getBoolean("list_focus")!=true
         var scrollPosition=saved?.getInt("detail_scroll") ?: 0;var scrollRestored=false
         val image=if(mobile)ImageView(activity).apply {scaleType=ImageView.ScaleType.FIT_CENTER;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO} else null
-        val scene=if(mobile)ImageView(activity).apply {
-            scaleType=ImageView.ScaleType.CENTER_CROP
-            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        } else null
+        val scene=if(mobile)VideoHeaderImage(activity) else null
         val copy=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL}
         val copyWidth=activity.dp((activity.resources.configuration.screenWidthDp*.49f).toInt().coerceAtLeast(250))
         val name=if(mobile)TvStyle.text(activity,"",24f,bold=true).apply {maxLines=5;ellipsize=TextUtils.TruncateAt.END;ViewCompat.setAccessibilityHeading(this,true)}
@@ -1359,6 +1487,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 maxWidth=activity.dp(activity.resources.configuration.screenWidthDp*58/100)
                 if(tvSeries && compactTv)maxLines=1
             }
+        name.breakStrategy=videoBreakStrategy
         val meta=TvStyle.text(activity,"",if(mobile)14f else 15f,TvStyle.muted,bold=!mobile).apply {
             if(!mobile){maxWidth=copyWidth;maxLines=if(tvSeries && compactTv)1 else 2;ellipsize=TextUtils.TruncateAt.END}
         }
@@ -1428,7 +1557,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             return true
         }
         screen.interceptBack={closeExtra(true)}
-        val resume=TvStyle.text(activity,"",14f,TvStyle.muted).apply {visibility=View.GONE;maxLines=4;ellipsize=TextUtils.TruncateAt.END}
+        val resume=TvStyle.text(activity,"",14f,TvStyle.muted).apply {tag="video_resume";visibility=View.GONE;maxLines=4;ellipsize=TextUtils.TruncateAt.END}
         val progress=ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply {
             tag="video_detail_progress"
             max=1000
@@ -1459,7 +1588,15 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             presentation.addView(toggle,LinearLayout.LayoutParams(-2,-2))
             toggle
         }else null
-        val episodes=if(inlineSeries)TvVideoEpisodes(activity,phoneSeries,repository,artwork,work,episodesState,scrollPosition,
+        val serviceEpisodes=if(inlineSeries && remote!=null && selected!=null)
+            OnlineVideoEpisodes(activity,mobile,work,catalog,saved) { provider,row,restart ->
+                if(provider==selected && current())playback?.play(restart,episode=row)
+            }.also {
+                phoneSeries?.episodes=it.view
+                val params=if(mobile)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(-1,0,1f)
+                content.addView(it.view,params.apply {topMargin=activity.dp(if(mobile)18 else 9)})
+            } else null
+        val episodes=if(inlineSeries && remote==null)TvVideoEpisodes(activity,phoneSeries,repository,artwork,work,episodesState,scrollPosition,
             openEpisode={explicitEpisode=null;stamp=null;play(it,false)},episodeInfo={details(it)}) {series,chooseSeason->
             selectors().paged("Scegli la stagione",load={text,offset->repository.videoSeasons(series,text,offset)},label={VideoSeasonSelector.label(it)},choose=chooseSeason)
         }.also {
@@ -1472,23 +1609,36 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         },{selection->
             if(tvSeries && host.currentView!==view)host.back()
             details(selection)
+        },catalog,{ card ->
+            if(tvSeries && host.currentView!==view)host.back()
+            if(current())openTitle(card)
         })
         val onlineStatus=TvStyle.text(activity,"",13f,TvStyle.muted).apply {
             tag="video_metadata_status";visibility=View.GONE;accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val correct=button("Correggi abbinamento") {
-            onlineInput?.let {input->
-                selectors().paged<MetadataChoice>("Associa il titolo",searchHint=if(input.query.type==VodMediaType.MOVIE)"Cerca un film su TMDB" else "Cerca una serie su TMDB",load={text,offset->
-                    val rows=if(offset==0)listOf(MetadataChoice(null))+online.suggestions(input,text).map {MetadataChoice(it)} else emptyList()
+            val input=onlineInput
+            if(input!=null || remote!=null) {
+                val type=remote?.type ?: requireNotNull(input).query.type
+                selectors().paged<MetadataChoice>("Associa il titolo",searchHint=if(type==VodMediaType.MOVIE)"Cerca un film su TMDB" else "Cerca una serie su TMDB",load={text,offset->
+                    val rows=if(offset==0) {
+                        val suggestions=if(remote!=null)online.suggestions(remote,text) else online.suggestions(requireNotNull(input),text)
+                        listOf(MetadataChoice(null))+suggestions.map {MetadataChoice(it)}
+                    }else emptyList()
                     rows to rows.size
                 },label={choice->choice.candidate?.let {it.title+(it.year?.let {year->" ($year)"} ?: "")} ?: "Non associare questo titolo"}) {choice->
-                    work.launch {try {online.choose(input,choice.candidate)}catch(cancelled:CancellationException){throw cancelled}
-                        catch(_:Exception){message("Impossibile salvare l’associazione. Riprova.",true)}}
+                    if(current())work.launch {
+                        try {
+                            if(remote!=null)online.choose(remote,choice.candidate)
+                            else online.choose(requireNotNull(input),choice.candidate)
+                        }catch(cancelled:CancellationException){throw cancelled}
+                        catch(_:Exception){if(current())message("Impossibile salvare l’associazione. Riprova.",true)}
+                    }
                 }
             }
         }.apply {tag="video_metadata_match";visibility=View.GONE;maxLines=2;ellipsize=null}
         if(!tvSeries){
-            if(!mobile)content.addView(source,LinearLayout.LayoutParams(-2,-2).apply {topMargin=activity.dp(25)})
+            if(!mobile && selection==null)content.addView(source,LinearLayout.LayoutParams(-2,-2).apply {topMargin=activity.dp(25)})
             content.addView(credits,LinearLayout.LayoutParams(-1,-2))
             content.addView(onlineStatus,LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(16)})
             content.addView(correct,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2).apply {topMargin=activity.dp(4)})
@@ -1507,7 +1657,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             if(tvSeries){
                 if(meta.text.isNotBlank())info.addView(TvStyle.text(activity,meta.text.toString(),15f,TvStyle.muted),
                     LinearLayout.LayoutParams(-1,-2).apply {topMargin=activity.dp(8)})
-                credits.bind(value,onlineState?.details)
+                credits.bind(value,onlineState?.details,editions?.personal.orEmpty())
                 for(field in listOf(plot,source,credits,onlineStatus,correct)){
                     (field.parent as? android.view.ViewGroup)?.removeView(field)
                     if(field===plot){plot.maxLines=Int.MAX_VALUE;plot.maxWidth=Int.MAX_VALUE}
@@ -1537,27 +1687,31 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             val official=extra?.trailers?.firstOrNull {TmdbTrailers.officialUrl(it)!=null}
             if(!online.enabled || onlineState?.status==VideoMetadataStatus.EXCLUDED)trailerPlayer?.dismiss()
             name.text=value.displayTitle
+            val edition=editions
+            val options=edition?.options(repository).orEmpty()
+            val activeLabel=options[edition?.selected].orEmpty()
             val numbered=seasons?.let {it.second-if(0 in it.first)1 else 0} ?: 0
             meta.text=listOfNotNull(
                 "${numbered} ${if(numbered==1)"stagione" else "stagioni"}".takeIf {value.isSeries && numbered>0},
-                metadata(value,extra).takeIf(String::isNotBlank)
+                metadata(value,extra).takeIf(String::isNotBlank),
+                activeLabel.takeIf { !mobile && it.isNotBlank() }
             ).joinToString(" · ")
             meta.visibility=if(meta.text.isBlank())View.GONE else View.VISIBLE
-            source.text=listOfNotNull(repository.state.value.firstOrNull {it.id==value.source}?.name,
+            source.text=if(remote!=null)activeLabel else listOfNotNull(repository.state.value.firstOrNull {it.id==value.source}?.name,
                 value.quality.takeIf(String::isNotBlank),value.language.takeIf(String::isNotBlank),
                 "Serie seguita".takeIf {!value.isSeries && value.seriesSaved}).joinToString(" · ")
             source.visibility=if(source.text.isBlank())View.GONE else View.VISIBLE
-            val description=value.description.ifBlank {
+            val description=value.description.ifBlank { selection?.online?.description.orEmpty() }.ifBlank {
                 extra?.overview?.takeIf(String::isNotBlank)?.let {if(extra.type==VodMediaType.TV && !value.isSeries)"Trama della serie\n$it" else it}.orEmpty()
             }
             if(plot.text.toString()!=description)plot.text=description
             plot.visibility=if(description.isBlank())View.GONE else View.VISIBLE
             if(description.isBlank())plotToggle?.visibility=View.GONE
-            if(!showingHidden && (!tvSeries || credits.isAttachedToWindow))credits.bind(value,extra)
+            if(!showingHidden && (!tvSeries || credits.isAttachedToWindow))credits.bind(value,extra,editions?.personal.orEmpty())
             onlineStatus.text=when(onlineState?.status) {
                 VideoMetadataStatus.LOADING->"Carico le informazioni…"
                 VideoMetadataStatus.READY->"Informazioni da TMDB"+if(value.description.isBlank() && extra?.overviewLanguage=="en" && extra.overview.isNotBlank())" · Trama in inglese" else ""
-                VideoMetadataStatus.AMBIGUOUS->"Più titoli corrispondono. Scegli quello corretto."
+                VideoMetadataStatus.AMBIGUOUS->"Abbinamento incerto. Scegli il titolo corretto su TMDB."
                 VideoMetadataStatus.NOT_FOUND->"Titolo non trovato. Puoi cercarlo con un altro nome."
                 VideoMetadataStatus.EXCLUDED->"Ricerca online disattivata per questo titolo."
                 VideoMetadataStatus.ERROR->onlineState?.message.orEmpty()
@@ -1566,9 +1720,10 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
             onlineStatus.visibility=if(onlineStatus.text.isBlank())View.GONE else View.VISIBLE
             correct.text=if(onlineState?.status in setOf(VideoMetadataStatus.AMBIGUOUS,VideoMetadataStatus.NOT_FOUND,VideoMetadataStatus.EXCLUDED))"Associa il titolo" else "Correggi abbinamento"
-            correct.visibility=if(onlineInput!=null && online.configured && online.enabled)View.VISIBLE else View.GONE
+            correct.visibility=if((onlineInput!=null || remote!=null) && online.configured && online.enabled)View.VISIBLE else View.GONE
             val artworkTarget=activity.dp(if(mobile)162 else 720)
-            val binding=artwork.bindingKey(value,!mobile,artworkTarget)
+            val binding=if(remote!=null)listOf(remote.key,extra?.posterPath,extra?.backdropPath)
+                else artwork.bindingKey(value,!mobile,artworkTarget)
             if(binding!=imageBinding || imageJob==null) {
                 imageJob?.cancel()
                 backdropJob?.cancel()
@@ -1578,17 +1733,34 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 }
                 imageBinding=binding
                 val current=value
-                if(scene!=null)backdropJob=artwork.request(current,true,768) {bitmap->
-                    if(screen===screens.lastOrNull() && imageBinding==binding && bitmap!=null && bitmap.width>bitmap.height)
-                        scene.setImageBitmap(bitmap)
-                }
-                imageJob=if(image!=null)artwork.request(current,targetPx=artworkTarget){bitmap->
-                    if(screen in screens && imageBinding==binding && bitmap!=null)image.setImageBitmap(bitmap)
-                }else if(backdrop!=null)work.launch {
-                    loadBackdrop(current,artworkTarget) {bitmap->
-                        if(screen===screens.lastOrNull() && imageBinding==binding)backdrop.artwork(bitmap,true)
+                if(remote!=null) {
+                    imageJob=work.launch {
+                        val card=VideoEntry.Card(remote,selection.personal)
+                        if(scene!=null)launch {
+                            card.artwork(activity,artwork,true,extra){ bitmap ->
+                                if(screen===screens.lastOrNull() && imageBinding==binding && bitmap.width>bitmap.height)
+                                    scene.setImageBitmap(bitmap)
+                            }
+                        }
+                        card.artwork(activity,artwork,image==null,extra){ bitmap ->
+                            if(screen===screens.lastOrNull() && imageBinding==binding){
+                                if(image!=null)image.setImageBitmap(bitmap) else backdrop?.artwork(bitmap,true)
+                            }
+                        }
                     }
-                }else null
+                } else {
+                    if(scene!=null)backdropJob=artwork.request(current,true,768) {bitmap->
+                        if(screen===screens.lastOrNull() && imageBinding==binding && bitmap!=null && bitmap.width>bitmap.height)
+                            scene.setImageBitmap(bitmap)
+                    }
+                    imageJob=if(image!=null)artwork.request(current,targetPx=artworkTarget){bitmap->
+                        if(screen in screens && imageBinding==binding && bitmap!=null)image.setImageBitmap(bitmap)
+                    }else if(backdrop!=null)work.launch {
+                        loadBackdrop(current,artworkTarget) {bitmap->
+                            if(screen===screens.lastOrNull() && imageBinding==binding)backdrop.artwork(bitmap,true)
+                        }
+                    }else null
+                }
             }
             if(showingHidden){
                 watchRow.visibility=View.GONE
@@ -1602,9 +1774,10 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                 }
                 return
             }
-            val nextAction=listOf(value.saved,targetReady,target.id,target.season,target.episode,target.resume>0,target.completed,
+            val elapsed=if(remote!=null)point?.positionMs ?: 0L else target.resume
+            val nextAction=listOf(value.saved,targetReady,target.id,target.season,target.episode,elapsed>0,target.completed,
                 value.isSeries,value.seriesSaved,value.episodeSaved,value.versionKey,value.versions,
-                value.hiddenFromContinue,nextEpisode?.id,editing,description.isNotBlank(),trailers,official)
+                value.hiddenFromContinue,nextEpisode?.id,editing,description.isNotBlank(),trailers,official,options,point?.id)
             if(actionStamp!=nextAction) {
                 val hadFocus=actions.hasFocus() || extraActions.hasFocus()
                 val focusTag=(actions.findFocus() ?: extraActions.findFocus())?.tag
@@ -1613,7 +1786,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     val bar=if(secondary && !(mobile && tag=="video_restart"))extraActions else actions
                     return (if(mobile)button(label,choose) else TvVideoStyle.action(activity,label,icon,tag=="video_play",choose=choose)).apply {
                         this.tag=tag
-                        isEnabled=!editing && (tag!="video_play" && tag!="video_watch_tv" || targetReady && !target.isSeries)
+                        isEnabled=!editing && (tag!="video_play" && tag!="video_watch_tv" || targetReady && (remote!=null || !target.isSeries))
                         if(mobile){minimumHeight=activity.dp(48);maxLines=3;ellipsize=null}
                         bar.addView(this,LinearLayout.LayoutParams(if(mobile)-1 else -2,-2).apply {
                             if(bar.childCount>0){
@@ -1622,11 +1795,44 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                         })
                     }
                 }
-                val resumeLabel=if(target.completed)"Riguarda" else if(target.resume>0)"Riprendi" else "Guarda"
-                val episode=if(targetReady && target.kind==VodKind.EPISODE && (target.season ?: 0)>0 && (target.episode ?: 0)>0)" S${target.season} E${target.episode}" else ""
-                val play=action(resumeLabel+episode,"video_play",icon=R.drawable.ic_tv_video_play){play(target,false)}.apply {
+                val resumeLabel=when {
+                    remote!=null && item.isSeries && point==null -> "Episodi"
+                    target.completed -> "Riguarda"
+                    elapsed>0 -> "Riprendi"
+                    remote!=null && point!=null -> "Continua"
+                    else -> "Guarda"
+                }
+                val episode=if(targetReady && target.kind==VodKind.EPISODE && (target.season ?: 0)>0 && (target.episode ?: 0)>0)
+                    " S${target.season} E${target.episode}" else ""
+                val play=action(resumeLabel+episode,"video_play",icon=R.drawable.ic_tv_video_play){
+                    when {
+                        playback==null -> play(target,false)
+                        serviceEpisodes!=null && point==null -> {
+                            if(mobile)phoneSeries?.smoothScrollTo(0,serviceEpisodes.view.top)
+                            else serviceEpisodes.view.requestFocus()
+                        }
+                        else -> playback.play(false,point)
+                    }
+                }.apply {
                     val title=if(value.isSeries && targetReady && !target.isSeries)target.title else value.displayTitle
-                    contentDescription=if(episode.isBlank())"$resumeLabel $title" else "$resumeLabel: $title, stagione ${target.season}, episodio ${target.episode}"
+                    contentDescription=listOf(resumeLabel+episode,title,activeLabel).filter(String::isNotBlank).joinToString(", ")
+                }
+                if(edition!=null && options.size>1) {
+                    action(if(mobile)"Cambia fonte · ${options.size} disponibili" else "Fonti (${options.size})","video_sources") {
+                        if(current())menus.choices("Dove guardare",options.values.toList(),options.keys.indexOf(edition.selected)) { index ->
+                            val key=options.keys.elementAt(index)
+                            if(current() && key!=edition.selected) {
+                                val next=TitleSelection.create(edition.online,edition.personal.filter { it.source in repository.videoSources.value },
+                                    services,key)?.takeIf { it.selected==key }
+                                if(next!=null) {
+                                    val state=Bundle()
+                                    serviceEpisodes?.save(state)
+                                    removeTop()
+                                    details(next.display(),state,next)
+                                } else menus.toast("Fonte non disponibile")
+                            }
+                        }
+                    }.apply {contentDescription="Cambia fonte, $activeLabel"}
                 }
                 if(offerSeries)action("Vai alla serie","video_open_series") {
                     val episodeItem=value
@@ -1668,7 +1874,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                         openOfficialTrailer(activity,official)
                     }
                 }
-                if(mobile && watchOnTv!=null)action("Guarda sulla TV","video_watch_tv") {
+                if(remote==null && mobile && watchOnTv!=null)action("Guarda sulla TV","video_watch_tv") {
                     val chosen=target
                     work.launch {try {
                         val channel=repository.channel(chosen.id,chosen.source)
@@ -1677,37 +1883,49 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                         hideKeyboard();watchOnTv.invoke(channel)
                     }catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){message("Impossibile aprire Guarda sulla TV. Riprova.",true)}}
                 }
-                if(target.resume>0)action("Dall’inizio","video_restart",secondary=true){play(target,true)}
-                nextEpisode?.let {next->action("Guarda episodio successivo","video_next",secondary=true){play(next,false)}.contentDescription="Guarda episodio successivo: ${next.title}"}
-                val save=value.savePresentation(mobile)
-                action(save.label,"video_saved",icon=if(save.active)R.drawable.ic_mobile_heart else R.drawable.ic_remote_plus) {
-                    val chosen=value
-                    change {
-                        if(chosen.isSeries)repository.toggleSavedSeries(chosen)
-                        else repository.channel(chosen.id,chosen.source)?.let(toggleFavorite)
-                            ?: error("Titolo non disponibile")
-                    }
-                }.apply {contentDescription=save.description}
-                if(save.active)action("Porta in cima alla mia lista","video_priority",secondary=true) {
-                    val previous=VideoSaves.order(prefs)
-                    val ordered=listOf(value.key)+(previous-value.key)
-                    prefs.edit().putString(VideoSaves.ORDER,org.json.JSONArray(ordered).toString()).apply()
-                    VideoRules.rememberOrder(prefs,VideoQuery(shelf=VideoShelf.SAVED,order=VideoOrder.CUSTOM))
-                    menus.toast("Spostato in cima · Ordine personale")
+                if(elapsed>0)action("Dall’inizio","video_restart",secondary=true){
+                    if(playback!=null)playback.play(true,point) else play(target,true)
                 }
-                if(!value.isSeries){
-                    action(if(value.completed)"Segna come non visto" else "Segna come visto","video_watched",secondary=true) {
-                        change {repository.setVideoCompleted(value,!value.completed)}
+                nextEpisode?.let {next->action("Guarda episodio successivo","video_next",secondary=true){play(next,false)}.contentDescription="Guarda episodio successivo: ${next.title}"}
+                if(remote!=null) {
+                    action(if(value.saved)"Rimuovi dai preferiti" else "Salva nei preferiti","video_saved",
+                        icon=if(value.saved)R.drawable.ic_mobile_heart else R.drawable.ic_remote_plus) {
+                        if(current() && selected!=null && services.active(selected)){
+                            value=value.copy(saved=OnlineFavorites.toggle(activity,remote))
+                            bind()
+                        }
+                    }.isSelected=value.saved
+                } else {
+                    val save=value.savePresentation(mobile)
+                    action(save.label,"video_saved",icon=if(save.active)R.drawable.ic_mobile_heart else R.drawable.ic_remote_plus) {
+                        val chosen=value
+                        change {
+                            if(chosen.isSeries)repository.toggleSavedSeries(chosen)
+                            else repository.channel(chosen.id,chosen.source)?.let(toggleFavorite)
+                                ?: error("Titolo non disponibile")
+                        }
+                    }.apply {contentDescription=save.description}
+                    if(save.active)action("Porta in cima alla mia lista","video_priority",secondary=true) {
+                        val previous=VideoSaves.order(prefs)
+                        val ordered=listOf(value.key)+(previous-value.key)
+                        prefs.edit().putString(VideoSaves.ORDER,org.json.JSONArray(ordered).toString()).apply()
+                        VideoRules.rememberOrder(prefs,VideoQuery(shelf=VideoShelf.SAVED,order=VideoOrder.CUSTOM))
+                        menus.toast("Spostato in cima · Ordine personale")
                     }
-                    if(value.resume>0)action(if(value.hiddenFromContinue)"Mostra in Continua a guardare" else "Rimuovi da Continua a guardare","video_continue",secondary=true) {
-                        change {repository.setContinueHidden(value,!value.hiddenFromContinue)}
+                    if(!value.isSeries){
+                        action(if(value.completed)"Segna come non visto" else "Segna come visto","video_watched",secondary=true) {
+                            change {repository.setVideoCompleted(value,!value.completed)}
+                        }
+                        if(value.resume>0)action(if(value.hiddenFromContinue)"Mostra in Continua a guardare" else "Rimuovi da Continua a guardare","video_continue",secondary=true) {
+                            change {repository.setContinueHidden(value,!value.hiddenFromContinue)}
+                        }
                     }
                 }
                 if(!mobile && (tvSeries || description.isNotBlank())){
                     action(if(tvSeries)"Informazioni" else "Trama completa","video_information",
                         secondary=!tvSeries,icon=R.drawable.ic_tv_video_info,choose=::showInformation)
                 }
-                if(value.isSeries || value.kind==VodKind.MOVIE) {
+                if(remote==null && (value.isSeries || value.kind==VodKind.MOVIE)) {
                     action("Nascondi questo titolo","video_hide_title",secondary=true){hideVideo(value)}
                 }
                 if(extraActions.childCount>0){
@@ -1730,8 +1948,10 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             }
             val duration=target.watchedDuration.takeIf {it>0} ?: target.duration
             resume.text=listOfNotNull(when {
-                target.resume>0 && !mobile && !tvSeries->videoRemaining(target.resume,duration) ?: "Riprendi da ${videoTime(target.resume)}"
-                target.resume>0->"Riprendi da ${videoTime(target.resume)}"+(if(value.isSeries)" · ${target.title}" else "")
+                remote!=null && elapsed>0->"Riprendi da ${videoTime(elapsed)}"
+                remote!=null -> null
+                elapsed>0 && !mobile && !tvSeries->videoRemaining(elapsed,duration) ?: "Riprendi da ${videoTime(elapsed)}"
+                elapsed>0->"Riprendi da ${videoTime(elapsed)}"+(if(value.isSeries)" · ${target.title}" else "")
                 value.isSeries && targetReady && target.isSeries->"Nessun episodio riproducibile"
                 value.isSeries && targetReady->if(target.completed)"Episodi già visti · ${target.title}" else "Da vedere · ${target.title}"
                 value.completed->"Visto"
@@ -1740,32 +1960,34 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             resume.visibility=if(resume.text.isBlank())View.GONE else View.VISIBLE
             watchRow.visibility=resume.visibility
             progress.let {bar->
-                val playingProgress=duration>0 && target.resume>0
+                val playingProgress=duration>0 && elapsed>0
                 bar.visibility=if(playingProgress)View.VISIBLE else View.GONE
-                if(playingProgress)bar.progress=(target.resume.toDouble()/duration*1000).toInt().coerceIn(0,1000)
+                if(playingProgress)bar.progress=(elapsed.toDouble()/duration*1000).toInt().coerceIn(0,1000)
             }
             episodes?.bind(value,target,seasons,history.version.value,targetPosition)
-            if(scroll!=null && !inlineSeries && !scrollRestored && value.detailsLoaded)scroll.post {scroll.scrollTo(0,scrollPosition);scrollRestored=true}
+            if(scroll!=null && !inlineSeries && !scrollRestored && (remote!=null || value.detailsLoaded))scroll.post {scroll.scrollTo(0,scrollPosition);scrollRestored=true}
         }
         startOnline={
-            val next=repository.videoCacheKey(query)
+            val next=remote?.key ?: repository.videoCacheKey(query)
             if(onlineJob?.isActive!=true || onlineStamp!=next) {
                 onlineJob?.cancel();onlineStamp=next
                 onlineJob=work.launch {
                     try {
-                        val input=repository.videoLookup(value);onlineInput=input
-                        if(input==null){onlineState=null;bind()}
-                        else online.observe(input).collect {state->
-                            if(screen===screens.lastOrNull()){onlineState=state;bind()}
+                        val metadata=if(remote!=null)online.observe(remote) else {
+                            val input=repository.videoLookup(value)
+                            onlineInput=input
+                            input?.let(online::observe)
                         }
+                        if(metadata==null){onlineState=null;bind()}
+                        else metadata.collect {state->if(current()){onlineState=state;bind()}}
                     }catch(cancelled:CancellationException){throw cancelled}
                     catch(_:Exception){onlineState=VideoMetadataState(VideoMetadataStatus.ERROR,message="Informazioni online non disponibili. Riprova riaprendo la scheda.");bind()}
                 }
             }
         }
-        screen.onHide={screen.load?.cancel();trailerPlayer?.dismiss();imageJob?.cancel();imageJob=null;backdropJob?.cancel();onlineJob?.cancel();onlineJob=null;episodes?.hide();credits.clear()}
-        screen.onShow={episodes?.show();bind();startOnline()}
-        screen.dispose={trailerPlayer?.dismiss();imageJob?.cancel();backdropJob?.cancel();onlineJob?.cancel();episodes?.close();credits.clear()}
+        screen.onHide={screen.load?.cancel();playback?.cancel();copyJob?.cancel();trailerPlayer?.dismiss();imageJob?.cancel();imageJob=null;backdropJob?.cancel();onlineJob?.cancel();onlineJob=null;episodes?.hide();credits.clear()}
+        screen.onShow={syncBackdrop();episodes?.show();bind();startOnline()}
+        screen.dispose={trailerPlayer?.dismiss();imageJob?.cancel();backdropJob?.cancel();onlineJob?.cancel();episodes?.close();serviceEpisodes?.close();credits.clear()}
         screen.save={out->
             scroll?.let {out.putInt("detail_scroll",it.scrollY)}
             explicitEpisode?.let {out.putString("detail_explicit_episode",it)}
@@ -1773,8 +1995,49 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
             out.putBoolean("detail_extra",extraArea.visibility==View.VISIBLE)
             (root.findFocus()?.tag as? String)?.let {out.putString("detail_focus",it)}
             episodes?.save()?.let {out.putBundle("video_inline_episodes",it)}
+            editions?.save(out)
+            serviceEpisodes?.save(out)
         }
         screen.refresh=refresh@ {
+            if(remote!=null && selected!=null) {
+                if(!current() || !services.active(selected))return@refresh
+                value=value.copy(saved=OnlineFavorites.contains(activity,remote))
+                bind()
+                startOnline()
+                serviceEpisodes?.bind(remote,selected)
+                if(editions?.personal.isNullOrEmpty() && repository.videoSources.value.isNotEmpty() && copyJob?.isActive!=true) {
+                    copyJob=work.launch {
+                        val found=try {repository.libraryCopy(remote)}
+                            catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){null}
+                        if(current() && found!=null && found.video.source in repository.videoSources.value) {
+                            editions=selection.copy(personal=listOf(found.video))
+                            screen.selection=editions
+                            bind()
+                        }
+                    }
+                }
+                screen.load?.cancel()
+                screen.load=work.launch {
+                    point=if(selected==OnlineSource.RAKUTEN)try {
+                        val id=remote.nativeIds[selected]
+                        val store=RakutenProgress.get(activity)
+                        when {
+                            id==null -> null
+                            item.isSeries -> store.latest(id)
+                            else -> store.read(id)
+                        }
+                    } catch(cancelled:CancellationException){throw cancelled}catch(_:Exception){null} else null
+                    if(!current())return@launch
+                    target=value.copy(position=point?.positionMs ?: 0L,watchedDuration=point?.durationMs ?: 0L,
+                        season=point?.seasonNumber,episode=point?.episodeNumber)
+                    bind()
+                    if(playWhenReady) {
+                        playWhenReady=false
+                        if(!item.isSeries || point!=null)playback?.play(false,point)
+                    }
+                }
+                return@refresh
+            }
             val catalogStamp=repository.videoCacheKey(query)
             val nextStamp=listOf(catalogStamp,repository.videoFavoritesVersion.value,history.version.value)
             if(stamp==nextStamp){bind();return@refresh}
@@ -1795,6 +2058,10 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
                     // editions and the next episode may arrive after the primary action.
                     val editions=if(current.versionKey==item.versionKey)maxOf(item.versions,current.versions) else current.versions
                     value=current.copy(versions=editions);target=selected;targetReady=true
+                    if(playWhenReady && !selected.isSeries) {
+                        playWhenReady=false
+                        play(selected,false)
+                    }
                     val cachedSeasons=seasons.takeIf {catalogStamp==seasonStamp}
                     if(episodes!=null)seasons=null
                     content.visibility=View.VISIBLE;message("");bind()
@@ -1836,8 +2103,8 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private fun metadata(item:VideoItem,extra:TmdbMetadata?=null)=listOfNotNull(
         if(!item.isSeries && (item.season ?: 0)>0 && (item.episode ?: 0)>0)"Stagione ${item.season} · Episodio ${item.episode}" else null,
         item.seriesTitle.takeIf {!item.isSeries && it.isNotBlank() && !item.title.contains(it,ignoreCase=true)},
-        (if(item.isSeries)extra?.year else item.year ?: extra?.year?.takeIf {item.kind==VodKind.MOVIE})?.toString(),
-        if(item.isSeries)"${item.episodes} ${if(item.episodes==1)"episodio" else "episodi"}" else null,
+        (item.year ?: extra?.year?.takeIf {item.isSeries || item.kind==VodKind.MOVIE})?.toString(),
+        if(item.isSeries && item.episodes>0)"${item.episodes} ${if(item.episodes==1)"episodio" else "episodi"}" else null,
         ((item.duration/60_000).takeIf {it>0 && !item.isSeries}
             ?: extra?.runtimeMinutes?.takeIf {it>0 && !item.isSeries && item.kind==VodKind.MOVIE}?.toLong())?.let {
             when {it<60L->"$it min";it%60L==0L->"${it/60} h";else->"${it/60} h ${it%60} min"}
@@ -1969,6 +2236,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     }
 
     private fun resetProfile() {
+        catalog.clear()
         menus.close()
         searchJob?.cancel()
         search.visibility=View.GONE
@@ -1982,6 +2250,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
         base=VideoQuery(details=false)
         backdrop?.artwork(null,true)
         home(reset=true)
+        showUnified()
         gridMemory.clear()
     }
 
@@ -2112,6 +2381,7 @@ internal class VideoCatalogPanel(private val activity:ComponentActivity,private 
     private fun videoGroupLabel(query:VideoQuery):String =
         categories.firstOrNull {it.name==query.group && it.aliases==query.groupAliases}?.label ?: query.group.orEmpty()
     fun save(out:Bundle) {
+        out.putBoolean("video_personal_home",screens.lastOrNull()?.kind=="home")
         out.putString("video_profile",profiles.active.value.id)
         writeQuery(out,base);out.putBoolean("video_filters",filtersOpen)
         out.putBundle("video_grid_memory",Bundle().apply {gridMemory.forEach {(key,value)->putBundle(key,value)}})

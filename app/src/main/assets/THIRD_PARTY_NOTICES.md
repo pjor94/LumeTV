@@ -2,9 +2,15 @@
 
 ## TMDB · Informazioni VOD
 
-Le schede online dei video usano dati e immagini di [The Movie Database](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
+Le schede delle liste personali possono usare dati e immagini di [The Movie Database](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Il logo TMDB proviene dal file ufficiale indicato in [docs/tmdb.md](https://github.com/pjor94/LumeTV/blob/main/docs/tmdb.md). La variante bianca nell’app mantiene le forme originali e segue le [condizioni di attribuzione](https://developer.themoviedb.org/docs/faq). Dati e immagini sono soggetti ai rispettivi diritti e alle condizioni TMDB; non sono distribuiti come parte del codice GPL dell’app.
+
+## Cataloghi video e player
+
+Il 30 dicembre 2026 Lume TV ha adattato in Kotlin per Android e Media3 la logica di catalogo, ricerca, accesso e selezione dei flussi di **WorldLiveTV 2.0.0~beta16** del **WLTV Group**. Riferimento per i moduli Pluto TV, Rakuten TV, La7Play, RaiPlay e Mediaset Infinity è il [pacchetto sorgente dell’add-on](https://worldlivetv.github.io/repo_dev/plugin.video.wltv/plugin.video.wltv-2.0.0~beta16.zip) distribuito con licenza **GPL-3.0-or-later**. SHA-256 `b916b5c3df31715c42ea80fca68a9bdf748521aad459ea23a862d31b7fa7535a`.
+
+Lume è un progetto indipendente. I servizi forniscono cataloghi, immagini, riproduzione ed eventuali licenze alle proprie condizioni. Marchi e contenuti appartengono ai rispettivi titolari.
 
 ## WorldLiveTV / WLTV Group
 

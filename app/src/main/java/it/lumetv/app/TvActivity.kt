@@ -172,7 +172,15 @@ class TvActivity : ComponentActivity() {
     private var initialPlaybackCancelled = false
     private var launchMessage: String? = null
     private var integrationDialog: android.app.AlertDialog? = null
-    private val catalogDialogs = mutableSetOf<android.app.AlertDialog>()
+    private val catalogDialogs = mutableSetOf<android.app.Dialog>()
+    internal fun trackVideoDialog(dialog: androidx.activity.ComponentDialog) {
+        if (!catalogDialogs.add(dialog)) return
+        dialog.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                catalogDialogs.remove(dialog)
+            }
+        })
+    }
     private var guideJob: Job? = null
     private var openingLiveGuide = false
     private var requestedGuideRefresh = false
@@ -385,8 +393,7 @@ class TvActivity : ComponentActivity() {
             status.text=state?.let {"Classifico ${it.name}… ${it.processed} / ${it.total} voci"} ?: "Carico i tuoi canali…"
             empty.text=status.text;empty.visibility=if(state!=null)View.VISIBLE else View.GONE
         }}}
-        lifecycleScope.launch {repository.personal.videoSources.collect {sources->
-            val available=sources.isNotEmpty()
+        lifecycleScope.launch {repository.personal.videoDestination(this@TvActivity).collect {available->
             if(videoAvailable!=available) {
                 val returnToChannels=showingVideo && !available
                 videoAvailable=available
@@ -677,6 +684,12 @@ class TvActivity : ComponentActivity() {
         else if (catalogLoaded && showingCatalog) focusFirstChannel()
     }
 
+    override fun onPause() {
+        if (::tvPlayer.isInitialized && tvPlayer.snapshot.channel?.isRakuten == true && tvPlayer.snapshot.wantsToPlay)
+            tvPlayer.pauseForCatalog()
+        super.onPause()
+    }
+
     override fun onStop() {
         playbackOptions.hide()
         channelManagement.cancelPendingMove()
@@ -769,6 +782,12 @@ class TvActivity : ComponentActivity() {
         catalogDialogs.toList().forEach { it.dismiss() }
         if (playlists.isShowing) playlists.hide()
         when (request) {
+            is LaunchRequest.RakutenResume -> lifecycleScope.launch {
+                val channel = it.lumetv.app.data.RakutenWatchNext.resolve(applicationContext, request.token)
+                if (generation != launchGeneration) return@launch
+                if (channel != null) selectVideo(channel, false)
+                else showRequestedCatalog("Tutti", "Ripresa non disponibile per questo profilo")
+            }
             is LaunchRequest.ChannelId -> lifecycleScope.launch {
                 val channel = repository.find(request.id)
                 if(generation!=launchGeneration)return@launch
@@ -1345,6 +1364,7 @@ class TvActivity : ComponentActivity() {
     private fun chooseOption(option: TvOption) {
         when (option) {
             TvOption.PLAYLISTS -> { playlists.bindPlayback(tvPlayer.snapshot.channel != null); playlists.show() }
+            TvOption.SERVICES -> it.lumetv.app.ui.OnlineServices.show(this,tvPlayer::pauseForCatalog)
             TvOption.METADATA -> it.lumetv.app.ui.VideoMetadataPanel(this,repository.personal,lifecycleScope,false).show()
             TvOption.STORAGE -> it.lumetv.app.ui.VideoStoragePanel(this,repository.personal,lifecycleScope,false).show()
             TvOption.CHANNELS -> channelManagement.show()
@@ -2092,7 +2112,7 @@ class TvActivity : ComponentActivity() {
 
     private fun toggleVideoFavorite(channel:Channel){repository.toggleFavorite(channel);updateCatalog(false)}
     private fun openVideoLibrary(){
-        if(repository.personal.videoSources.value.isEmpty())return
+        if(!repository.personal.hasVideoDestination(this))return
         val fromOptions=showingOptions;dismissOptions();launchMessage=null
         if(fromOptions){updateCatalog(restoreFocus=false);tabs.findViewWithTag<View>("Video")?.requestFocus()}
         initialPlaybackCancelled=true;launchGeneration++;launchQueue.consume(true)
@@ -2265,7 +2285,11 @@ class TvActivity : ComponentActivity() {
         if (channel == null) {
             if (activeSessionSeen) {
                 activeSessionSeen = false
-                if (showingOptions) { updatePreview(); focusOptions() } else showCatalog()
+                if (showingOptions) { updatePreview(); focusOptions() } else {
+                    val online = current?.isOnlineVod == true
+                    showCatalog()
+                    if (online) catalogPanels.resume()
+                }
             }
             else if (::previewColumn.isInitialized) updatePreview()
             return
@@ -2383,7 +2407,7 @@ class TvActivity : ComponentActivity() {
             showCatalog()
             if(videoError && !catalogPanels.resume())openVideoLibrary()
         })
-        if(videoError)buttons.addView(TvStyle.button(this,"Altre versioni",action=::otherVideoVersion),
+        if(videoError && current?.isPersonal==true)buttons.addView(TvStyle.button(this,"Altre versioni",action=::otherVideoVersion),
             LinearLayout.LayoutParams(-2,-2).apply {leftMargin=dp(10)})
         current?.takeIf { item-> !item.isRadio && !item.isVod && tvPlayer.snapshot.mode==it.lumetv.core.PlaybackMode.LIVE }?.let { live->
             buttons.addView(TvStyle.button(this,"Altre versioni"){liveTools.variants(live)},
@@ -2680,6 +2704,8 @@ class TvActivity : ComponentActivity() {
             throw it.lumetv.app.companion.CompanionFailure(409,"physical_approval_required")
         val dialogs=(catalogDialogs.toList()+listOfNotNull(reminderDialog,exitDialog,integrationDialog,updates.inputDialog)).filter {it.isShowing}
         val dialog=dialogs.lastOrNull {it.window?.decorView?.hasWindowFocus()==true} ?: dialogs.lastOrNull()
+        if (((dialog?.window?.attributes?.flags ?: 0) and android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0 &&
+            key != "back") throw it.lumetv.app.companion.CompanionFailure(409,"physical_approval_required")
         if(key=="home" || key=="options") {
             if(dialog!=null)throw it.lumetv.app.companion.CompanionFailure(409,"close_tv_dialog")
             if(backup.isBusy)throw it.lumetv.app.companion.CompanionFailure(503,"tv_busy")

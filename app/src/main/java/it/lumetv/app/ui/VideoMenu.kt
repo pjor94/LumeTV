@@ -54,12 +54,13 @@ internal class VideoMenu(private val activity:ComponentActivity,private val mobi
     }
 
     /** Long year lists are partitioned by decade. No keyboard is opened for a finite set. */
-    fun choices(title:String,options:List<String>,selected:Int=-1,description:String="",pick:(Int)->Unit) {
+    fun choices(title:String,options:List<String>,selected:Int=-1,description:String="",
+                selectedLabel:String="Selezionato",pick:(Int)->Unit) {
         val sheet=Sheet(title)
         if(description.isNotBlank())sheet.note(description)
         var focus:View?=null
         options.forEachIndexed {index,label->
-            val row=sheet.row(label,if(index==selected)"Selezionato" else "") {
+            val row=sheet.row(label,if(index==selected)selectedLabel else "") {
                 sheet.dialog.dismiss();pick(index)
             }
             row.minimumHeight=activity.dp(if(mobile)54 else 48)

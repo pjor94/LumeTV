@@ -85,6 +85,7 @@ internal class TmdbClient(private val token:String,
         if(now()<retryAt)throw TmdbException(429,retryAt)
         val url=requireNotNull(base.resolve(route)).newBuilder().addQueryParameter("language",language)
             .apply {params.forEach {(key,value)->addQueryParameter(key,value)}}.build()
+        require(url.scheme==base.scheme && url.host==base.host && url.port==base.port && url.encodedPath.startsWith(base.encodedPath))
         val request=Request.Builder().url(url).header("Authorization","Bearer $token")
             .header("Accept","application/json").header("User-Agent","LumeTV metadata").build()
         response(request) {response->

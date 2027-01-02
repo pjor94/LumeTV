@@ -22,8 +22,8 @@ android {
         applicationId = "it.lumetv.app"
         minSdk = 23
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.17.0"
+        versionCode = 45
+        versionName = "0.18.0-beta.6"
         testInstrumentationRunner = "it.lumetv.app.home.HomeInspection"
         buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", "\"" + tmdbToken.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }
@@ -47,6 +47,8 @@ android {
     packaging { resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1") }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // The shared full-page title view uses the same vector icons in Robolectric and on device.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("lume.live", providers.gradleProperty("liveSources").orElse("false").get())
             it.systemProperty("lume.liveReport", layout.buildDirectory.file("reports/live-resolvers.json").get().asFile.absolutePath)

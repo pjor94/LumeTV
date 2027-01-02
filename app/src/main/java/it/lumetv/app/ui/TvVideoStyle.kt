@@ -92,7 +92,7 @@ internal class TvVideoBackdrop(context: Context) : View(context) {
     private var image: Bitmap? = null
     private var previous: Bitmap? = null
     private var blend = 1f
-    private var homeVisibility = 1f
+    private var artworkOpacity = 1f
     private var transition: ValueAnimator? = null
     private val background = TvStyle.background
 
@@ -109,7 +109,7 @@ internal class TvVideoBackdrop(context: Context) : View(context) {
         image = null
         previous = null
         blend = 1f
-        homeVisibility = 1f
+        artworkOpacity = 1f
         visibility = if (next == null) GONE else VISIBLE
         updateScrims()
         invalidate()
@@ -140,8 +140,17 @@ internal class TvVideoBackdrop(context: Context) : View(context) {
     }
 
     fun homeVisibility(fraction: Float) {
-        if (page == Page.HOME && homeVisibility != fraction) {
-            homeVisibility = fraction
+        if (page == Page.HOME) updateOpacity(fraction)
+    }
+
+    fun filmScroll(fraction: Float) {
+        // Keep the cast and recommendations legible against light artwork.
+        if (page == Page.FILM) updateOpacity(1f - .86f * fraction)
+    }
+
+    private fun updateOpacity(fraction: Float) {
+        if (artworkOpacity != fraction) {
+            artworkOpacity = fraction
             invalidate()
         }
     }
@@ -171,12 +180,12 @@ internal class TvVideoBackdrop(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(background)
-        if (homeVisibility == 0f || image == null && previous == null) return
+        if (artworkOpacity == 0f || image == null && previous == null) return
         val w = width.toFloat()
         val h = height.toFloat()
         val bottom = artworkBottom()
-        previous?.let { drawArtwork(canvas, it, w, h, bottom, homeVisibility * (1f - blend)) }
-        image?.let { drawArtwork(canvas, it, w, h, bottom, homeVisibility * blend) }
+        previous?.let { drawArtwork(canvas, it, w, h, bottom, artworkOpacity * (1f - blend)) }
+        image?.let { drawArtwork(canvas, it, w, h, bottom, artworkOpacity * blend) }
         canvas.drawRect(0f, 0f, w, bottom, horizontal)
         canvas.drawRect(0f, 0f, w, bottom, vertical)
         canvas.drawRect(0f, 0f, w, bottom, top)

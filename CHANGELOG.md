@@ -1,6 +1,44 @@
 # Changelog
 
-## In sviluppo
+## 0.18.0-beta.6 · Film e serie in un unico catalogo — 2027-01-02
+
+Apri **Video** su smartphone, Android TV o Google TV per cercare un film o una serie nelle tue liste e nei servizi attivi. Puoi iniziare anche senza una lista personale. Questa anteprima raccoglie le novità dalla stabile **0.17.0**.
+
+### Dove guardare
+
+- Nei profili adulti trovi già attivi **Pluto TV**, **La7Play**, **Nexo TV** e la selezione gratuita di **Rakuten TV**. In **Servizi** puoi disattivarli, accedere a **RaiPlay** o collegare **Mediaset Infinity** tramite codice. Infinity+ è escluso.
+- Con **Fonti** scegli dove cercare. Esplora **Film**, **Serie**, **Documentari** e **Aggiunti di recente**. Per i filtri avanzati delle liste personali scegli **Altro → Le mie liste**.
+- Quando Lume riconosce lo stesso titolo in più fonti, le riunisce in una scheda. Scegli **Fonti** sulla TV o **Cambia fonte** sul telefono per decidere dove guardarlo. Puoi avviare un film o scegliere una puntata da **Stagioni ed episodi** direttamente nel lettore di Lume.
+- Con **Fonti → Nexo TV** trovi anche i documentari e i **Nuovi Arrivi** del servizio. La ricerca nel catalogo Nexo avviene sul dispositivo. Lume riproduce il flusso ricevuto, inclusi eventuali spot inseriti dal servizio.
+
+### Preferiti, ripresa e qualità
+
+- **Preferiti** riunisce i titoli salvati nel profilo. Se è necessario accedere di nuovo a RaiPlay o Mediaset Infinity, Lume lo segnala quando apri un preferito senza altre fonti disponibili.
+- **Continua a guardare** riprende i video delle liste personali e di Rakuten TV. Puoi ricominciare una puntata o cancellare le posizioni Rakuten del profilo da **Servizi → Rakuten TV**. Sulle TV compatibili puoi attivare **Guarda successivo** per mostrarle nella Home, visibile a chi usa la TV.
+- Per i titoli gratuiti di Rakuten TV, Lume usa Widevine e richiede una qualità fino al Full HD. **Automatica** può salire di risoluzione più rapidamente. In **Qualità video** puoi controllare la risoluzione in uso, sceglierla manualmente o attivare **Risparmio dati**.
+- Le informazioni facoltative di TMDB arricchiscono anche le schede dei servizi con trama, cast e trailer. Seleziona un attore per trovare altri titoli disponibili. Se il trailer non parte, puoi aprire il collegamento ufficiale su YouTube o Vimeo, quando disponibile. Migliorato anche il caricamento delle locandine.
+
+### Condivisione e aggiornamento
+
+In **Informazioni** puoi condividere Lume TV o aprire il progetto su GitHub. Sulla TV trovi due codici QR per continuare dal telefono.
+
+Installa l’APK sopra la versione ufficiale per conservare i dati. I servizi online sono esclusi dai profili bambini. Le sessioni RaiPlay e Mediaset restano in memoria e terminano al cambio di profilo, alla scadenza o alla chiusura del processo.
+
+**Limiti della beta.** La visione dipende dai diritti del titolo, dal territorio, dall’account e dal dispositivo. Rakuten TV può rifiutare la licenza anche se il titolo compare nel catalogo. Per Nexo TV e gli altri servizi diversi da Rakuten TV la posizione di visione non viene salvata. Questa beta non include **Rivedi la TV**.
+
+## 0.18.0-beta.5 · Catalogo e lettore nativo — 2026-12-31
+
+Apri **Video** anche senza una playlist personale. Se hai già film e serie nelle tue liste, scegli **Video → Online** per cercarli insieme ai titoli dei servizi attivi.
+
+- Su TV e smartphone **Pluto TV**, **La7Play** e la selezione gratuita di **Rakuten TV** sono attivi per impostazione predefinita. Per **Rakuten TV** il catalogo è consultabile, ma nelle prove su Android TV e smartphone il servizio ha rifiutato la licenza per film ed episodi in modalità ospite (HTTP 403). La visione di questi titoli rimane bloccata.
+- In **Servizi** puoi accedere a **RaiPlay** con email e password o collegare **Mediaset Infinity** confermando il codice su un altro dispositivo. Scegli il profilo Mediaset se richiesto. Le sessioni restano in memoria e terminano al cambio di profilo Lume, alla scadenza o alla chiusura del processo. Infinity+ è escluso.
+- Con **Film**, **Serie**, **Fonti** e **Cerca** puoi esplorare i cataloghi. Le ricerche possono essere inviate ai servizi attivi. I preferiti online sono separati per profilo adulto su questo dispositivo. I servizi online sono esclusi dai profili bambini.
+- Scegli **Guarda** per un film oppure **Episodi** per una serie. Lume richiede il flusso al servizio e apre il lettore nativo, senza WebView né passaggi ad altre app. Se il titolo è presente in una lista personale puoi verificare anche la tua copia. La cronologia di visione delle liste personali resta separata.
+- La visione dipende dai diritti del singolo titolo, dalla disponibilità geografica, dall’account e dal supporto DRM del dispositivo. Lume distingue un problema di configurazione di Widevine dal rifiuto della licenza. Il player invia una sola intestazione User-Agent per la licenza e interrompe i tentativi automatici in caso di rifiuto o di richieste troppo frequenti.
+
+Questa beta non include **Rivedi la TV**. Per aggiornare dalla versione 0.17.0 installa l’APK sopra l’app esistente.
+
+### Condivisione e progetto
 
 - In **Informazioni** su smartphone, **Condividi Lume TV** apre il menu di condivisione di Android con il link al sito ufficiale. **Lascia una stella su GitHub** apre la pagina del progetto.
 - Su Android TV e Google TV gli stessi comandi mostrano due QR distinti per aprire il download o il progetto dal telefono. I codici contengono solo indirizzi pubblici e non consentono di abbinare il telecomando.

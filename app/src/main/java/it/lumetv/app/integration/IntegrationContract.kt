@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.net.URI
 
 sealed interface LaunchRequest {
+    data class RakutenResume(val token: String) : LaunchRequest
     data class ChannelId(val id: String) : LaunchRequest
     data object Last : LaunchRequest
     data object Catalog : LaunchRequest
@@ -23,6 +24,7 @@ sealed interface LaunchRequest {
             if (value == null || value.length > 128 || uri.scheme != "lumetv" || uri.rawUserInfo != null ||
                 uri.port != -1 || uri.rawQuery != null || uri.rawFragment != null) Invalid
             else if (uri.host == "channel" && Regex("/[a-f0-9]{24}").matches(uri.rawPath.orEmpty())) ChannelId(uri.rawPath.drop(1))
+            else if (uri.host == "rakuten" && Regex("/[a-f0-9]{32}").matches(uri.rawPath.orEmpty())) RakutenResume(uri.rawPath.drop(1))
             else if (uri.rawPath.orEmpty().isNotEmpty()) Invalid
             else when (uri.host) {
                 "last" -> Last; "catalog" -> Catalog; "favorites" -> Favorites; "guide" -> Guide; "discover" -> Discover

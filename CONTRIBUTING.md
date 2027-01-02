@@ -39,9 +39,53 @@ python3 -m unittest discover -s tools -p 'test_*.py'
 
 I test ordinari non contattano le emittenti. I file in `test-fixtures/` sono campioni fissi. Il catalogo in `app/src/main/assets/` viene aggiornato separatamente.
 
+### Nexo TV e HLS
+
+Per verificare l’integrazione con risposte simulate esegui `./gradlew :app:testDebugUnitTest --tests '*NexoVodTest' --tests '*OnlineCatalogTest' --tests '*OnlineArtworkTest' --tests '*OnlineServicesTest'`. La ricerca avviene sull’indice locale. La sezione **Aggiunti di recente** usa la raccolta **Nuovi Arrivi** di Nexo TV.
+
+Su TV e smartphone usa un profilo adulto senza account collegati. Scegli **Video → Fonti → Nexo TV**, cerca un film e salva la scheda nei preferiti. Prova il film e una puntata da **Stagioni ed episodi**. Controlla il primo fotogramma, l’audio, la pausa e lo spostamento nel video. Alla riapertura di Lume verifica che il preferito sia visibile e che i video di Nexo TV non compaiano in **Continua a guardare**.
+
+Media3 riproduce il flusso HLS fornito dal servizio per la sessione ospite, inclusi eventuali spot inseriti dal server. L’integrazione non usa SDK pubblicitari e non invia telemetria di visione. Nelle segnalazioni ometti gli indirizzi dei flussi e i dati di sessione.
+
+### Rakuten TV e Widevine
+
+Per verificare richieste, errori e qualità senza contattare Rakuten esegui `./gradlew :app:testDebugUnitTest --tests '*Rakuten*' --tests '*OnlineDrmTest' --tests '*PlaybackOptionsTest'`. Il catalogo pubblico usa il profilo Web. Le dirette restano invariate.
+
+Per film ed episodi gratuiti, su TV e telefono il primo POST a `/v3/avod/streamings` usa `device_identifier=andtv` e `player=andtv:DASH-CENC:WVM`. Solo se questo POST restituisce HTTP 400, Lume riprova una volta con `device_identifier=android` e `player=android:DASH-CENC:WVM`. HTTP 403 e 426 interrompono la riproduzione senza cambio di profilo. Lume richiede MPEG-DASH con Widevine nativo e sottotitoli VTT. Android negozia il livello di sicurezza. `RakutenProfile` usa versione e pacchetto della build e permette di omettere il pacchetto o aggiungere l’URL dello store.
+
+La richiesta segue la risoluzione dello schermo fino a Full HD. Con **Automatica**, Media3 può passare prima a una risoluzione superiore se la rete lo consente. Verifica in **Audio e opzioni → Qualità video** la risoluzione in riproduzione, la scelta manuale e **Risparmio dati**. HD e Full HD dipendono anche dal flusso offerto e dal dispositivo.
+
+Prova un film e un episodio in modalità ospite. Nelle build debug confronta in `LumePlayer` la qualità richiesta (`rakuten_request`), il limite del flusso scelto (`rakuten_offer`) e la risoluzione misurata (`rakuten_size`). Controlla l’eventuale secondo tentativo (`rakuten_offer_retry`), le chiavi (`drm_keys_loaded`), il primo fotogramma (`first_frame`) e l’avanzamento di audio e video. Nelle segnalazioni includi solo questi eventi e i codici di errore, senza URL, cookie o dati delle licenze.
+
 ### Collaudi con liste di prova
 
 Per i collaudi sugli emulatori prepara anche l’APK di test con `./gradlew :app:assembleDebugAndroidTest`. Usa emulatori temporanei privi di dati personali. I test possono sostituire le liste e modificare le preferenze.
+
+Per controllare la ripresa locale di Rakuten TV, installa le APK debug e AndroidTest su un emulatore temporaneo API 29 o successiva. Usa un profilo adulto senza account collegati e con **Guarda successivo** disattivato. In una cartella vuota crea un filmato sintetico DASH di 45 secondi e avvia il server locale.
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -t 45 -c:v libx264 -g 48 -f dash test.mpd
+python3 -m http.server 8792 --bind 127.0.0.1
+```
+
+In un altro terminale imposta `SERIAL` e scegli `MODE=tv` o `MODE=phone`. Esegui le due fasi in processi distinti.
+
+```sh
+for phase in save reopen
+do
+  adb -s "$SERIAL" shell am instrument -w -e operation rakuten-player -e mode "$MODE" -e phase "$phase" -e fixtureRoot http://10.0.2.2:8792 it.lumetv.app.test/it.lumetv.app.home.HomeInspection
+done
+```
+
+Controlla che i PID differiscano e che `savedMs` coincida nei due risultati. La seconda fase verifica che un errore simulato conservi la posizione, che **Riprendi** la riutilizzi e che **Ricomincia** riparta dall’inizio. Questo campione in chiaro verifica la ripresa locale. Per verificare la licenza servono prove separate con il servizio reale.
+
+Per provare anche il dialogo tra una pagina JavaScript e il player nativo, copia `test-fixtures/rakuten-player.html` nella stessa cartella di `test.mpd`. Con il server ancora attivo esegui la fase dedicata.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -e operation rakuten-player -e mode "$MODE" -e phase bridge -e fixtureRoot http://10.0.2.2:8792 it.lumetv.app.test/it.lumetv.app.home.HomeInspection
+```
+
+Il test usa un protocollo di prova di Lume confinato all’APK AndroidTest. La pagina propone una sorgente esterna che il test deve rifiutare, poi il file DASH locale con partenza a 4 secondi. Attende gli stati del lettore e comanda pausa e ripresa. Controlla la sequenza `source rejected, load, play, pause, play, done` e l’avanzamento da `firstPositionMs` a `positionMs`. Questo controllo non usa il portale di Rakuten o il DRM.
 
 Per le prestazioni di Video, `python3 tools/smoke_video_performance.py --adb /percorso/adb --phone emulator-5574 --tv emulator-5576 --output analysis/video-optimization/performance` compila le misure su 10.000, 50.000, 100.000 e 500.000 voci sintetiche. Richiede le APK Debug/AndroidTest già compilate e due emulatori temporanei `-read-only -no-snapshot`; rifiuta dispositivi fisici e sostituisce le liste solo nei simulatori. `--entries 10000 100000` limita i campioni. Separa importazione, primo indice, conteggio/pagina, ricerca e navigazione reale; confronta la precedente query Film sullo stesso database e verifica identici primi 50 ID e totale. Registra dieci cicli raccolta/scheda/ritorno, cache limitata e tempi dei frame. Non avvia alcuno stream. I tempi dei simulatori non sono una misura delle prestazioni di uno smartphone fisico; non sovrapporre collaudi sullo stesso emulatore.
 

@@ -21,6 +21,8 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
     private val service:TmdbService=TmdbClient(BuildConfig.TMDB_READ_ACCESS_TOKEN),
     private val store:VideoMetadataStore=VideoMetadataStore(context),private val now:()->Long=System::currentTimeMillis) {
     private val prefs=context.applicationContext.getSharedPreferences("video-metadata",Context.MODE_PRIVATE)
+    private val profiles by lazy { VideoProfiles.get(context.applicationContext) }
+    private val services by lazy { OnlineSettings.get(context.applicationContext) }
     private val work=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val generation=AtomicLong()
     private val portraits=TmdbPortraits()
@@ -135,26 +137,68 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
     fun observe(input:VideoLookup):Flow<VideoMetadataState> = updates.transformLatest {
         if(!enabled){emit(VideoMetadataState(VideoMetadataStatus.DISABLED));return@transformLatest}
         val epoch=generation.get()
-        val match=store.match(input)
-        if(match?.excluded==true){emit(VideoMetadataState(VideoMetadataStatus.EXCLUDED));return@transformLatest}
+        resolve(input, store.match(input), online = false) { valid(input,epoch) }
+    }.flowOn(Dispatchers.IO)
+
+    private fun onlineChanges() = combine(updates, profiles.active, services.enabled) { _, _, _ -> Unit }
+
+    private fun allowed(title: OnlineTitle, visit: Long, epoch: Long) =
+        enabled && generation.get() == epoch && profiles.selection == visit && !profiles.active.value.kids &&
+            title.sources.isNotEmpty() && title.sources.all(services::active)
+
+    fun observe(title: OnlineTitle): Flow<VideoMetadataState> {
+        val visit = profiles.selection
+        return onlineChanges().transformLatest {
+            val epoch = generation.get()
+            if (!allowed(title, visit, epoch)) {
+                emit(VideoMetadataState(VideoMetadataStatus.DISABLED))
+                return@transformLatest
+            }
+            val lookup = OnlineMetadataLookup.from(title)
+            if (lookup == null) {
+                emit(VideoMetadataState(VideoMetadataStatus.UNAVAILABLE))
+                return@transformLatest
+            }
+            val preferences = profiles.prefs
+            val choice = lookup.choice(preferences)
+            val match = lookup.match(store, choice)
+            if (!allowed(title, visit, epoch)) return@transformLatest
+            // A merged title may have two different explicit matches. Never silently pick one.
+            if (match?.manual == true && match.id == null && !match.excluded) {
+                emit(VideoMetadataState(VideoMetadataStatus.AMBIGUOUS))
+                return@transformLatest
+            }
+            resolve(lookup.cacheKey(choice), match, online = true) {
+                allowed(title, visit, epoch) && lookup.choice(preferences) == choice
+            }
+        }.flowOn(Dispatchers.IO)
+    }
+
+    private suspend fun FlowCollector<VideoMetadataState>.resolve(input: VideoLookup, match: VideoStoredMatch?,
+                                                                 online: Boolean, current: () -> Boolean) {
+        val job = currentCoroutineContext().job
+        fun valid() = job.isActive && current()
+        if(match?.excluded==true){emit(VideoMetadataState(VideoMetadataStatus.EXCLUDED));return}
         val cached=match?.id?.let {store.details(input.query.type,it)}
         val candidates=match?.candidates.orEmpty()
-        if(!configured){emit(VideoMetadataState(VideoMetadataStatus.UNAVAILABLE,cached?.value,candidates));return@transformLatest}
+        if (online && !valid()) return
+        if(!configured){emit(VideoMetadataState(VideoMetadataStatus.UNAVAILABLE,cached?.value,candidates));return}
         val fresh=if(match?.id!=null)cached!=null && cached.expires>now() && cached.value.trailersLoaded && cached.value.discoveryLoaded else match!=null && match.expires>now()
-        if(fresh){emit(state(match?.id,candidates,cached?.value));return@transformLatest}
-        val failure=failures[input.query.fingerprint]?.takeIf {it.first>now()}
-        if(failure!=null){emit(VideoMetadataState(VideoMetadataStatus.ERROR,cached?.value,candidates,failure.second));return@transformLatest}
+        if(fresh){emit(state(match?.id,candidates,cached?.value));return}
+        val failureKey = if (online) input.key else input.query.fingerprint
+        val failure=failures[failureKey]?.takeIf {it.first>now()}
+        if(failure!=null){emit(VideoMetadataState(VideoMetadataStatus.ERROR,cached?.value,candidates,failure.second));return}
         emit(VideoMetadataState(VideoMetadataStatus.LOADING,cached?.value,candidates))
         try {
-            val result=shared(input.query,match?.id ?: input.query.tmdbId)
-            if(!valid(input,epoch))return@transformLatest
-            val selected=VideoStoredMatch(result.id,result.candidates,match?.manual==true,false,
+            val result=shared(input.query,match?.id ?: input.query.tmdbId,strictYear = online)
+            if(!valid())return
+            val selected=VideoStoredMatch(result.id,result.candidates,!online && match?.manual==true,false,
                 if(result.id!=null)Long.MAX_VALUE else now()+VideoMetadataStore.DAY)
-            store.save(input,selected,result.details.takeIf {result.downloaded},now()){valid(input,epoch)}
-            if(valid(input,epoch)){touch(input,result.details.takeIf {result.downloaded});emit(state(result.id,result.candidates,result.details))}
+            store.save(input,selected,result.details.takeIf {result.downloaded},now(),::valid)
+            if(valid()){touch(input,result.details.takeIf {result.downloaded});emit(state(result.id,result.candidates,result.details))}
         }catch(cancelled:CancellationException){throw cancelled}
         catch(error:Exception) {
-            if(!valid(input,epoch))return@transformLatest
+            if(!valid())return
             val status=(error as? TmdbException)?.status
             val message=when(status) {
                 401,403->"Le informazioni online non sono disponibili in questa versione."
@@ -162,20 +206,21 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
                 else->"Informazioni online non disponibili. Puoi continuare a guardare il video."
             }
             if(failures.size>=256)failures.clear()
-            failures[input.query.fingerprint]=(if(status==401 || status==403)Long.MAX_VALUE else maxOf(now()+60_000,(error as? TmdbException)?.retryAt ?: 0)) to message
+            failures[failureKey]=(if(status==401 || status==403)Long.MAX_VALUE else maxOf(now()+60_000,(error as? TmdbException)?.retryAt ?: 0)) to message
             emit(VideoMetadataState(VideoMetadataStatus.ERROR,cached?.value,candidates,message))
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     private fun state(id:Int?,candidates:List<VodTitleCandidate>,details:TmdbMetadata?)=VideoMetadataState(
         if(id!=null && details!=null)VideoMetadataStatus.READY else if(candidates.isNotEmpty())VideoMetadataStatus.AMBIGUOUS else VideoMetadataStatus.NOT_FOUND,details,candidates)
 
-    private suspend fun shared(query:VodLookupQuery,known:Int?):Result {
-        val key=query.fingerprint+":"+known
+    private suspend fun shared(query:VodLookupQuery,known:Int?,strictYear:Boolean):Result {
+        val key=query.fingerprint+":"+known+if (strictYear && known == null) ":online" else ""
         val flight=synchronized(gate) {
             (requests[key] ?: Flight(work.async(start=CoroutineStart.LAZY) {
                 val candidates=if(known!=null)emptyList() else VodTitleMatcher.ranked(query,service.search(query))
-                val id=known ?: (if(query.imdbId.isNotBlank())candidates.singleOrNull() else VodTitleMatcher.automatic(query,candidates))?.id
+                val id=known ?: (if(query.imdbId.isNotBlank())candidates.singleOrNull() else VodTitleMatcher.automatic(query,candidates))
+                    ?.takeIf { !strictYear || query.year == null || query.year == it.year }?.id
                 if(id==null)return@async Result(null,candidates,null)
                 val cached=store.details(query.type,id)
                 if(cached!=null && cached.expires>now() && cached.value.trailersLoaded && cached.value.discoveryLoaded)Result(id,candidates,cached.value)
@@ -206,11 +251,69 @@ internal class VideoMetadataRepository(context:Context,private val playlists:Per
         store.save(input,VideoStoredMatch(candidate?.id,listOfNotNull(candidate),true,candidate==null,Long.MAX_VALUE),null,now()){valid(input,epoch)}
         failures.remove(input.query.fingerprint);touch(input);_updates.update {it+1}
     }
+    /** Read corrections and exclusions even if the corresponding detail page was never downloaded. */
+    internal suspend fun storedMatch(input:VideoLookup):VideoStoredMatch?=withContext(Dispatchers.IO) {
+        if(playlists.validVideoLookup(input)) store.match(input) else null
+    }
     suspend fun cached(input:VideoLookup):TmdbMetadata?=withContext(Dispatchers.IO) {
         if(!enabled || !playlists.validVideoLookup(input))return@withContext null
         val match=store.match(input)?.takeUnless {it.excluded} ?: return@withContext null
         match.id?.let {store.details(input.query.type,it)?.value}
     }
+
+    suspend fun suggestions(title: OnlineTitle, text: String): List<VodTitleCandidate> {
+        val visit = profiles.selection
+        val epoch = generation.get()
+        val lookup = OnlineMetadataLookup.from(title) ?: return emptyList()
+        val query = if (text.isBlank()) lookup.query.copy(tmdbId = null) else
+            VodLookupQuery(OnlineMetadataLookup.safeTitle(text) ?: return emptyList(), title.type)
+        return onlineChanges().mapLatest {
+            if (!configured || !allowed(title, visit, epoch)) return@mapLatest emptyList()
+            delay(300)
+            if (!allowed(title, visit, epoch)) return@mapLatest emptyList()
+            val saved = if (text.isBlank()) lookup.match(store, lookup.choice(profiles.prefs))?.candidates else null
+            val candidates = saved?.takeIf { it.isNotEmpty() } ?: VodTitleMatcher.ranked(query, service.search(query))
+            if (allowed(title, visit, epoch)) candidates else emptyList()
+        }.flowOn(Dispatchers.IO).first()
+    }
+
+    /** A null candidate excludes the title. A later selection replaces the exclusion for each shown edition. */
+    suspend fun choose(title: OnlineTitle, candidate: VodTitleCandidate?) {
+        val visit = profiles.selection
+        val epoch = generation.get()
+        val lookup = requireNotNull(OnlineMetadataLookup.from(title))
+        require(candidate == null || candidate.id > 0 && candidate.type == title.type)
+        withContext(Dispatchers.IO) {
+            val job = currentCoroutineContext().job
+            synchronized(profiles) {
+                job.ensureActive()
+                check(allowed(title, visit, epoch))
+                lookup.choose(profiles.prefs, candidate?.id)
+            }
+            failures.remove(lookup.cacheKey(candidate?.id).key)
+            _updates.update { it + 1 }
+        }
+    }
+
+    private suspend fun <T> readOnline(title: OnlineTitle, read: (VideoStoredMatch?) -> T?): T? {
+        val visit = profiles.selection
+        val epoch = generation.get()
+        return withContext(Dispatchers.IO) {
+            if (!allowed(title, visit, epoch)) return@withContext null
+            val lookup = OnlineMetadataLookup.from(title) ?: return@withContext null
+            val preferences = profiles.prefs
+            val choice = lookup.choice(preferences)
+            val result = read(lookup.match(store, choice))
+            if (allowed(title, visit, epoch) && choice == lookup.choice(preferences)) result else null
+        }
+    }
+
+    internal suspend fun storedMatch(title: OnlineTitle): VideoStoredMatch? = readOnline(title) { it }
+
+    suspend fun cached(title: OnlineTitle): TmdbMetadata? = readOnline(title) { match ->
+        match?.id?.let { store.details(title.type, it)?.value }
+    }
+
     suspend fun applyStorageLimit()=withContext(Dispatchers.IO) {
         try {store.applyStorageLimit()} finally {
             clearedAt=catalogEpoch.incrementAndGet()

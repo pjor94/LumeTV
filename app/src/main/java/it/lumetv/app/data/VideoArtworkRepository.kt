@@ -2,7 +2,6 @@ package it.lumetv.app.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -128,7 +127,7 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
             val cached=memory.get(memoryKey)
             if(cached!=null){flight.bitmap.value=cached.bitmap;if(cached.until>System.currentTimeMillis())return}
             else {
-                val fromDisk=runCatching {if(file.exists() && file.length()<=LogoPolicy.MAX_BYTES)decodes.withPermit {VideoPerformance.measure("art_disk_decode"){decode(file.readBytes(),target)}} else null}.getOrNull()
+                val fromDisk=runCatching {if(file.exists() && file.length()<=LogoPolicy.MAX_BYTES)decodes.withPermit {VideoPerformance.measure("art_disk_decode"){decodeVideoArtwork(file.readBytes(),target)}} else null}.getOrNull()
                 if(fromDisk!=null && valid()) {
                     VideoPerformance.count("art_disk_hit")
                     val until=file.lastModified()+FRESH
@@ -141,7 +140,7 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
             currentCoroutineContext().ensureActive();if(!valid() || !art.valid())return
             try {
                 val bytes=transfer(diskKey,art,valid)
-                val bitmap=decodes.withPermit {VideoPerformance.measure("art_decode"){decode(bytes,target)}}
+                val bitmap=decodes.withPermit {VideoPerformance.measure("art_decode"){decodeVideoArtwork(bytes,target)}}
                 currentCoroutineContext().ensureActive();if(!valid() || !art.valid())return
                 Disk.write(file,bytes,VideoStorageProfile.effective(context).bytes) {valid() && art.valid()}
                 memory.put(memoryKey,Cached(bitmap,System.currentTimeMillis()+FRESH));flight.bitmap.value=bitmap
@@ -165,18 +164,6 @@ internal class VideoArtworkRepository(context:Context,private val repository:Per
             try {return transfer.task.await()}finally {synchronized(gate){
                 transfer.readers--;if(transfer.readers==0 && transfers[key]===transfer){transfers.remove(key);transfer.task.cancel()}
             }}
-        }
-        private fun decode(bytes:ByteArray,target:Int):Bitmap {
-            val bounds=BitmapFactory.Options().apply {inJustDecodeBounds=true}
-            BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-            require(bounds.outWidth in 1..8192 && bounds.outHeight in 1..8192 && bounds.outWidth.toLong()*bounds.outHeight<=24_000_000)
-            val options=BitmapFactory.Options().apply {inPreferredConfig=Bitmap.Config.ARGB_8888;inSampleSize=1
-                while(maxOf(bounds.outWidth,bounds.outHeight)/(inSampleSize*2)>=target)inSampleSize*=2}
-            val bitmap=requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size,options))
-            val longest=maxOf(bitmap.width,bitmap.height)
-            if(longest<=target)return bitmap
-            val resized=Bitmap.createScaledBitmap(bitmap,(bitmap.width.toLong()*target/longest).toInt().coerceAtLeast(1),(bitmap.height.toLong()*target/longest).toInt().coerceAtLeast(1),true)
-            if(resized!==bitmap)bitmap.recycle();return resized
         }
         fun clearMemory()=synchronized(gate) {
             active.values.toList().forEach {it.job.cancel()}

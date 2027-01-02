@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Prova locale del lettore Lume</title>
+<output>Connessione al lettore…</output>
+<script>
+window.addEventListener("message", event => {
+    if (event.data !== "lume-fixture" || event.ports.length !== 1) return
+    const port = event.ports[0]
+    const send = (command, args = {}) => port.postMessage(JSON.stringify({command, ...args}))
+    const load = source => send("load", {source, title: "Film di prova", startMs: 4000})
+    let step = "reject"
+    let paused = 0
+    port.onmessage = ({data}) => {
+        if (step === "reject" && data === "rejected") {
+            step = "load"
+            load(new URL("test.mpd", location.href).href)
+        } else if (step === "load" && data === "loaded") {
+            step = "playing"
+            send("play")
+        } else {
+            const {ready, playing, positionMs} = JSON.parse(data)
+            document.querySelector("output").textContent = (playing ? "In visione " : "In pausa ") + positionMs + " ms"
+            if (!ready) return
+            if (step === "playing" && playing && positionMs >= 4600) {
+                step = "paused"
+                send("pause")
+            } else if (step === "paused" && !playing) {
+                step = "resumed"
+                paused = positionMs
+                send("play")
+            } else if (step === "resumed" && playing && positionMs > paused + 550) {
+                step = "done"
+                send("done")
+            }
+        }
+    }
+    load("https://example.invalid/test.mpd")
+}, {once:true})
+</script>
+</html>

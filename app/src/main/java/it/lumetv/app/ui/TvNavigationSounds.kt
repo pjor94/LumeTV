@@ -102,6 +102,7 @@ private tailrec fun Context.tvHost(): TvActivity? = when (this) {
 
 internal fun <T : Dialog> T.withTvNavigation(context: Context): T = apply {
     val host = context.tvHost() ?: return@apply
+    if (this is androidx.activity.ComponentDialog) host.trackVideoDialog(this)
     val target = window ?: return@apply
     val callback = target.callback ?: return@apply
     if (callback !is TvDialogInput) target.callback = TvDialogInput(callback, target, host.navigationSounds)

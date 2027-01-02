@@ -159,7 +159,7 @@ class PersonalRequestContext internal constructor(
     override fun toString() = "PersonalRequestContext(active=$active)"
 }
 
-private class SessionCookies : CookieJar {
+internal class SessionCookies : CookieJar {
     private val cookies = linkedMapOf<String, Cookie>()
     @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val now = System.currentTimeMillis()

@@ -85,7 +85,23 @@ Apri **Guida TV** sul televisore o **Guida** sul telefono per confrontare gli or
   <img src="website/assets/mobile-vod.webp" width="19%" alt="Libreria Video sul telefono">
 </p>
 
-**I contenuti on demand provengono dalle tue liste personali.** La sezione **Video** compare quando Lume riconosce film o episodi in una lista attiva. Se manca, controlla **Lettura e contenuti → Riconoscimento VOD** nelle impostazioni della lista.
+**Anteprima 0.18.0-beta.6** · Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Puoi aprirlo anche senza liste personali. Con **Cerca** trovi un titolo tra le fonti selezionate. Per togliere il filtro scegli **Fonti → Tutte le fonti**.
+
+**Pluto TV**, **La7Play**, **Rakuten TV** e **Nexo TV** sono attivi dal primo avvio senza account. Scegli **Fonti → Nexo TV** per vedere solo i film, i documentari e le serie di Nexo TV. I video si aprono nel lettore di Lume.
+
+Esplora **Documentari** e **Aggiunti di recente** dove disponibili. In **Preferiti** trovi i titoli salvati nel profilo e in **Continua a guardare** i video da riprendere dalle tue liste e da Rakuten TV. Per i filtri avanzati delle liste apri **Altro → Le mie liste**. Con **Tutti i video** torni al catalogo completo.
+
+Quando Lume riconosce lo stesso titolo in più fonti, le riunisce in una scheda. Apri **Fonti** sulla TV o **Cambia fonte** sul telefono e scegli il servizio o la lista in **Dove guardare**. Per le serie trovi **Stagioni ed episodi** nella scheda stessa.
+
+Con le [informazioni online](docs/tmdb.md) attive, anche le schede dei servizi possono mostrare cast, trama e trailer da TMDB. Seleziona un nome del cast per trovare altri titoli nelle tue liste o tra quelli già caricati dai servizi attivi, quando disponibili.
+
+In **Servizi** puoi accedere a **RaiPlay** e collegare **Mediaset Infinity** con i rispettivi account gratuiti. I servizi online sono esclusi dai profili bambini. La beta non include **Rivedi la TV**.
+
+Per i titoli gratuiti di Rakuten TV, Lume usa una sessione ospite. Servono Widevine e una licenza valida per il titolo scelto. La qualità può arrivare al Full HD se il servizio, il dispositivo e la connessione lo consentono.
+
+I test con risposte simulate verificano la gestione dei cataloghi e dei flussi. La riproduzione effettiva dipende dalla disponibilità del titolo, dai permessi dell’account, dal territorio e dal supporto DRM del dispositivo.
+
+**Liste personali** · Nella versione stabile 0.17.0 la sezione **Video** compare quando Lume riconosce film o episodi in una lista attiva. Se mancano dei titoli, controlla **Lettura e contenuti → Riconoscimento VOD** nelle impostazioni della lista.
 
 Cerca un titolo o un episodio, filtra per anno e durata, salva una raccolta o riprendi da **Continua a guardare**. Le informazioni online facoltative aggiungono schede, locandine e, quando disponibili, trailer.
 
@@ -199,15 +215,20 @@ Per installare la build su un dispositivo collegato e autorizzato con ADB esegui
 
 ## Privacy
 
-Lume TV non richiede un account e non contiene telemetria. Il dispositivo conserva catalogo, guida, liste, preferiti, cronologia e impostazioni. Le sessioni anonime Mediaset restano in memoria.
+Lume TV non richiede un account e non contiene telemetria. Il dispositivo conserva catalogo, guida, liste, preferiti, cronologia e impostazioni. Le sessioni anonime delle dirette Mediaset restano in memoria.
 
 - **Catalogo e dirette.** L’app contatta i servizi di WLTV, EPG-Guide, EPGShare01, delle emittenti e delle sorgenti che configuri. Il controllo aggiornamenti e il download delle APK contattano GitHub. Puoi disattivare il controllo automatico in **Aggiornamenti**.
-- **Video.** Se la funzione è disponibile e attiva, Lume contatta TMDB usando titolo, tipo e anno. Quando scegli un trailer, contatta YouTube per riprodurlo. Le richieste ai due servizi escludono URL e credenziali delle liste. Gestisci le [informazioni online](docs/tmdb.md) da **Opzioni → Video → Informazioni sui video** sulla TV o **Opzioni → Informazioni sui video** sul telefono.
+- **Informazioni sui video.** Se la funzione è disponibile e attiva, Lume può inviare a TMDB titolo, tipo, anno, identificativi pubblici o il testo della ricerca manuale. Vale per le liste personali e, nella beta 0.18.0-beta.6, anche per i servizi online. Lume contatta YouTube per riprodurre un trailer quando lo scegli. Le richieste escludono URL dei flussi, credenziali e cookie delle fonti. Gestisci le [informazioni online](docs/tmdb.md) da **Opzioni → Video → Informazioni sui video** sulla TV o **Opzioni → Informazioni sui video** sul telefono.
+- **Catalogo online nella beta 0.18.0-beta.6.** Lume contatta i servizi selezionati per titoli, immagini, ricerca e riproduzione. A seconda del servizio, le richieste possono includere il testo della ricerca. Le impostazioni delle fonti senza account e i preferiti online restano sul dispositivo.
+- **Nexo TV nella beta.** Lume contatta Nexo TV e i suoi fornitori per il catalogo, le immagini e la riproduzione. La ricerca nel catalogo Nexo avviene sul dispositivo. Lume non invia telemetria di visione e non integra SDK pubblicitari per Nexo TV. Il lettore riproduce il flusso ricevuto, compresi eventuali spot inseriti dal servizio.
+- **Rakuten TV nella beta.** Le posizioni di visione restano sul dispositivo per ciascun profilo adulto. Puoi cancellarle da **Servizi → Rakuten TV**. Se attivi **Guarda successivo su Android TV**, i titoli possono comparire nella Home condivisa della TV.
+- **Accesso ai servizi video.** Lume invia email e password direttamente a RaiPlay, senza salvarle. Per Mediaset Infinity confermi il collegamento su un altro dispositivo tramite codice o QR. Le sessioni restano solo in memoria per il profilo attivo. Terminano quando scegli **Esci e disattiva**, cambi profilo, il processo di Lume si chiude o l’accesso scade.
+
 - **Telefono e TV.** L’abbinamento e lo scambio dei dati avvengono sulla rete locale. Mostra il QR solo a chi vuoi autorizzare. Prima di inviare una lista controlla il nome della TV, perché riceverà anche le impostazioni di accesso e della guida. La sincronizzazione dei profili Video esclude le credenziali, i PIN e le liste.
 
 ## Sorgenti e diritti
 
-Lume TV è un client indipendente per la riproduzione di dirette televisive, radio e contenuti on demand da liste personali. Il catalogo e parte della logica delle integrazioni derivano dal progetto WorldLiveTV, come documentato nelle attribuzioni.
+Lume TV è un client indipendente per la riproduzione di dirette televisive, radio e contenuti on demand dalle liste personali e, nella beta, dai servizi online. Il catalogo e parte della logica delle integrazioni derivano dal progetto WorldLiveTV, come documentato nelle attribuzioni.
 
 L’app contatta endpoint esposti su Internet dai servizi sorgente e riproduce i flussi direttamente sul dispositivo, senza ospitare o ritrasmettere le trasmissioni attraverso server del progetto. Alcune integrazioni richiedono sessioni anonime, token temporanei o il normale processo DRM previsto dal fornitore. La raggiungibilità tecnica di un endpoint **non costituisce un’autorizzazione** a utilizzarlo o a distribuirne i contenuti tramite un client di terzi. Non garantiamo che tutti gli endpoint siano sempre accessibili o utilizzabili in ogni territorio.
 

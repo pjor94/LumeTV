@@ -19,8 +19,11 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider
+import androidx.media3.exoplayer.drm.KeyRequestInfo
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.session.MediaSession
@@ -30,9 +33,16 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import it.lumetv.app.BuildConfig
 import it.lumetv.app.MainActivity
 import it.lumetv.app.data.ChannelRepository
 import it.lumetv.app.data.HttpClient
+import it.lumetv.app.data.OnlineSource
+import it.lumetv.app.data.OnlineSettings
+import it.lumetv.app.data.RakutenProgress
+import it.lumetv.app.data.RakutenMedia
+import it.lumetv.app.data.RakutenWatchNext
+import it.lumetv.app.data.isRakuten
 import it.lumetv.app.data.PersonalPlaylistNetwork
 import it.lumetv.app.data.StreamResolver
 import it.lumetv.core.Channel
@@ -69,6 +79,25 @@ class PlaybackService : MediaSessionService() {
     private val http = HttpClient()
     // An MP3/AAC response can last for the whole listening session, unlike an API call.
     private val streamHttp = http.client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build()
+    // Web VOD manifests may contain relative or absolute segment references. Accept only network
+    // media and keep licence credentials on the provider's original HTTPS request.
+    private val vodHttp by lazy {
+        streamHttp.newBuilder().addNetworkInterceptor { chain ->
+            if (!it.lumetv.app.data.safeVodUrl(chain.request().url)) throw java.io.IOException("Risorsa video non valida.")
+            chain.proceed(chain.request())
+        }.build()
+    }
+    private val vodLicenses by lazy {
+        http.client.newBuilder().followRedirects(false).followSslRedirects(false).addInterceptor { chain ->
+            if (!it.lumetv.app.data.safeVodUrl(chain.request().url)) throw java.io.IOException("Licenza non valida.")
+            val response = chain.proceed(chain.request())
+            if (response.isRedirect) {
+                response.close()
+                throw java.io.IOException("Il servizio ha reindirizzato la richiesta di licenza.")
+            }
+            response
+        }.build()
+    }
     private lateinit var repository: ChannelRepository
     private lateinit var resolver: StreamResolver
     private lateinit var recovery: PlaybackRecovery
@@ -131,6 +160,10 @@ class PlaybackService : MediaSessionService() {
     private var loaded=false
     private var ended=false
     private var historySession:it.lumetv.app.data.WatchSession?=null
+    private val rakutenProgress by lazy { RakutenProgress.get(this) }
+    private var rakutenSession: RakutenProgress.Session? = null
+    private var rakutenMedia: RakutenMedia? = null
+    private var rakutenStarted = false
     private var historyPrepared=false
     private var historyActive=false
     private var episodeJob:Job?=null
@@ -165,6 +198,12 @@ class PlaybackService : MediaSessionService() {
         personalResolver=PersonalPlaybackResolver(this,repository.personal,http.client)
         history=PersonalPlaybackStore.get(this)
         history.stopVideoForSwitch=stopVideoForSwitch
+        val services = it.lumetv.app.data.OnlineSettings.get(this)
+        scope.launch {
+            services.enabled.collect {
+                selected?.takeIf { it.isOnlineVod && !services.authorized(it) }?.let { stopPlayback() }
+            }
+        }
         resolver = StreamResolver(http) { repository.personal.resolve(it, http.client) }
         scope.launch {
             repository.personal.version.collect {
@@ -185,13 +224,26 @@ class PlaybackService : MediaSessionService() {
             onExhausted = { fail(it) })
         loadControl=PlaybackLoadControl(this)
         player = ExoPlayer.Builder(this)
+            .setTrackSelector(DefaultTrackSelector(this, playbackTrackSelections()))
             .setLoadControl(loadControl)
             .build().apply {
                 setHandleAudioBecomingNoisy(true)
                 setWakeMode(C.WAKE_MODE_NETWORK)
+                if (BuildConfig.DEBUG) addAnalyticsListener(object : AnalyticsListener {
+                    override fun onDrmKeysLoaded(eventTime: AnalyticsListener.EventTime, keyRequestInfo: KeyRequestInfo) {
+                        val channel = selected ?: return
+                        if (channel.isRakuten && eventTime.timeline == currentTimeline && channel.id == currentMediaItem?.mediaId)
+                            debug("drm_keys_loaded")
+                    }
+                })
                 addListener(object : Player.Listener {
                     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { publish() }
-                    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) { publish() }
+                    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                        if (BuildConfig.DEBUG && selected?.isRakuten == true && videoSize.height > 0) {
+                            debug("rakuten_size ${videoSize.width}x${videoSize.height}")
+                        }
+                        publish()
+                    }
                     override fun onRenderedFirstFrame() {
                         val at = liveSelectionAt
                         liveSelectionAt = null
@@ -207,6 +259,13 @@ class PlaybackService : MediaSessionService() {
                         if (!switching) {
                             if (state == Player.STATE_BUFFERING && desiredPlaying) recovery.onBuffering(target.mode!=PlaybackMode.LIVE)
                             if (state == Player.STATE_READY) {
+                                // A timeline can advance with no decoder selected, for example on an
+                                // Android image without the DRM required by the manifest.
+                                if (selected?.isOnlineVod == true && !audioOnly &&
+                                    !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+                                    fail("Nessuna traccia video riproducibile su questo dispositivo. Verifica formato e protezione DRM.")
+                                    return
+                                }
                                 message = ""; error = null
                                 if (player.currentMediaItem?.mediaId == selected?.id) changingChannel = false
                             }
@@ -224,7 +283,7 @@ class PlaybackService : MediaSessionService() {
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         if (!switching && !playWhenReady && selected != null) {
                             // Pauses originating in the player bypass pausePlayback().
-                            if(desiredPlaying && !ended)capturePosition()
+                            if(desiredPlaying && !ended)capturePosition(publishResume = true)
                             desiredPlaying = false
                             recovery.stop()
                         }
@@ -234,6 +293,10 @@ class PlaybackService : MediaSessionService() {
                         recordLiveTime(stop=!isPlaying)
                         if (isPlaying) {
                             playedContent=true
+                            if (rakutenSession != null && loaded && !player.isPlayingAd) {
+                                rakutenStarted = true
+                                capturePosition()
+                            }
                             if(!historyActive && loaded && target.mode!=PlaybackMode.LIVE) {
                                 historyActive=true
                                 val channel=selected;val watch=historySession
@@ -243,8 +306,17 @@ class PlaybackService : MediaSessionService() {
                             selected?.takeIf { target.mode==PlaybackMode.LIVE && it.id != recordedId }?.let {
                                 recordedId = it.id; repository.recordPlayback(it)
                             }
-                        } else recovery.onNotPlaying()
+                        } else {
+                            if (rakutenStarted && loaded && !switching && !ended) capturePosition()
+                            recovery.onNotPlaying()
+                        }
                         publish()
+                    }
+                    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                        if (rakutenSession != null && loaded && !switching && player.isPlaying && !player.isPlayingAd) {
+                            rakutenStarted = true
+                            capturePosition()
+                        }
                     }
                     override fun onPlayerError(exception: PlaybackException) {
                         protectPlaybackTransfers()
@@ -253,7 +325,13 @@ class PlaybackService : MediaSessionService() {
                             .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
                         requestPersonalRefresh(status)
                         val vodEntry=if(target.mode==PlaybackMode.VOD)player.currentMediaItem?.localConfiguration?.uri else null
-                        val failure = PlaybackFailure.fromPlayer(exception, onDemand=target.mode!=PlaybackMode.LIVE, vodEntry=vodEntry)
+                        val online = selected?.takeIf { it.isOnlineVod && it.id == player.currentMediaItem?.mediaId }
+                        if (online?.isRakuten == true)
+                            debug("rakuten_failure media3=${exception.errorCode} http=${status ?: 0}")
+                        val failure = PlaybackFailure.fromPlayer(exception, onDemand = target.mode != PlaybackMode.LIVE,
+                            vodEntry = vodEntry, onlineSource = online?.let { channel ->
+                                OnlineSource.entries.firstOrNull { it.name == channel.source }
+                            })
                         if (desiredPlaying) recovery.onFailure(failure) else fail(failure.message)
                     }
                     override fun onMetadata(metadata: Metadata) {
@@ -379,9 +457,14 @@ class PlaybackService : MediaSessionService() {
         liveSelectionAt = if (nextTarget.mode == PlaybackMode.LIVE && !channel.isRadio) SystemClock.elapsedRealtime() else null
         recordLiveTime(stop=true,changing=true)
         // A restart that is still preparing has not established a new resume point.
-        val samePosition=position().takeIf {loaded && !ended && selected?.sourceId==channel.sourceId && nextTarget==target &&
-            (!useSaved || historyActive && historySession?.let(history::isCurrent)==true)}
-        capturePosition()
+        val samePosition = (if (channel.isRakuten) player.contentPosition else position()).takeIf {
+            loaded && !ended && selected?.sourceId==channel.sourceId && nextTarget==target &&
+            (!channel.isRakuten || rakutenProgress.isCurrent(rakutenSession) && rakutenStarted && !player.isPlayingAd) &&
+            (!useSaved || channel.isOnlineVod || historyActive && historySession?.let(history::isCurrent)==true)}
+        capturePosition(publishResume = true)
+        finishRakuten()
+        if (channel.isRakuten && OnlineSettings.get(this).authorized(channel))
+            rakutenSession = rakutenProgress.session(channel.key)
         history.release(historySession)
         historySession=if(channel.isPersonal && nextTarget.mode!=PlaybackMode.LIVE)history.session(channel.sourceId,nextTarget) else null
         historyPrepared=false;historyActive=false;clearFollowingEpisode()
@@ -406,6 +489,8 @@ class PlaybackService : MediaSessionService() {
         val channel = selected ?: return
         capturePosition()
         loaded=false
+        rakutenStarted = false
+        rakutenMedia = null
         val request = ++generation
         resolveJob?.cancel()
         switching = true
@@ -433,9 +518,19 @@ class PlaybackService : MediaSessionService() {
                     if(request!=generation || selected?.id!=channel.id)return@launch
                     resumePosition=point;historyPrepared=true
                 }
+                if (rakutenSession != null && !historyPrepared) {
+                    val point = resumePosition ?: rakutenProgress.read(channel.key)?.positionMs
+                    if (request != generation || selected?.id != channel.id) return@launch
+                    resumePosition = point
+                    historyPrepared = true
+                }
                 val result=if(channel.isPersonal)personalResolver.resolve(channel,target,resumePosition) else null
-                val stream = result?.stream ?: resolver.resolve(channel)
+                val online = if (channel.isOnlineVod) OnlineSettings.get(this@PlaybackService).resolve(channel) else null
+                val stream = online?.stream ?: result?.stream ?: resolver.resolve(channel)
                 if (request != generation || selected?.id != channel.id) return@launch
+                rakutenMedia = online?.rakuten
+                trackOptions.videoLimit = rakutenMedia?.quality
+                if (channel.isRakuten) debug("rakuten_offer drm=${stream.drm?.scheme} multi=${stream.drm?.multiSession} quality=${rakutenMedia?.quality}")
                 if(result!=null){target=result.target;contentTitle=result.title;contentDuration=result.duration;baseOffset=result.baseOffset;regenerate=result.regenerate
                     episodeSeries=result.seriesKey
                     if(target.mode==PlaybackMode.VOD && episodeSeries.isNotBlank())loadFollowingEpisode() else clearFollowingEpisode()
@@ -449,7 +544,7 @@ class PlaybackService : MediaSessionService() {
                 player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                     .setContentType(if (channel.isRadio) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
                 applyTrackPreferences()
-                player.setMediaSource(source(stream, channel,result?.metadata),if(result?.target?.mode==PlaybackMode.LIVE)C.TIME_UNSET else result?.startPosition ?: C.TIME_UNSET)
+                player.setMediaSource(source(stream, channel,result?.metadata),if(result?.target?.mode==PlaybackMode.LIVE)C.TIME_UNSET else result?.startPosition ?: resumePosition?.takeIf { channel.isOnlineVod } ?: C.TIME_UNSET)
                 loaded=true;ended=false
                 player.prepare()
                 player.playWhenReady = desiredPlaying
@@ -459,6 +554,7 @@ class PlaybackService : MediaSessionService() {
                 if (request == generation) {
                     debug("source_error type=${exception.javaClass.simpleName} at=${exception.stackTrace.firstOrNull {it.className.startsWith("it.lumetv.")}?.let {it.fileName+":"+it.lineNumber}}")
                     requestPersonalRefresh((exception as? it.lumetv.app.data.PlaylistFetchException)?.status)
+                    if (channel.isRakuten) debug("rakuten_source_failure http=${(exception as? it.lumetv.app.data.SourceException)?.status ?: 0}")
                     val failure = PlaybackFailure.fromSource(exception, onDemand=target.mode!=PlaybackMode.LIVE)
                     if (desiredPlaying) recovery.onFailure(failure) else fail(failure.message)
                 }
@@ -473,30 +569,48 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun source(stream: ResolvedStream, channel: Channel,details:it.lumetv.core.VodMetadata?=null): androidx.media3.exoplayer.source.MediaSource {
-        val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(this,
-            PersonalMediaSources.http(streamHttp, stream.headers)))
+        val media = if (channel.isOnlineVod) PersonalMediaSources.http(vodHttp, stream.headers)
+            else DefaultDataSource.Factory(this, PersonalMediaSources.http(streamHttp, stream.headers))
         val drm = DefaultDrmSessionManagerProvider().apply {
-            setDrmHttpDataSourceFactory(OkHttpDataSource.Factory(http.client).setUserAgent(HttpClient.USER_AGENT))
+            if (channel.isOnlineVod) {
+                setDrmHttpDataSourceFactory(onlineLicenseFactory(vodLicenses))
+                setDrmLoadErrorHandlingPolicy(if (channel.isRakuten) RakutenLoadPolicy(drm = true) else OnlineDrmErrorPolicy())
+            } else {
+                setDrmHttpDataSourceFactory(OkHttpDataSource.Factory(http.client).setUserAgent(HttpClient.USER_AGENT))
+            }
         }
-        factory.setDrmSessionManagerProvider(drm)
         val item = MediaItem.Builder().setMediaId(channel.id).setUri(stream.url).setMediaMetadata(metadata(channel)).apply {
+            if (channel.isRakuten) setTag(OnlineSource.RAKUTEN)
             stream.mimeType?.let { setMimeType(it) }
+            stream.subtitleUrl?.let {
+                setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it))
+                    .setMimeType("text/vtt").setLanguage("it").build()))
+            }
             stream.drm?.let {
-                setDrmConfiguration(MediaItem.DrmConfiguration.Builder(if(it.scheme==DrmScheme.CLEARKEY) C.CLEARKEY_UUID else C.WIDEVINE_UUID)
+                val uuid = when (it.scheme) {
+                    DrmScheme.PLAYREADY -> C.PLAYREADY_UUID
+                    DrmScheme.WIDEVINE -> C.WIDEVINE_UUID
+                    DrmScheme.CLEARKEY -> C.CLEARKEY_UUID
+                }
+                setDrmConfiguration(MediaItem.DrmConfiguration.Builder(uuid)
                     .apply { if(it.licenseUrl.isNotBlank())setLicenseUri(it.licenseUrl) }
                     .setLicenseRequestHeaders(it.headers).setMultiSession(it.multiSession)
-                    .setForceDefaultLicenseUri(stream.personal && it.licenseUrl.isNotBlank()).build())
+                    .setForceDefaultLicenseUri((stream.personal || channel.isOnlineVod) && it.licenseUrl.isNotBlank()).build())
             }
         }.build()
         val context=if(stream.personal)repository.personal.requestContext(channel.sourceId) else null
-        val errors=if(target.mode==PlaybackMode.VOD)VodLoadErrorPolicy(android.net.Uri.parse(stream.url)) else null
+        val errors = when {
+            channel.isRakuten -> RakutenLoadPolicy(drm = false)
+            target.mode == PlaybackMode.VOD -> VodLoadErrorPolicy(android.net.Uri.parse(stream.url))
+            else -> null
+        }
         fun create(mediaItem:MediaItem,wrap:(androidx.media3.datasource.DataSource.Factory)->androidx.media3.datasource.DataSource.Factory):androidx.media3.exoplayer.source.MediaSource =
             if(stream.personal)PersonalMediaSources.create(this,stream,mediaItem,streamHttp,http.client,context,wrap,errors){repository.personal.allowsHttp(channel.sourceId)}
-            else DefaultMediaSourceFactory(wrap(DefaultDataSource.Factory(this,PersonalMediaSources.http(streamHttp,stream.headers))))
+            else DefaultMediaSourceFactory(wrap(media))
                 .apply {if(errors!=null)setLoadErrorHandlingPolicy(errors)}
                 .setDrmSessionManagerProvider(drm).createMediaSource(mediaItem)
         val result=create(item){upstream->
-            if(target.mode!=PlaybackMode.VOD)upstream else {
+            if(target.mode!=PlaybackMode.VOD || channel.isOnlineVod)upstream else {
                 val cache=runCatching {VodMediaCache.get(this)}.getOrNull()
                 if(cache==null)upstream else {
                     val ownership=vodCache ?: cache.session().also {vodCache=it;vodCacheTarget=channel.sourceId to target}
@@ -506,8 +620,9 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
-        if(target.mode==PlaybackMode.VOD) {
+        if(target.mode==PlaybackMode.VOD && !channel.isOnlineVod) {
             val transfer=vodTransfer
+            val factory = DefaultMediaSourceFactory(media).setDrmSessionManagerProvider(drm)
             val previewFactory=object:androidx.media3.exoplayer.source.MediaSource.Factory by factory {
                 override fun createMediaSource(mediaItem:MediaItem)=create(mediaItem){transfer?.previewFactory ?: it}
             }
@@ -532,7 +647,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun pausePlayback() {
-        capturePosition()
+        capturePosition(publishResume = true)
         changingChannel = false
         desiredPlaying = false
         recovery.stop(); resolveJob?.cancel(); generation++
@@ -545,7 +660,11 @@ class PlaybackService : MediaSessionService() {
     fun resume() {
         if (sleepTimer.isExpired) { stopPlayback(); return }
         if (selected == null) return
-        if(target.mode==PlaybackMode.VOD && historySession?.let(history::isCurrent)==false){reopenVideo();return}
+        if (target.mode == PlaybackMode.VOD && (historySession?.let(history::isCurrent) == false ||
+                rakutenSession?.let { rakutenProgress.isCurrent(it) } == false)) {
+            reopenVideo()
+            return
+        }
         if(ended && target.mode!=PlaybackMode.LIVE){restart();return}
         desiredPlaying = true
         error = null
@@ -562,7 +681,9 @@ class PlaybackService : MediaSessionService() {
     fun stopPlayback() {
         recordLiveTime(stop=true,changing=true)
         sleepTimer.cancel()
-        capturePosition();loaded=false
+        capturePosition(publishResume = true)
+        finishRakuten()
+        loaded=false
         history.release(historySession);historySession=null;historyPrepared=false;historyActive=false;clearFollowingEpisode()
         changingChannel = false
         generation++; resolveJob?.cancel(); recovery.stop()
@@ -686,7 +807,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         recordLiveTime(stop=true,changing=true)
         if(history.stopVideoForSwitch===stopVideoForSwitch)history.stopVideoForSwitch=null
-        capturePosition()
+        capturePosition(publishResume = true)
+        finishRakuten()
         history.release(historySession)
         sleepTimer.cancel()
         discardVodCache()
@@ -697,8 +819,40 @@ class PlaybackService : MediaSessionService() {
 
     private fun position():Long=if(loaded && player.mediaItemCount>0)(baseOffset+player.currentPosition).coerceAtLeast(0) else resumePosition ?: 0L
     private fun duration():Long=if(target.mode==PlaybackMode.ARCHIVE && contentDuration>0)contentDuration else if(player.duration>0)player.duration+baseOffset else contentDuration
-    private fun capturePosition(completed:Boolean=ended) {
+    private fun finishRakuten() {
+        rakutenSession?.let { rakutenProgress.release(it) }
+        rakutenSession = null
+        rakutenMedia = null
+        rakutenStarted = false
+    }
+
+    private fun capturePosition(completed: Boolean = ended, publishResume: Boolean = false) {
         val channel=selected ?: return
+        if (channel.isOnlineVod && loaded) {
+            if (!channel.isRakuten) {
+                resumePosition = if (completed) null else position()
+                return
+            }
+            // Never replace a saved point with a loader's zero on a denied licence.
+            val watch = rakutenSession ?: return
+            if (!rakutenProgress.isCurrent(watch)) {
+                resumePosition = null
+                return
+            }
+            if (!rakutenStarted || player.isPlayingAd || player.currentMediaItem?.mediaId != channel.id) return
+            val duration = player.contentDuration
+            val point = if (completed) duration else player.contentPosition
+            if (duration <= 0 || point < 0) return
+            val meta = rakutenMedia
+            val finished = completed || RakutenProgress.finished(point, duration, meta?.creditsMs)
+            resumePosition = if (finished) null else point
+            rakutenProgress.enqueue(watch, point, duration, false, completed, meta?.creditsMs, meta?.nextId,
+                meta?.seasonNumber, meta?.episodeNumber)
+            if (finished || publishResume)
+                RakutenWatchNext.update(this, channel, point, duration, finished)
+            if (finished) finishRakuten()
+            return
+        }
         if(target.mode==PlaybackMode.LIVE || !channel.isPersonal || !loaded || !historyActive)return
         val point=position();resumePosition=point
         val watch=historySession ?: return
@@ -727,6 +881,10 @@ class PlaybackService : MediaSessionService() {
     fun setPreviewActive(value:Boolean){previewActive=value;if(value)vodTransfer?.suspendPreload() else vodPreviews?.cancel()}
     fun requestPreview(position:Long,answer:(android.graphics.Bitmap?)->Unit){vodPreviews?.request(position,answer) ?: answer(null)}
     fun restart(){if(target.mode!=PlaybackMode.LIVE){
+        finishRakuten()
+        selected?.takeIf { it.isRakuten && OnlineSettings.get(this).authorized(it) }?.let {
+            rakutenSession = rakutenProgress.session(it.key)
+        }
         history.release(historySession);historySession=selected?.takeIf {it.isPersonal}?.let {history.session(it.sourceId,target)};historyPrepared=false;historyActive=false
         resumePosition=0;loaded=false;ended=false;desiredPlaying=true;recovery.start();open()
     }}

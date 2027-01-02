@@ -136,7 +136,7 @@ internal val VideoQuery.filtersYear get() = unknownYear || yearFrom != null || y
  * A normal row, the initial shelves and one-title lookup stay on the playlist index.
  * The detail panel observes the single TMDB association independently. */
 internal val VideoQuery.needsCatalogFacts get() =
-    text.isNotBlank() || genre!=null || person!=null || personId!=null || collectionId!=null || tmdbIds.isNotEmpty() ||
+    text.isNotBlank() || documentaries || genre!=null || person!=null || personId!=null || collectionId!=null || tmdbIds.isNotEmpty() ||
     filtersYear || minMinutes!=null || maxMinutes!=null || maxRemainingMinutes!=null || minRating!=null ||
     when(order) {
         VideoOrder.YEAR_ASC,VideoOrder.YEAR_DESC,VideoOrder.DURATION_ASC,VideoOrder.DURATION_DESC,
@@ -168,7 +168,7 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
     }
     val count = if (grouped) "COUNT(DISTINCT $itemKey)" else "COUNT(*)"
     val checkHidden = q.hiddenOnly || (!q.includeHidden && sources.any {it.hidden.isNotEmpty()})
-    val static = !checkHidden && collapsed && search == null && q.id == null && q.season == null && q.genre == null &&
+    val static = !checkHidden && collapsed && search == null && q.id == null && q.season == null && q.genre == null && !q.documentaries &&
         q.groupAliases.isEmpty() && !q.usesFavorites && q.shelf != VideoShelf.ADDED && !q.usesHistory &&
         q.minMinutes == null && q.maxMinutes == null && q.quality == null && q.language == null &&
         q.person == null && q.personId == null && q.collectionId == null && q.tmdbIds.isEmpty() &&
@@ -227,6 +227,13 @@ internal class VideoFilter(query: VideoQuery, val sources: List<VideoSource> = e
         q.group?.let {
             val names = (listOf(it) + q.groupAliases).distinct().joinToString(",") { name -> bind(name) }
             add("$position IN (SELECT position FROM $schema.record_groups WHERE group_name IN ($names))")
+        }
+        if (q.documentaries) {
+            // Use categories and genres, never guess from a title containing the word "doc".
+            val genres = "$position IN (SELECT position FROM $schema.video_genre_items WHERE genre LIKE 'documentar%')"
+            val groups = "$position IN (SELECT position FROM $schema.record_groups WHERE group_name LIKE '%documentar%')"
+            val metadata = if (online) " OR f.genres LIKE '%|documentar%'" else ""
+            add("($genres OR $groups$metadata)")
         }
         q.genre?.let {
             val local = "$position IN (SELECT position FROM $schema.video_genre_items WHERE genre=${bind(it)})"

@@ -199,6 +199,7 @@ class ChannelRepository(context: Context, private val http: Transport) {
     }
 
     fun isFavorite(channel: Channel):Boolean {
+        if (channel.isOnlineVod) return OnlineSettings.get(app).bookmark(channel)?.let { OnlineFavorites.contains(app, it) } == true
         if(!channel.isVod)return channel.id in favoriteIds
         val profiles=VideoProfiles.get(app)
         return profiles.active.value.allows(channel.sourceId,channel.groups) &&
@@ -219,6 +220,7 @@ class ChannelRepository(context: Context, private val http: Transport) {
 
     fun toggleVideoFavorite(channel:Channel):Boolean {
         require(channel.isVod)
+        if (channel.isOnlineVod) return OnlineSettings.get(app).bookmark(channel)?.let { OnlineFavorites.toggle(app, it) } == true
         val profiles=VideoProfiles.get(app)
         val selection=profiles.selection
         val scoped=profiles.prefs

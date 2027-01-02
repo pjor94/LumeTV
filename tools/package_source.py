@@ -16,6 +16,8 @@ SOURCE_SUFFIXES = {'.kt', '.kts', '.java', '.py', '.md', '.txt', '.xml', '.json'
 
 
 def new_source(name):
+    if name == 'test-fixtures/rakuten-player.html':
+        return True
     path = Path(name)
     if path.parts[0] == 'website':
         return path.suffix in WEBSITE_SUFFIXES and not any(p in FORBIDDEN for p in path.parts)

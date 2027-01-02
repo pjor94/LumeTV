@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import it.lumetv.app.data.PersonalPlaylistRepository
 import it.lumetv.app.data.PersonalCatalogQuery
+import it.lumetv.app.data.hasVideoDestination
 import it.lumetv.app.ui.TvStyle.dp
 import it.lumetv.core.Channel
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +33,7 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
     private var lastVideo:android.os.Bundle?=null
     fun library(repository:PersonalPlaylistRepository,logos:it.lumetv.app.data.ChannelLogoRepository,
         favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel,Boolean)->Unit) {
-        if(repository.videoSources.value.isEmpty())return
+        if(!repository.hasVideoDestination(activity))return
         val target=embedded ?: host
         if(video!=null && target.parked){target.resume();video?.refresh();return}
         if(video!=null && target.isOpen)return
@@ -41,7 +42,7 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
         pendingVideo=null
         val artwork=it.lumetv.app.data.VideoArtworkRepository(activity,repository,it.lumetv.app.data.HttpClient(),scope)
         val panel=VideoCatalogPanel(activity,scope,repository,artwork,toggleFavorite,choose,mobile,target,restored,watchOnTv,videoBackdrop,{beforeTrailer()})
-        if(repository.videoSources.value.isEmpty()){panel.close();return}
+        if(!repository.hasVideoDestination(activity)){panel.close();return}
         video=panel
         target.push(panel.view){lastVideo=android.os.Bundle().also(panel::save);panel.close();if(video===panel)video=null;visibility(false)}
         visibility(true)
@@ -73,7 +74,7 @@ internal class PersonalCatalogPanels(private val activity:ComponentActivity,priv
     }
     fun restorePending(repository:PersonalPlaylistRepository,logos:it.lumetv.app.data.ChannelLogoRepository,
         favorite:(Channel)->Boolean,toggleFavorite:(Channel)->Unit,choose:(Channel,Boolean)->Unit) {
-        if(pendingVideo!=null && repository.videoSources.value.isNotEmpty())library(repository,logos,favorite,toggleFavorite,choose)
+        if(pendingVideo!=null && repository.hasVideoDestination(activity))library(repository,logos,favorite,toggleFavorite,choose)
     }
     fun liveGroup(repository:PersonalPlaylistRepository,query:PersonalCatalogQuery,choose:(String)->Unit) =
         openLiveGroups(activity,scope,host,repository,query,choose)

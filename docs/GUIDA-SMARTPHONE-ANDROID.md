@@ -1,6 +1,6 @@
 # Guida Lume TV per smartphone Android
 
-Questa guida descrive i comandi touch di **Lume TV 0.17.0**. La stessa APK include anche l’[interfaccia per telecomando](GUIDA-ANDROID-TV.md). Consulta [installazione e primo avvio](#installazione-e-primo-avvio) per iniziare con il **Catalogo Lume**.
+Questa guida descrive i comandi touch di **Lume TV 0.17.0** e indica le novità della **beta 0.18.0-beta.6** del 2 gennaio 2027. La stessa APK include anche l’[interfaccia per telecomando](GUIDA-ANDROID-TV.md). Consulta [installazione e primo avvio](#installazione-e-primo-avvio) per iniziare con il **Catalogo Lume**.
 
 **Canali nella Home** compare nelle Opzioni soltanto sui dispositivi TV, anche quando si usa l’interfaccia Smartphone.
 
@@ -19,6 +19,7 @@ Le schermate provengono dall’app nativa su emulatore Android. Il Catalogo Lume
 - [Liste personali](#liste-personali)
   - [Guida e archivio](#guida-e-archivio)
 - [Video on demand](#video-on-demand)
+  - [Catalogo online nella beta](#catalogo-online)
   - [Se Video non compare](#se-video-non-compare)
   - [Trame, locandine e trailer](#trame-locandine-e-trailer)
 - [Backup e ripristino](#backup-e-ripristino)
@@ -106,7 +107,7 @@ Per avviare un contenuto dal telefono serve **Lume TV 0.12.0 o successiva** su e
 
 Per i video viene usato il punto corrente del player del telefono, oppure l’avanzamento locale se scegli dalla scheda del titolo. Nelle schede delle serie viene proposto l’episodio da riprendere o il primo non visto. L’avanzamento già presente sulla TV non sostituisce quello inviato.
 
-La funzione usa i canali integrati e le liste già disponibili sui due dispositivi. Per una lista importata da file, usa la stessa copia su telefono e TV. Puoi prepararla con [Invia lista alla TV](#inviare-una-lista-alla-tv). Se la verifica non trova una corrispondenza univoca, la schermata spiega come procedere e il telefono continua a riprodurre. **Verifica avvio** controlla l’esito di una conferma già inviata dopo un’interruzione della rete. Mantieni Lume aperta sulla TV durante il passaggio.
+La funzione usa i canali integrati e le liste già disponibili sui due dispositivi. Per i servizi online della beta, apri il titolo direttamente sulla TV. Per una lista importata da file, usa la stessa copia su telefono e TV. Puoi prepararla con [Invia lista alla TV](#inviare-una-lista-alla-tv). Se la verifica non trova una corrispondenza univoca, la schermata spiega come procedere e il telefono continua a riprodurre. **Verifica avvio** controlla l’esito di una conferma già inviata dopo un’interruzione della rete. Mantieni Lume aperta sulla TV durante il passaggio.
 
 ## Liste personali
 
@@ -154,13 +155,60 @@ Da un profilo adulto apri **Opzioni → Spazio utilizzato**. **Ottimizza spazio*
 
 ## Video on demand
 
-Film e serie provengono dalle **liste personali**. Il **Catalogo Lume** include le dirette TV e radio. **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video riconosciuti. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
+### Catalogo online
+
+**Beta 0.18.0-beta.6** · Tocca **Video** nella barra inferiore. Scorri la barra delle sezioni verso sinistra per vedere tutte le voci. Nei profili adulti **Video** riunisce i titoli dei servizi attivi e delle tue liste. Funziona anche senza liste personali.
+
+**Pluto TV**, **La7Play**, **Nexo TV** e la selezione gratuita di **Rakuten TV** sono attivi dal primo avvio, senza account. Da **Servizi** puoi collegare **RaiPlay** e **Mediaset Infinity**. I servizi online sono esclusi dai profili bambini. Alcuni contenuti includono pubblicità. La beta non include **Rivedi la TV**.
+
+#### Trovare un video
+
+- Scegli **Tutti**, **Film** o **Serie** e usa **Cerca**. Per caricare la pagina successiva scegli **Mostra altri**.
+- Apri **Fonti** per cercare in un solo servizio o scegli **Le mie liste** per limitare la ricerca ai video personali. Tocca **Fonti → Tutte le fonti** per togliere il filtro.
+- **Documentari** e **Aggiunti di recente** mostrano le raccolte disponibili nelle fonti selezionate. Per esempio, con **Fonti → Nexo TV** trovi in **Aggiunti di recente** la selezione **Nuovi Arrivi** del servizio.
+- In **Preferiti** trovi i titoli salvati nel profilo. Con **Continua a guardare** riprendi i video delle liste personali e di Rakuten TV. Lume non salva la posizione di visione per gli altri servizi, compreso Nexo TV.
+- Se hai video personali, apri **Altro → Le mie liste** per i filtri avanzati e le raccolte personali. Scegli **Tutti i video** per tornare al catalogo completo. Senza video personali trovi **Profili** al posto di **Altro**.
+
+#### Scegliere dove guardare un titolo
+
+1. Tocca una copertina. Se Lume riconosce il titolo in più fonti, le riunisce in una scheda. Controlla il nome della fonte selezionata.
+2. Se vedi **Cambia fonte**, toccalo. Il numero indica quante fonti sono disponibili. In **Dove guardare** scegli il servizio o la copia della tua lista. La scheda si aggiorna senza avviare il video.
+3. Per un film scegli **Guarda**. Per una serie trovi **Stagioni ed episodi** nella scheda. Scorri fino alla stagione che ti interessa e tocca la puntata. Il pulsante **Episodi**, quando presente, porta direttamente all’elenco. Il video si apre nel lettore di Lume.
+4. Per conservare un titolo online nel profilo attivo scegli **Salva nei preferiti**. Se disattivi una fonte, i suoi preferiti tornano visibili quando la riattivi.
+
+#### Rakuten TV in modalità ospite
+
+Alla prima richiesta di riproduzione leggi l’informativa e scegli **Continua** o **Annulla**. La visione richiede Widevine integrato in Android e una licenza per il titolo scelto. Se Rakuten TV rifiuta la licenza o il dispositivo non soddisfa i requisiti di protezione, il lettore mostra un messaggio e interrompe i tentativi automatici.
+
+Tocca il video e poi l’ingranaggio **Audio e opzioni**. In **Qualità video** puoi controllare la risoluzione in riproduzione, scegliere una traccia per il video corrente o attivare **Risparmio dati** anche per i prossimi video. Con **Automatica** Lume adatta la qualità alla connessione. Per film ed episodi gratuiti richiede fino al Full HD in base allo schermo. La risoluzione effettiva dipende anche dal titolo e dal dispositivo.
+
+Quando la visione è autorizzata, Lume salva la posizione sul dispositivo per il profilo adulto attivo. Nella scheda scegli **Riprendi** o **Dall’inizio**. Per le serie puoi anche selezionare la singola puntata con **Riprendi da…** o scegliere **Ricomincia** accanto alla puntata. Se un video manca da **Continua a guardare**, cerca il titolo e riapri la scheda.
+
+Per eliminare le posizioni del profilo attivo apri **Servizi → Rakuten TV → Cancella le posizioni di visione** e conferma con **Cancella**. I preferiti restano salvati.
+
+#### Gestire i servizi e gli account
+
+Apri **Servizi** nel catalogo online oppure **Opzioni → Servizi video**.
+
+- Per **Pluto TV**, **La7Play**, **Nexo TV** e **Rakuten TV** scegli **Disattiva in Video** o **Attiva in Video**. La scelta vale per tutti i profili adulti del dispositivo.
+- Per **RaiPlay** inserisci email e password del tuo account e tocca **Accedi**. Lume invia le credenziali direttamente a RaiPlay e non le salva.
+- Per **Mediaset Infinity** tocca **Genera codice**. Con un altro dispositivo inquadra il QR oppure apri `account.mediasetinfinity.mediaset.it/tv` e inserisci il codice. Conferma il collegamento. Se Lume mostra più profili Mediaset, scegli quello da usare. Sono inclusi solo i contenuti gratuiti. Infinity+ è escluso.
+
+Per scollegare un account, seleziona il servizio e scegli **Esci e disattiva**. La sessione resta solo in memoria e termina anche quando cambi profilo Lume, il sistema chiude il processo dell’app o l’accesso scade.
+
+**Se un titolo non parte**, controlla lo stato del servizio in **Servizi**. Se leggi **Accesso scaduto**, accedi di nuovo. Se il catalogo è incompleto, scegli **Riprova**. Se un preferito di una beta precedente non si apre, cerca di nuovo il titolo e salva la nuova scheda. La disponibilità dipende dal servizio, dal territorio e dalla compatibilità del dispositivo con la protezione del video.
+
+### Video delle liste personali
+
+Nella versione stabile 0.17.0, **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene video riconosciuti. Al primo caricamento Lume prepara il catalogo sul dispositivo. Quando torni in **Video** riutilizza i dati già pronti, anche con liste grandi.
 
 <img src="../website/assets/mobile-vod.webp" width="280" alt="Sezione Video sul telefono con film e serie di una lista dimostrativa">
 
 Apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Profili** dalla griglia dei titoli. Consulta la [guida ai profili](PROFILI-VIDEO.md) per scegliere le categorie consentite ai bambini o sincronizzare i progressi tra due profili adulti.
 
 ### Se Video non compare
+
+Nella **beta 0.18.0-beta.6**, da un profilo adulto apri **Opzioni → Servizi video** e attiva almeno una fonte. Se mancano i video di una lista personale, controlla queste impostazioni.
 
 1. Apri **Opzioni → Le mie liste**, scegli la lista e controlla che sia attiva in **Sorgente**.
 2. Apri **Lettura e contenuti → Tipo dei contenuti**. Per una lista mista scegli **Automatico**. Con **Tutte dirette** o **Tutti video on demand** forzi un solo tipo per tutta la lista, anche se hai definito regole per i gruppi.
@@ -175,6 +223,8 @@ Apri **Altro → Profili** dalla pagina iniziale di Video oppure **Filtri → Pr
 <a id="comandi-di-video-nella-0160-beta7"></a>
 
 ### Comandi di Video
+
+Questi comandi riguardano le liste personali. Nella beta puoi accedervi da **Video → Altro → Le mie liste** se hai anche servizi online attivi.
 
 Sul titolo in evidenza tocca **Guarda** o **Riprendi** per avviare la visione. Usa **La mia lista** per salvare un film, **Segui** per seguire una serie o l’icona **ⓘ** per aprire i dettagli.
 
@@ -196,13 +246,17 @@ Tocca **Film**, **Serie** o **La mia lista**. **Mostra tutto** apre una raccolta
 
 ### Trame, locandine e trailer
 
-Aprendo la scheda di un film o di una serie puoi ottenere da TMDB trama, anno, cast e immagini, quando disponibili. Se manca una corrispondenza scegli **Associa il titolo**. Se il titolo trovato è sbagliato usa **Correggi abbinamento**. Se trovi **Trailer in italiano** o **Trailer in inglese**, selezionalo per riprodurre il video di YouTube direttamente nel player di Lume.
+Se le informazioni online sono disponibili e attive, all’apertura della scheda Lume può aggiungere trama, anno, cast e immagini da TMDB. Nella beta queste informazioni sono disponibili anche per i servizi attivi nei profili adulti. Se manca una corrispondenza scegli **Associa il titolo**. Se è sbagliata, usa **Correggi abbinamento**. Per escludere il titolo scegli **Non associare questo titolo**.
 
-Da **Opzioni → Informazioni sui video** puoi gestire le informazioni online e cancellare i dati e le immagini scaricati. Consulta [come funziona l’integrazione con TMDB](tmdb.md) per sapere quali dati vengono inviati.
+Scorri fino a **Cast e regia** o **Cast e ideazione** e tocca un nome selezionabile. Nella beta puoi trovare altri titoli della stessa persona tra quelli già caricati dai servizi attivi e abbinati a TMDB. Se hai una libreria personale, la filmografia nelle liste si apre direttamente o con **Nelle mie liste**. I suggerimenti per saga, genere o somiglianza dipendono dai titoli disponibili.
+
+Con **Trailer in italiano** o **Trailer in inglese** guardi un video di YouTube nel lettore di Lume. Se manca un trailer per il lettore o la riproduzione fallisce, nella beta i profili adulti possono aprire un collegamento ufficiale a YouTube o Vimeo, quando disponibile. Guardare il trailer lascia invariata la posizione del film o dell’episodio.
+
+In **Opzioni → Informazioni sui video** scegli **Disattiva informazioni online** per interrompere le ricerche su TMDB. I cataloghi e la riproduzione restano disponibili. Con **Svuota schede scaricate** elimini schede e immagini conservando gli abbinamenti manuali. [Quali dati riceve TMDB](tmdb.md#funzionamento).
 
 ### Riprendere un video
 
-Tocca una copertina per aprire la scheda. **Guarda** avvia il video, **Riprendi** torna al punto salvato e **Dall’inizio** riparte da zero. Se la descrizione è lunga, tocca **Trama completa**. Per scegliere una puntata apri **Stagioni ed episodi**. Con **Guarda sulla TV** puoi inviare anche la puntata trovata con la ricerca.
+Tocca una copertina delle tue liste per aprire la scheda. **Guarda** avvia il video, **Riprendi** torna al punto salvato e **Dall’inizio** riparte da zero. Se la descrizione è lunga, tocca **Trama completa**. Per scegliere una puntata vai a **Stagioni ed episodi**. Con **Guarda sulla TV** puoi inviare anche la puntata trovata con la ricerca.
 
 Dalla pagina principale di **Video** cambia sezione con la barra inferiore. Nelle raccolte e nelle schede la freccia **Indietro** torna al livello precedente.
 
@@ -218,7 +272,7 @@ Usa **−10 s** o **+30 s** per un salto rapido. Per cercare una scena, trascina
 
 La barra distingue il punto raggiunto, la parte già caricata e quella ancora da caricare. Quando non stai cercando una scena, il primo **Indietro** chiude i comandi e il successivo torna al catalogo. L’ingranaggio apre **Audio e opzioni** per tracce, sottotitoli, qualità e timer. I tre puntini di **Altro** raccolgono **Dall’inizio**, **Solo audio** e **Capitoli** quando la lista fornisce un indice.
 
-Il VOD usa una riserva di riproduzione e una cache locale temporanea con quota automatica. I dati video vengono eliminati al cambio di contenuto, alla fine o interruzione definitiva del video e alla chiusura dell’app. Pausa, ricerca delle scene e riconnessione dello stesso contenuto mantengono la cache. Il mini player mantiene la sessione finché il video continua. Chiudendo l’app dalle attività recenti si interrompe anche il VOD in modalità Solo audio. Dopo una chiusura forzata, eventuali residui vengono rimossi al successivo avvio. Il caricamento anticipato dà precedenza al video che stai guardando. Durata della riserva e disponibilità delle anteprime dipendono dalla sorgente e dal dispositivo. Non equivale a un download offline del film.
+Per i video delle liste personali, Lume usa una riserva di riproduzione e una cache locale temporanea con quota automatica. I dati video vengono eliminati al cambio di contenuto, alla fine o interruzione definitiva del video e alla chiusura dell’app. Pausa, ricerca delle scene e riconnessione dello stesso contenuto mantengono la cache. Il mini player mantiene la sessione finché il video continua. Chiudendo l’app dalle attività recenti si interrompe anche il VOD in modalità Solo audio. Dopo una chiusura forzata, eventuali residui vengono rimossi al successivo avvio. Il caricamento anticipato dà precedenza al video che stai guardando. Durata della riserva e disponibilità delle anteprime dipendono dalla sorgente e dal dispositivo. Non equivale a un download offline del film.
 
 ## Backup e ripristino
 
@@ -258,17 +312,19 @@ Se parti dalla modalità TV, apri **Opzioni → Interfaccia e telecomando → In
 
 ## Navigare tra le sezioni
 
-Usa la barra inferiore per cambiare sezione. **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene film, serie o altri video.
+Usa la barra inferiore per cambiare sezione. **Video** compare tra **Canali** e **Radio** quando almeno una lista abilitata contiene film, serie o altri video oppure, nella [beta 0.18.0-beta.6](#catalogo-online), quando è attiva una fonte online. Nella beta i profili bambini possono aprire **Video** anche senza liste per cambiare profilo.
 
 | Sezione | Cosa puoi fare |
 | --- | --- |
 | **Canali** | Sfogliare il catalogo, cercare un canale e aprire la diretta |
-| **Video** | Consultare film, serie e altri video delle liste abilitate |
+| **Video** | Consultare le liste abilitate e, nella beta, guardare film e serie dai servizi online |
 | **Radio** | Cercare una stazione per nome o città, ascoltarla e ritrovare preferite e recenti |
 | **Guida** | Consultare il palinsesto di un canale alla volta |
 | **Scopri** | Cercare tra i programmi in onda, in arrivo o della serata |
 
 In alto trovi **Telecomando**, il pulsante di aggiornamento con la freccia circolare e **Opzioni**. La pagina comprende interfaccia, cambio canale, qualità e consumo dati, aggiornamenti, collegamento con AURA, informazioni e licenze.
+
+Nella beta, in **Opzioni → Informazioni**, tocca **Condividi Lume TV** per inviare il link al sito con un’app a tua scelta. **Lascia una stella su GitHub** apre la pagina del progetto.
 
 ## Cercare e guardare un canale
 

@@ -21,6 +21,14 @@ Il profilo **Principale** conserva la cronologia, i preferiti e le serie salvate
 
 Ogni profilo ha i propri avanzamenti, titoli visti, preferiti Video, serie seguite, raccolte, ricerche recenti e impostazioni della home Video. Le playlist restano condivise. Se elimini un profilo, perdi i suoi dati locali.
 
+**Anteprima 0.18.0-beta.6** · Ogni profilo adulto ritrova i propri titoli online in **Preferiti**. I titoli di una fonte disattivata tornano visibili quando la riattivi. I profili bambini non possono aprire il catalogo online o gestirne i servizi.
+
+**Quando cambi profilo, Lume scollega RaiPlay e Mediaset Infinity.** Per guardarli di nuovo apri **Servizi** e accedi con il tuo account. Le sessioni restano solo in memoria e terminano anche alla scadenza dell’accesso o quando il processo di Lume si chiude. Per uscire prima scegli **Esci e disattiva** nel servizio. Lume non salva le password.
+
+I profili adulti condividono sul dispositivo la scelta delle fonti senza account. **Pluto TV**, **La7Play**, **Nexo TV** e **Rakuten TV** sono attivi al primo avvio. Tra i servizi online, solo Rakuten TV supporta la ripresa locale in **Continua a guardare**. Per il catalogo gratuito di Rakuten TV il lettore di Lume usa una sessione ospite. La visione richiede una licenza che il servizio può rifiutare.
+
+Per ogni profilo adulto Lume salva sul dispositivo le posizioni di visione dei film e degli episodi di Rakuten TV. Queste posizioni restano fuori dal backup delle liste personali e dalla sincronizzazione tra dispositivi. Puoi cancellarle da **Servizi → Rakuten TV → Cancella le posizioni di visione**. Quando cambi profilo, Lume termina la visita ospite e rimuove dalla Home di Android TV le eventuali voci Rakuten pubblicate con **Guarda successivo**.
+
 **Prima di disinstallare Lume TV**, ricorda che il backup della cronologia e dei preferiti Video riguarda solo il profilo principale. Consulta le istruzioni per il backup [sulla TV](GUIDA-ANDROID-TV.md#backup-e-ripristino) o [sul telefono](GUIDA-SMARTPHONE-ANDROID.md#backup-e-ripristino). Per unire i dati di due profili adulti usa la sincronizzazione descritta qui sotto.
 
 ## Configurare un profilo bambini

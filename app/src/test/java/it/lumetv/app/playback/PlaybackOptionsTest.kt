@@ -6,8 +6,10 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.collect.ImmutableList
+import it.lumetv.app.data.RakutenQuality
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,6 +114,73 @@ class PlaybackOptionsTest {
         assertTrue(matchesVideoFormat(enriched, selected))
         assertFalse(matchesVideoFormat(enriched, selected.buildUpon().setId("two").setAverageBitrate(500_000).build()))
         assertFalse(matchesVideoFormat(null, selected))
+    }
+
+    @Test fun `Rakuten SD permits the 540p DASH variant in auto and manual modes`() {
+        fun video(w: Int, h: Int) = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264)
+            .setWidth(w).setHeight(h).build()
+        val group = Tracks.Group(TrackGroup("video", video(768, 432), video(960, 540), video(1280, 720)),
+            true, IntArray(3) { C.FORMAT_HANDLED }, BooleanArray(3) { true })
+        val player = ExoPlayer.Builder(context).build()
+        try {
+            val controller = PlaybackTrackController(context, player) { Tracks(ImmutableList.of(group)) }
+            controller.videoLimit = RakutenQuality.SD
+            controller.apply()
+            val state = controller.snapshot(0)
+            assertEquals(540, player.trackSelectionParameters.maxVideoHeight)
+            assertEquals(listOf("0:0", "0:1"), state.video.map { it.key })
+            assertFalse(controller.choose(state.revision, C.TRACK_TYPE_VIDEO, "0:2"))
+            assertTrue(controller.choose(state.revision, C.TRACK_TYPE_VIDEO, "0:1"))
+            controller.automatic(C.TRACK_TYPE_VIDEO)
+            assertTrue(controller.snapshot(0).videoAutomatic)
+            assertEquals(540, player.trackSelectionParameters.maxVideoHeight)
+        } finally { player.release() }
+    }
+
+    @Test fun `Rakuten shows rendered height during a switch and keeps the selected representation precise`() {
+        val sd = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setId("sd")
+            .setWidth(854).setHeight(480).setAverageBitrate(700_000).build()
+        val hd = sd.buildUpon().setId("hd").setWidth(1280).setHeight(720).setAverageBitrate(2_000_000).build()
+        val alternate = hd.buildUpon().setId("alternate").build()
+        val video = Tracks.Group(TrackGroup("video", sd, hd, alternate), true,
+            IntArray(3) { C.FORMAT_HANDLED }, BooleanArray(3) { true })
+        var tracks = Tracks(ImmutableList.of(video))
+        var input: Format? = hd
+        var output = VideoSize(854, 480)
+        val base = ExoPlayer.Builder(context).build()
+        val player = object : ExoPlayer by base {
+            override fun getVideoFormat(): Format? = input
+            override fun getVideoSize(): VideoSize = output
+        }
+        try {
+            val controller = PlaybackTrackController(context, player) { tracks }
+            assertEquals("720p", controller.snapshot(0).videoFormat) // Other services retain the input label.
+            controller.videoLimit = RakutenQuality.FHD
+            val switching = controller.snapshot(0)
+            assertEquals("480p", switching.videoFormat)
+            assertFalse(switching.video.any { it.selected })
+            assertTrue(switching.videoAutomatic)
+            output = VideoSize.UNKNOWN
+            val starting = controller.snapshot(0)
+            assertEquals("720p", starting.videoFormat)
+            assertEquals("0:1", starting.video.single { it.selected }.key)
+            output = VideoSize(0, 480)
+            assertEquals("720p", controller.snapshot(0).videoFormat)
+            output = VideoSize(1280, 720)
+            assertTrue(controller.choose(starting.revision, C.TRACK_TYPE_VIDEO, "0:2"))
+            input = alternate
+            val manual = controller.snapshot(0)
+            assertFalse(manual.videoAutomatic)
+            assertEquals("0:2", manual.video.single { it.selected }.key)
+            input = null
+            assertEquals("720p", controller.snapshot(0).videoFormat)
+            assertFalse(controller.snapshot(0).video.any { it.selected })
+            controller.apply(audio = true)
+            assertEquals("", controller.snapshot(0).videoFormat)
+            controller.apply(audio = false)
+            tracks = Tracks.EMPTY
+            assertEquals("", controller.snapshot(0).videoFormat)
+        } finally { base.release() }
     }
 
     @Test fun `a session timer keeps normal audio scheduling until it is cancelled`() {

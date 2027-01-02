@@ -6,7 +6,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import it.lumetv.app.data.OnlineSource
 import it.lumetv.app.data.SourceException
+import it.lumetv.app.data.rakutenPlaybackError
 import it.lumetv.core.PlaylistFormatException
 import java.io.IOException
 import javax.net.ssl.SSLException
@@ -40,13 +42,17 @@ data class PlaybackFailure(val message: String, val recoverable: Boolean) {
                 else "Non riesco ad aprire la diretta. Controlla la connessione e riprova.", recoverable)
         }
 
-        fun fromPlayer(error: PlaybackException, onDemand: Boolean = false, vodEntry: Uri? = null): PlaybackFailure {
+        internal fun fromPlayer(error: PlaybackException, onDemand: Boolean = false, vodEntry: Uri? = null,
+                                onlineSource: OnlineSource? = null): PlaybackFailure {
             val causes = generateSequence<Throwable>(error) { it.cause }.toList()
             val http = causes.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
             val httpStatus = http?.responseCode
+            val rakuten = onlineSource == OnlineSource.RAKUTEN
+            val profileError = if (rakuten) rakutenPlaybackError(httpStatus) else null
+            val unavailable = rakuten && httpStatus in setOf(404, 410)
             val missing = http?.missingAt(vodEntry)==true
             val recoverable = when {
-                missing -> false
+                missing || unavailable || (rakuten && httpStatus == 403) -> false
                 causes.any { it is SSLException } -> false
                 httpStatus != null -> httpStatus in setOf(401, 403, 404, 408, 410) || httpStatus in 500..599
                 else -> error.errorCode in setOf(
@@ -58,6 +64,22 @@ data class PlaybackFailure(val message: String, val recoverable: Boolean) {
                 )
             }
             val message = when {
+                unavailable && !missing -> "Rakuten TV non ha reso disponibile la risorsa richiesta."
+                rakuten && error.errorCode == PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR ->
+                    "I dati di protezione di questo titolo Rakuten TV non sono compatibili."
+                rakuten && error.errorCode == PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED ->
+                    "Il sistema di protezione segnala che il dispositivo è stato revocato."
+                rakuten && error.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED ->
+                    "La licenza caricata è scaduta. Riapri il titolo su Rakuten TV."
+                onDemand && error.errorCode == PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED ->
+                    "Il dispositivo non è riuscito a configurare la riproduzione protetta."
+                profileError != null -> profileError
+                onDemand && error.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED &&
+                    httpStatus in setOf(401, 403) -> when (onlineSource) {
+                        OnlineSource.RAKUTEN -> "Rakuten TV ha rifiutato la licenza per questo titolo nella sessione ospite. Prova un’altra fonte."
+                        else -> "Il servizio non ha autorizzato la licenza per questo video."
+                    }
+                rakuten && httpStatus == 403 -> "Rakuten TV non autorizza la riproduzione di questo video."
                 missing -> "Impossibile avviare il video. Il titolo non è disponibile."
                 httpStatus == 429 -> "Il servizio richiede una pausa. Riprova più tardi."
                 httpStatus in setOf(401, 403) -> if(onDemand)"Il servizio non autorizza la riproduzione di questo video." else "L’emittente non autorizza questo flusso dalla rete attuale."

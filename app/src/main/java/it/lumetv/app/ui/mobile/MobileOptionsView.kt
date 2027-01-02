@@ -16,6 +16,7 @@ import it.lumetv.app.ui.TvStyle.dp
 
 enum class MobileOption(val label: String) {
     PLAYLISTS("Le mie liste"),
+    SERVICES("Servizi video"),
     METADATA("Informazioni sui video"),
     STORAGE("Spazio utilizzato"),
     CHANNELS("Canali e preferiti"),
@@ -73,6 +74,7 @@ class MobileOptionsView(context: Context, back: () -> Unit, choose: (MobileOptio
         }
         heading("Preferenze", first = true)
         row(MobileOption.PLAYLISTS)
+        row(MobileOption.SERVICES)
         row(MobileOption.METADATA)
         row(MobileOption.STORAGE)
         row(MobileOption.CHANNELS)
@@ -93,6 +95,7 @@ class MobileOptionsView(context: Context, back: () -> Unit, choose: (MobileOptio
              version: String, availableVersion: String?, homeSummary: String) {
         val values = mapOf(
             MobileOption.PLAYLISTS to "Aggiungi liste M3U da URL HTTP/HTTPS o file",
+            MobileOption.SERVICES to "Scegli le piattaforme del catalogo Video",
             MobileOption.METADATA to "Trama, cast e immagini da TMDB",
             MobileOption.STORAGE to "Dimensioni delle liste e cache video",
             MobileOption.CHANNELS to "Riordina preferiti, nascondi e ripristina canali",

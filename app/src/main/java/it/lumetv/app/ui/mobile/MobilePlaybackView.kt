@@ -67,7 +67,7 @@ class MobilePlaybackView(
     private val title = TvStyle.text(context, "", 21f, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
     private val timing = TvStyle.text(context, "", 13f, TvStyle.accent).apply { fontFeatureSettings = "tnum" }
     private val description = TvStyle.text(context, "", 14f, TvStyle.white).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
-    private val favorite = MobileStyle.icon(context, R.drawable.ic_mobile_heart, "Aggiungi ai preferiti", toggleFavorite)
+    private val favorite = MobileStyle.icon(context, R.drawable.ic_mobile_heart, "Aggiungi ai preferiti", toggleFavorite).apply { tag = "player_favorite" }
     private val expand = MobileStyle.icon(context, R.drawable.ic_mobile_expand, "Schermo intero", fullscreen)
     val pipButton = MobileStyle.icon(context, R.drawable.ic_mobile_pip, "Picture in Picture", pip)
     private val watchButton=MobileStyle.icon(context,R.drawable.ic_mobile_tv_send,"Guarda sulla TV"){onWatchOnTv()}.apply {tag="player_watch_tv"}
@@ -245,12 +245,12 @@ class MobilePlaybackView(
         val blocked=!canAutoHide()
         if(externalBlocked && !blocked)noteInteraction()
         externalBlocked=blocked
-        watchButton.visibility=if(state.mode==it.lumetv.core.PlaybackMode.ARCHIVE)GONE else VISIBLE
+        watchButton.visibility=if(state.channel?.isOnlineVod==true || state.mode==it.lumetv.core.PlaybackMode.ARCHIVE)GONE else VISIBLE
         optionsButton.text = if (state.options.sleepRemaining > 0) "Timer · " + it.lumetv.app.playback.sleepTimerLabel(state.options.sleepRemaining).substringBefore(" rimanenti") else "Opzioni"
         optionsButton.contentDescription = if (state.options.sleepRemaining > 0) "Opzioni riproduzione, timer: " + it.lumetv.app.playback.sleepTimerLabel(state.options.sleepRemaining) else "Opzioni riproduzione"
         onDemand.render(state)
         returnToLibrary.visibility=if(state.mode==it.lumetv.core.PlaybackMode.VOD && state.error!=null)VISIBLE else GONE
-        versions.visibility=if(state.error!=null && onOtherVersion!=null && (state.channel?.isVod==true ||
+        versions.visibility=if(state.error!=null && onOtherVersion!=null && (state.channel?.let { it.isVod && it.isPersonal }==true ||
             state.mode==it.lumetv.core.PlaybackMode.LIVE && state.channel?.isRadio==false))VISIBLE else GONE
         val demand=state.mode!=it.lumetv.core.PlaybackMode.LIVE
         demandMode=demand;auxiliaryActions.visibility=if(demand)GONE else VISIBLE
