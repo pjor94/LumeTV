@@ -47,13 +47,13 @@ class MediasetPageTest {
             val request = chain.request()
             val body = when {
                 request.url.host == "mediasetinfinity.mediaset.it" -> page.body()
-                request.url.encodedPath.contains("anonymous/login") -> {
+                request.url.encodedPath == "/ita/idm/v3.0/anonymous/login" -> {
                     val json = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
                     login(JSONObject(json).getString("appName"))
                     """{"response":{"sid":"test","beToken":"test"}}""".toResponseBody()
                 }
-                request.url.encodedPath.contains("playback/check") ->
-                    """{"response":{"mediaSelector":{"url":"https://selector.example/smil"}}}""".toResponseBody()
+                request.url.encodedPath == "/ita/playback/v3.0/check" ->
+                    """{"response":{"mediaSelector":{"url":"https://selector.example.theplatform.eu/smil"}}}""".toResponseBody()
                 else -> """<smil><ref src="https://example.test/live.m3u8"/></smil>""".toResponseBody()
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body).build()

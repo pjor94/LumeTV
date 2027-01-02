@@ -2,6 +2,7 @@
 // Mediaset broadcaster flow adapted from WorldLiveTV (WLTV Group).
 // Modified by the Lume TV project, 2026-10-25: Kotlin/Android port and Media3 integration.
 // Modified by the Lume TV project, 2026-12-28: read only the HTML head for session setup.
+// Modified by the Lume TV project, 2027-01-02: use v3 anonymous login and live playback checks.
 package it.lumetv.app.data
 
 import it.lumetv.core.Channel
@@ -18,8 +19,9 @@ class MediasetResolver(private val http: Transport) {
     private val sessionLock = Mutex()
     private var session: Session? = null
     private val host = "https://mediasetinfinity.mediaset.it"
-    private val api = "https://api-ott-prod-fe.mediaset.net"
+    private val api = "https://services-ott-prod-fe.mediaset.net/ita"
     private val headers get() = HttpClient.browserHeaders(host)
+    private val apiHeaders get() = headers + ("Accept" to "application/json")
 
     suspend fun resolve(channel: Channel): ResolvedStream {
         try { return resolveWithSession(channel, getSession()) }
@@ -35,8 +37,8 @@ class MediasetResolver(private val http: Transport) {
         val head = http.getHtmlHead(host, headers)
         val appName = Regex("[\"']app-name[\"']\\s+content=[\"']([^\"']+)[\"']").find(head)?.groupValues?.get(1)
             ?: throw SourceException("Il servizio di accesso Mediaset è cambiato. Serve un aggiornamento.")
-        val response = JSONObject(http.post("$api/PROD/play/idm/anonymous/login/v2.0",
-            JSONObject().put("appName", appName).put("client_id", UUID.randomUUID().toString()), headers)).optJSONObject("response")
+        val response = JSONObject(http.post("$api/idm/v3.0/anonymous/login",
+            JSONObject().put("appName", appName).put("client_id", UUID.randomUUID().toString()), apiHeaders)).optJSONObject("response")
             ?: throw SourceException("Accesso anonimo Mediaset non disponibile.")
         val sid = response.optString("sid")
         val token = response.optString("beToken")
@@ -52,8 +54,12 @@ class MediasetResolver(private val http: Transport) {
         }
         val request = JSONObject().put("channelCode", code).put("streamType", "LIVE").put("delivery", "Streaming")
             .put("createDevice", "true").put("overrideAppName", session.appName)
-        val checkUrl = "$api/PROD/play/playback/check/v2.0".toHttpUrl().newBuilder().addQueryParameter("sid", session.sid).build()
-        val response = JSONObject(http.post(checkUrl.toString(), request, headers + ("Authorization" to "Bearer ${session.token}")))
+        val checkUrl = "$api/playback/v3.0/check".toHttpUrl().newBuilder().addQueryParameter("sid", session.sid).build()
+        val response = JSONObject(http.post(checkUrl.toString(), request, apiHeaders + ("Authorization" to "Bearer ${session.token}")))
+        // v3 also reports expired sessions in HTTP 200 responses. Reuse the single retry in resolve().
+        when (response.optJSONObject("error")?.optString("code")) {
+            "AG005", "AG006", "MX401", "MX403" -> throw SourceException("Sessione Mediaset scaduta.", 401)
+        }
         val selector = response.optJSONObject("response")?.optJSONObject("mediaSelector")
             ?: throw SourceException("${channel.name} non è disponibile al momento o richiede un’autorizzazione diversa.")
         val base = requireUrl(selector.optString("url")).toHttpUrl().newBuilder()

@@ -1,6 +1,7 @@
 package it.lumetv.app.data
 
 import it.lumetv.core.Channel
+import it.lumetv.core.M3uParser
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -43,26 +44,80 @@ class ResolverTest {
         assertNull(RaiServices.find(json, channel("rainewsrg", "missing")))
     }
 
-    @Test fun `Mediaset resolves different channel codes while reusing anonymous session`() = runTest {
-        val requestedCodes = mutableListOf<String>()
-        var logins = 0
-        val transport = object : Transport {
-            override suspend fun get(url: String, headers: Map<String, String>): String = if (url == "https://mediasetinfinity.mediaset.it") {
-                """<meta name="app-name" content="mediaset-test">"""
-            } else """<smil><body><ref src="https://example/live.mpd" security="commonEncryption"><param value="a|pid=PID|z"/></ref></body></smil>"""
-            override suspend fun post(url: String, data: JSONObject, headers: Map<String, String>): String {
-                return if (url.contains("anonymous/login")) { logins++; """{"response":{"sid":"SID","beToken":"TOKEN"}}""" }
-                else { requestedCodes += data.getString("channelCode"); """{"response":{"mediaSelector":{"url":"https://selector.example/smil","format":"SMIL"}}}""" }
-            }
+    @Test fun `Mediaset resolves M3U channel codes with one anonymous v3 session`() = runTest {
+        val stations = listOf("C5" to "Canale 5", "I1" to "Italia 1", "R4" to "Rete 4", "LB" to "Mediaset 20",
+            "KB" to "Boing", "2K" to "K2", "FK" to "Frisbee", "LA" to "Cartoonito")
+        val playlist = stations.joinToString("\n", prefix = "#EXTM3U\n") { (code, name) ->
+            "#EXTINF:-1,$name\nplugin://plugin.video.wltvhelper/play/mediaset/$$code"
         }
-        val resolver = MediasetResolver(transport)
-        for (code in listOf("C5", "I1", "R4", "LB")) {
-            val stream = resolver.resolve(channel("mediaset", "$$code"))
+        val transport = MediasetTransport()
+        val resolver = StreamResolver(transport)
+        for (station in M3uParser.parse(playlist)) {
+            val stream = resolver.resolve(station)
             assertEquals("https://example/live.mpd", stream.url)
             assertTrue(stream.drm!!.licenseUrl.contains("releasePid=PID"))
         }
-        assertEquals(listOf("C5", "I1", "R4", "LB"), requestedCodes)
-        assertEquals(1, logins)
+        assertEquals(stations.map { it.first }, transport.requestedCodes)
+        assertEquals(1, transport.logins)
+    }
+
+    @Test fun `Mediaset renews a rejected anonymous session on v3 errors in HTTP 200 responses`() = runTest {
+        for (error in listOf("AG005", "AG006", "MX401", "MX403")) {
+            val transport = MediasetTransport(error)
+            val stream = MediasetResolver(transport).resolve(channel("mediaset", "\$2K"))
+            assertEquals("https://example/live.mpd", stream.url)
+            assertEquals(listOf("2K", "2K"), transport.requestedCodes)
+            assertEquals(2, transport.logins)
+        }
+    }
+
+    @Test fun `Mediaset stops after the second rejected session`() = runTest {
+        val transport = MediasetTransport("AG005", "MX403")
+        val resolver = MediasetResolver(transport)
+        val failure = runCatching { resolver.resolve(channel("mediaset", "\$FK")) }.exceptionOrNull()
+        assertTrue(failure is SourceException)
+        assertEquals(listOf("FK", "FK"), transport.requestedCodes)
+        assertEquals(2, transport.logins)
+    }
+
+    @Test fun `Mediaset PL048 without a selector fails without retrying`() = runTest {
+        val transport = MediasetTransport("PL048")
+        val resolver = MediasetResolver(transport)
+        val failure = runCatching { resolver.resolve(channel("mediaset", "\$2K")) }.exceptionOrNull()
+        assertTrue(failure is SourceException)
+        assertEquals(listOf("2K"), transport.requestedCodes)
+        assertEquals(1, transport.logins)
+    }
+
+    private class MediasetTransport(private vararg val playbackErrors: String) : Transport {
+        val requestedCodes = mutableListOf<String>()
+        var logins = 0
+
+        override suspend fun get(url: String, headers: Map<String, String>): String =
+            if (url == "https://mediasetinfinity.mediaset.it") {
+                """<meta name="app-name" content="mediaset-test">"""
+            } else {
+                assertTrue(url.startsWith("https://selector.example.theplatform.eu/smil?"))
+                """<smil><body><ref src="https://example/live.mpd" security="commonEncryption"><param value="a|pid=PID|z"/></ref></body></smil>"""
+            }
+
+        override suspend fun post(url: String, data: JSONObject, headers: Map<String, String>): String {
+            val api = "https://services-ott-prod-fe.mediaset.net/ita"
+            assertEquals("application/json", headers["Accept"])
+            if (url == "$api/idm/v3.0/anonymous/login") {
+                logins++
+                assertEquals("mediaset-test", data.getString("appName"))
+                assertFalse(headers.containsKey("Authorization"))
+                return """{"response":{"sid":"SID-$logins","beToken":"TOKEN-$logins"}}"""
+            }
+            assertEquals("$api/playback/v3.0/check?sid=SID-$logins", url)
+            assertEquals("Bearer TOKEN-$logins", headers["Authorization"])
+            assertEquals("LIVE", data.getString("streamType"))
+            requestedCodes += data.getString("channelCode")
+            val error = playbackErrors.getOrNull(requestedCodes.lastIndex)
+            if (error != null) return """{"isOk":false,"error":{"code":"$error"}}"""
+            return """{"response":{"mediaSelector":{"url":"https://selector.example.theplatform.eu/smil","format":"SMIL"}}}"""
+        }
     }
 
     private fun channel(broadcaster: String, key: String) = Channel("id", key, 1, "", "", "", "", broadcaster, key)
